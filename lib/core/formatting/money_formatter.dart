@@ -1,0 +1,99 @@
+import 'package:nexus_pig/src/rust/api/savings.dart';
+
+/// Deterministic, integer-only formatting for monetary amounts and progress.
+///
+/// Never performs floating-point arithmetic on currency values.
+abstract final class MoneyFormatter {
+  static String currencyCode(CurrencyDto currency) {
+    switch (currency) {
+      case CurrencyDto.uzs:
+        return 'UZS';
+      case CurrencyDto.usd:
+        return 'USD';
+      case CurrencyDto.eur:
+        return 'EUR';
+    }
+  }
+
+  /// Formats [minorUnits] for [currency] using space-separated thousands.
+  ///
+  /// Examples:
+  /// - `formatAmount(4250000, CurrencyDto.uzs)` -> `'4 250 000 UZS'`
+  /// - `formatAmount(125050, CurrencyDto.usd)` -> `'1 250.50 USD'`
+  /// - `formatAmount(125050, CurrencyDto.eur)` -> `'1 250.50 EUR'`
+  static String formatAmount(int minorUnits, CurrencyDto currency) {
+    final isNegative = minorUnits < 0;
+    final absMinor = isNegative ? -minorUnits : minorUnits;
+    final sign = isNegative ? '-' : '';
+    final code = currencyCode(currency);
+
+    switch (currency) {
+      case CurrencyDto.uzs:
+        return '$sign${_groupThousands(absMinor)} $code';
+      case CurrencyDto.usd:
+      case CurrencyDto.eur:
+        final major = absMinor ~/ 100;
+        final fraction = (absMinor % 100).toString().padLeft(2, '0');
+        return '$sign${_groupThousands(major)}.$fraction $code';
+    }
+  }
+
+  /// Formats basis points (`10_000` = `100%`) using integer-only math.
+  ///
+  /// Whole percentages omit the decimal point (`2500 -> "25%"`), while
+  /// fractional values show one decimal place (`2550 -> "25.5%"`).
+  static String formatProgressBps(int bps) {
+    final safeBps = bps < 0 ? 0 : bps;
+    if (safeBps % 100 == 0) {
+      return '${safeBps ~/ 100}%';
+    }
+    final roundedTenths = (safeBps + 5) ~/ 10;
+    final whole = roundedTenths ~/ 10;
+    final tenth = roundedTenths % 10;
+    if (tenth == 0) {
+      return '$whole%';
+    }
+    return '$whole.$tenth%';
+  }
+
+  /// Russian pluralization for goal count (`1 цель`, `2 цели`, `5 целей`).
+  static String formatGoalCountRu(int count) {
+    final absCount = count < 0 ? -count : count;
+    final mod100 = absCount % 100;
+    final mod10 = absCount % 10;
+    if (mod100 >= 11 && mod100 <= 14) {
+      return '$count целей';
+    }
+    if (mod10 == 1) {
+      return '$count цель';
+    }
+    if (mod10 >= 2 && mod10 <= 4) {
+      return '$count цели';
+    }
+    return '$count целей';
+  }
+
+  static String _groupThousands(int value) {
+    final digits = value.toString();
+    if (digits.length <= 3) return digits;
+
+    final buffer = StringBuffer();
+    final firstGroupLength = digits.length % 3;
+    var index = 0;
+
+    if (firstGroupLength > 0) {
+      buffer.write(digits.substring(0, firstGroupLength));
+      index = firstGroupLength;
+    }
+
+    while (index < digits.length) {
+      if (buffer.isNotEmpty) {
+        buffer.write(' ');
+      }
+      buffer.write(digits.substring(index, index + 3));
+      index += 3;
+    }
+
+    return buffer.toString();
+  }
+}
