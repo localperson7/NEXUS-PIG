@@ -594,10 +594,33 @@ void main() {
         expect(find.textContaining('запланирован'), findsNothing);
 
         await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Настройки')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Хранятся на устройстве').hitTestable(),
+          findsOneWidget,
+        );
+
+        await tester.tap(
           find.descendant(of: navBar, matching: find.text('Главная')),
         );
         await tester.pumpAndSettle();
         expect(find.text('Операций пока нет').hitTestable(), findsNothing);
+        expect(find.text('Хранятся на устройстве').hitTestable(), findsNothing);
+
+        // The header gear opens the same Settings tab.
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HomeHeader),
+            matching: find.byIcon(Icons.tune_rounded),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Хранятся на устройстве').hitTestable(),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );

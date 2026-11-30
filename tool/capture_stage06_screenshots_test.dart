@@ -20,6 +20,10 @@ import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
 import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
+import 'package:nexus_pig/features/settings/data/data_export_service.dart';
+import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/domain/app_settings.dart';
+import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 import 'package:path/path.dart' as p;
@@ -68,9 +72,27 @@ class CaptureRateProvider implements ExchangeRateProvider {
   }
 }
 
+const appInfo = AppInfo(
+  version: '1.0.0',
+  buildNumber: '1',
+  rustCoreVersion: '0.1.0',
+);
+
+class TempPicker implements ExportLocationPicker {
+  TempPicker(this.dir);
+  final Directory dir;
+
+  @override
+  Future<String?> pickSavePath(String suggestedName) async =>
+      p.join(dir.path, suggestedName);
+}
+
 class Fixture {
   Fixture(this.dir, this.db, this.goals, this.rates, this.provider);
 
+  final SettingsController settings = SettingsController(
+    repository: InMemorySettingsRepository(),
+  );
   final Directory dir;
   final GoalsDatabase db;
   final GoalsController goals;
@@ -119,6 +141,7 @@ class Fixture {
   }
 
   Future<void> close() async {
+    settings.dispose();
     goals.dispose();
     rates.dispose();
     await db.close();
@@ -173,6 +196,14 @@ Future<Fixture> setUpFixture(
       exchangeRateController: fixture.rates,
       plannerRepository: SqliteSavingsPlanRepository(fixture.db),
       historyRepository: SqliteHistoryRepository(fixture.db),
+      settingsController: fixture.settings,
+      appInfo: appInfo,
+      exportService: DataExportService(
+        fixture.db,
+        appInfo: appInfo,
+        clock: () => _now,
+      ),
+      exportPicker: TempPicker(fixture.dir),
       plannerClock: () => _now,
       initialTabIndex: tab,
     ),
@@ -317,6 +348,88 @@ void main() {
     ('390x844', Size(390, 844)),
     ('430x932', Size(430, 932)),
   ];
+
+  Future<void> scrollSettingsTo(WidgetTester tester, Finder target) async {
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings-list')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(target, 160, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
+
+  group('Settings', () {
+    for (final (label, size) in sizes) {
+      testWidgets('overview at $label', (tester) async {
+        await setUpFixture(tester, size, seed: seedLedger, tab: 3);
+        expect(find.text('Настройки'), findsWidgets);
+        await capture(tester, 's01_settings_overview_$label');
+      });
+    }
+
+    testWidgets('appearance, rates, privacy, export, about', (tester) async {
+      final fixture = await setUpFixture(
+        tester,
+        const Size(390, 844),
+        seed: seedLedger,
+        tab: 3,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-animations')),
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('settings-haptics')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-currency-usd')),
+      );
+      await settleWithIo(tester);
+      await capture(tester, 's02_settings_appearance_390x844');
+
+      fixture.provider.isOffline = true;
+      await scrollSettingsTo(
+        tester,
+        find.byKey(const ValueKey<String>('settings-refresh-rates')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-refresh-rates')),
+      );
+      await settleWithIo(tester);
+      await capture(tester, 's03_settings_rates_offline_390x844');
+
+      await scrollSettingsTo(
+        tester,
+        find.byKey(const ValueKey<String>('settings-export')),
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('settings-export')));
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        if (find
+            .byKey(const ValueKey<String>('settings-export-message'))
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Сохранено: nexus-pig-export'),
+        findsOneWidget,
+      );
+      await capture(tester, 's04_settings_privacy_export_390x844');
+
+      await scrollSettingsTo(tester, find.text('Ядро Rust'));
+      await capture(tester, 's05_settings_about_390x844');
+    });
+
+    testWidgets('large text', (tester) async {
+      await setUpFixture(tester, const Size(360, 800), textScale: 1.3, tab: 3);
+      await capture(tester, 's06_settings_360x800_text130');
+    });
+  });
 
   group('History', () {
     for (final (label, size) in sizes) {

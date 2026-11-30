@@ -1,0 +1,36 @@
+import 'package:nexus_pig/features/goals/data/goals_database.dart';
+import 'package:nexus_pig/features/settings/domain/app_settings.dart';
+import 'package:sqflite/sqflite.dart';
+
+/// Stores preferences in the separate `app_settings` table (schema v5).
+class SqliteSettingsRepository implements SettingsRepository {
+  SqliteSettingsRepository(this._database, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final GoalsDatabase _database;
+  final DateTime Function() _clock;
+
+  @override
+  Future<Map<String, String>> loadAll() async {
+    final rows = await _database.rawDatabase.query(
+      GoalsDatabase.appSettingsTable,
+      columns: const <String>['key', 'value'],
+    );
+    return <String, String>{
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    await _database.rawDatabase.insert(
+      GoalsDatabase.appSettingsTable,
+      <String, Object?>{
+        'key': key,
+        'value': value,
+        'updated_at_ms': _clock().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+}

@@ -13,6 +13,10 @@ import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
 import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
+import 'package:nexus_pig/features/settings/data/data_export_service.dart';
+import 'package:nexus_pig/features/settings/data/sqlite_settings_repository.dart';
+import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 
 Future<void> main() async {
@@ -44,8 +48,18 @@ Future<void> main() async {
   await exchangeRateController.loadCached();
   unawaited(exchangeRateController.refreshRates());
 
+  // Preferences load before the first frame, so reduced motion applies at once.
+  final settings = SettingsController(
+    repository: SqliteSettingsRepository(database),
+  );
+  await settings.load();
+  final appInfo = await AppInfo.load(rustCoreVersion: engine.engineVersion());
+
   runApp(
     NexusPigApp(
+      settingsController: settings,
+      appInfo: appInfo,
+      exportService: DataExportService(database, appInfo: appInfo),
       controller: controller,
       exchangeRateController: exchangeRateController,
       plannerRepository: SqliteSavingsPlanRepository(database),

@@ -44,7 +44,7 @@ class _AnimatedAmountTextState extends State<AnimatedAmountText> {
 
   @override
   Widget build(BuildContext context) {
-    final duration = NexusMotion.resolve(
+    final duration = NexusMotion.resolveDecorative(
       context,
       const Duration(milliseconds: 420),
     );

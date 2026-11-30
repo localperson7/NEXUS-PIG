@@ -102,13 +102,13 @@ class _NavItem extends StatelessWidget {
     final iconColor = isActive
         ? NexusColors.textPrimary
         : isEnabled
-            ? NexusColors.textSecondary
-            : NexusColors.navInactive;
+        ? NexusColors.textSecondary
+        : NexusColors.navInactive;
     final textColor = isActive
         ? NexusColors.textPrimary
         : isEnabled
-            ? NexusColors.textSecondary
-            : NexusColors.navInactive;
+        ? NexusColors.textSecondary
+        : NexusColors.navInactive;
 
     final content = Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -149,10 +149,7 @@ class _NavItem extends StatelessWidget {
       button: true,
       enabled: isEnabled,
       label: isEnabled ? label : '$label (запланировано на будущий этап)',
-      child: InkWell(
-        onTap: onTap,
-        child: content,
-      ),
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }

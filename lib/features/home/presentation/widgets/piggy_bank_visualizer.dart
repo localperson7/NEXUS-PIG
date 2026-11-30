@@ -84,7 +84,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
     if (_initialized) return;
     _initialized = true;
 
-    final duration = NexusMotion.resolve(context, NexusMotion.piggyFill);
+    final duration = NexusMotion.resolveDecorative(context, NexusMotion.piggyFill);
     if (duration == Duration.zero) {
       _fromRatio = _toRatio;
       _fillController.value = 1.0;
@@ -97,7 +97,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
   @override
   void didUpdateWidget(covariant PiggyBankVisualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final reducedMotion = NexusMotion.decorativeDisabled(context);
 
     // 1. Bidirectional liquid fill transition.
     if (oldWidget.clampedProgressBps != widget.clampedProgressBps) {
@@ -157,7 +157,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
     final readoutLabel = widget.isCompleted
         ? '✓ $formattedPercent'
         : formattedPercent;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final reducedMotion = NexusMotion.decorativeDisabled(context);
 
     return Semantics(
       label: widget.isCompleted

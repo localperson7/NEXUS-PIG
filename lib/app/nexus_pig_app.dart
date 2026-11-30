@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
@@ -25,6 +26,11 @@ import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.d
 import 'package:nexus_pig/features/planner/presentation/savings_planner_screen.dart';
 import 'package:nexus_pig/features/planner/state/savings_planner_controller.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
+import 'package:nexus_pig/features/settings/data/data_export_service.dart';
+import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/domain/app_settings.dart';
+import 'package:nexus_pig/features/settings/presentation/settings_screen.dart';
+import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
     show CurrencyDto, TransactionKindDto;
@@ -37,12 +43,21 @@ class NexusPigApp extends StatefulWidget {
     this.exchangeRateController,
     this.plannerRepository,
     this.historyRepository,
+    this.settingsController,
+    this.appInfo,
+    this.exportService,
+    this.exportPicker,
     this.plannerClock,
     this.imagePicker,
     this.engine,
     this.initialTabIndex = 0,
   });
 
+  /// Loaded preferences. Without one the app keeps defaults in memory.
+  final SettingsController? settingsController;
+  final AppInfo? appInfo;
+  final DataExportService? exportService;
+  final ExportLocationPicker? exportPicker;
   final GoalsController? controller;
   final ExchangeRateController? exchangeRateController;
   final SqliteSavingsPlanRepository? plannerRepository;
@@ -59,6 +74,10 @@ class NexusPigApp extends StatefulWidget {
 class _NexusPigAppState extends State<NexusPigApp> {
   GoalsController? _ownedController;
   ExchangeRateController? _ownedExchangeRateController;
+  SettingsController? _ownedSettings;
+
+  SettingsController get _settings =>
+      widget.settingsController ?? _ownedSettings!;
 
   GoalsController get _effectiveController =>
       widget.controller ?? _ownedController!;
@@ -83,6 +102,11 @@ class _NexusPigAppState extends State<NexusPigApp> {
         engine: effectiveEngine,
       );
     }
+    if (widget.settingsController == null) {
+      _ownedSettings = SettingsController(
+        repository: InMemorySettingsRepository(),
+      );
+    }
     if (widget.exchangeRateController == null) {
       _ownedExchangeRateController = ExchangeRateController(
         provider: const _NoopExchangeRateProvider(),
@@ -96,6 +120,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
   void dispose() {
     _ownedController?.dispose();
     _ownedExchangeRateController?.dispose();
+    _ownedSettings?.dispose();
     super.dispose();
   }
 
@@ -115,7 +140,31 @@ class _NexusPigAppState extends State<NexusPigApp> {
         theme: NexusTheme.dark,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('en'), Locale('ru')],
+        builder: (context, child) => ListenableBuilder(
+          listenable: _settings,
+          builder: (context, _) {
+            final settings = _settings.settings;
+            final media = MediaQuery.of(context);
+            // The system request always wins; the app can only add to it.
+            return MediaQuery(
+              data: media.copyWith(
+                disableAnimations:
+                    media.disableAnimations || settings.reduceMotion,
+              ),
+              child: AppPreferences(
+                decorativeAnimations: settings.decorativeAnimations,
+                haptics: settings.haptics,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
+          },
+        ),
         home: AppShell(
+          settings: _settings,
+          appInfo: widget.appInfo,
+          exportService: widget.exportService,
+          exportPicker:
+              widget.exportPicker ?? const FileSelectorExportLocationPicker(),
           controller: _effectiveController,
           exchangeRateController: _effectiveExchangeRateController,
           imagePicker: _effectiveImagePicker,
@@ -133,6 +182,10 @@ class _NexusPigAppState extends State<NexusPigApp> {
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
+    required this.settings,
+    required this.exportPicker,
+    this.appInfo,
+    this.exportService,
     required this.controller,
     required this.exchangeRateController,
     required this.imagePicker,
@@ -147,6 +200,10 @@ class AppShell extends StatefulWidget {
   final GoalImagePicker imagePicker;
   final SqliteSavingsPlanRepository? plannerRepository;
   final SqliteHistoryRepository? historyRepository;
+  final SettingsController settings;
+  final AppInfo? appInfo;
+  final DataExportService? exportService;
+  final ExportLocationPicker exportPicker;
   final DateTime Function()? plannerClock;
   final int initialTabIndex;
 
@@ -157,11 +214,21 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   late int _activeTabIndex;
   HistoryController? _history;
+  late final Future<AppInfo> _appInfo = widget.appInfo != null
+      ? Future<AppInfo>.value(widget.appInfo)
+      : AppInfo.load(rustCoreVersion: widget.controller.engine.engineVersion());
 
   @override
   void initState() {
     super.initState();
     _activeTabIndex = widget.initialTabIndex.clamp(0, 3);
+    // Restore the remembered display currency, then remember later changes
+    // made on Home. Display currency never changes stored amounts.
+    final remembered = widget.settings.settings.displayCurrency;
+    if (remembered != null) {
+      widget.exchangeRateController.setDisplayCurrencyOverride(remembered);
+    }
+    widget.exchangeRateController.addListener(_rememberDisplayCurrency);
     final historyRepository = widget.historyRepository;
     if (historyRepository != null) {
       _history = HistoryController(
@@ -171,8 +238,16 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _rememberDisplayCurrency() {
+    final current = widget.exchangeRateController.displayCurrencyOverride;
+    if (current != widget.settings.settings.displayCurrency) {
+      widget.settings.setDisplayCurrency(current);
+    }
+  }
+
   @override
   void dispose() {
+    widget.exchangeRateController.removeListener(_rememberDisplayCurrency);
     _history?.dispose();
     super.dispose();
   }
@@ -242,18 +317,17 @@ class _AppShellState extends State<AppShell> {
             goalsController: widget.controller,
             onShowMessage: _showSnackBar,
           ),
-          const _SettingsPlaceholder(),
+          SettingsScreen(
+            settings: widget.settings,
+            exchangeRates: widget.exchangeRateController,
+            appInfo: _appInfo,
+            exportService: widget.exportService,
+            exportPicker: widget.exportPicker,
+          ),
         ],
       ),
     );
   }
-}
-
-class _SettingsPlaceholder extends StatelessWidget {
-  const _SettingsPlaceholder();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class _PlannerRoute extends StatefulWidget {
