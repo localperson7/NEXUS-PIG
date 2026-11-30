@@ -3,28 +3,30 @@ import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
-/// Material 3 dark theme for NEXUS PIG.
+/// Material 3 dark theme for NEXUS PIG using the refined graphite ramp and
+/// local NotoSans + JetBrainsMono typography.
 abstract final class NexusTheme {
   static ThemeData get dark {
     const colorScheme = ColorScheme(
       brightness: Brightness.dark,
       primary: NexusColors.primary,
-      onPrimary: NexusColors.onPrimary,
+      onPrimary: NexusColors.ctaForeground,
       secondary: NexusColors.brightAccent,
-      onSecondary: NexusColors.onPrimary,
+      onSecondary: NexusColors.ctaForeground,
       error: NexusColors.error,
-      onError: NexusColors.onPrimary,
+      onError: NexusColors.textPrimary,
       surface: NexusColors.surface,
       onSurface: NexusColors.textPrimary,
       surfaceContainerHighest: NexusColors.elevatedSurface,
       onSurfaceVariant: NexusColors.textSecondary,
-      outline: NexusColors.border,
-      outlineVariant: NexusColors.surfaceHighlight,
+      outline: NexusColors.hairline,
+      outlineVariant: NexusColors.hairlineSubtle,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: NexusTypography.sansFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: NexusColors.background,
       canvasColor: NexusColors.background,
@@ -34,8 +36,8 @@ abstract final class NexusTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: NexusRadii.borderLg,
-          side: BorderSide(color: NexusColors.border),
+          borderRadius: NexusRadii.borderMd,
+          side: BorderSide(color: NexusColors.hairline),
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
@@ -43,23 +45,21 @@ abstract final class NexusTheme {
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: NexusColors.elevatedSurface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(NexusRadii.xl),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: NexusColors.primary,
-          foregroundColor: NexusColors.onPrimary,
-          minimumSize: const Size(double.infinity, 56),
+          backgroundColor: NexusColors.ctaBackground,
+          foregroundColor: NexusColors.ctaForeground,
+          minimumSize: const Size(double.infinity, 50),
           shape: const RoundedRectangleBorder(
-            borderRadius: NexusRadii.borderMd,
+            borderRadius: BorderRadius.all(Radius.circular(12)),
           ),
           textStyle: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.1,
+            fontFamily: NexusTypography.sansFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
           ),
           elevation: 0,
         ),
@@ -67,18 +67,19 @@ abstract final class NexusTheme {
       snackBarTheme: const SnackBarThemeData(
         backgroundColor: NexusColors.elevatedSurface,
         contentTextStyle: TextStyle(
+          fontFamily: NexusTypography.sansFamily,
           fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
           color: NexusColors.textPrimary,
         ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: NexusRadii.borderMd,
-          side: BorderSide(color: NexusColors.border),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          side: BorderSide(color: NexusColors.hairline),
         ),
       ),
       dividerTheme: const DividerThemeData(
-        color: NexusColors.border,
+        color: NexusColors.hairlineSubtle,
         thickness: 1,
         space: 1,
       ),

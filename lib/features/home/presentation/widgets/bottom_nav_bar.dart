@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
-import 'package:nexus_pig/core/theme/nexus_spacing.dart';
+import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
-/// Refined Stage 01 dark bottom navigation bar.
+/// Native, quiet Stage 01 bottom navigation bar.
 ///
-/// Only "Главная" is active; upcoming tabs ("Цели", "История", "Настройки")
-/// are clearly presented as disabled/locked and inform the user honestly.
+/// Active destination uses a crisp 20x2 emerald top rail indicator without
+/// bulky pill backgrounds; upcoming destinations remain muted and inform the
+/// user honestly on tap.
 class NexusBottomNavBar extends StatelessWidget {
   const NexusBottomNavBar({super.key, required this.onUpcomingTap});
 
@@ -15,8 +16,8 @@ class NexusBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: NexusColors.surface,
-        border: Border(top: BorderSide(color: NexusColors.border)),
+        color: NexusColors.navSurface,
+        border: Border(top: BorderSide(color: NexusColors.navHairline)),
       ),
       child: SafeArea(
         top: false,
@@ -24,11 +25,8 @@ class NexusBottomNavBar extends StatelessWidget {
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: NexusSpacing.sm,
-                vertical: NexusSpacing.sm,
-              ),
+            child: SizedBox(
+              height: 60,
               child: Row(
                 children: <Widget>[
                   const Expanded(
@@ -87,62 +85,40 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            decoration: BoxDecoration(
-              color: isActive
-                  ? NexusColors.primary.withValues(alpha: 0.16)
-                  : Colors.transparent,
-              borderRadius: NexusRadii.borderPill,
-              border: isActive
-                  ? Border.all(
-                      color: NexusColors.primary.withValues(alpha: 0.35),
-                    )
-                  : null,
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Icon(
-                  icon,
-                  size: 21,
-                  color: isActive
-                      ? NexusColors.brightAccent
-                      : NexusColors.textMuted.withValues(alpha: 0.65),
-                ),
-                if (!isActive)
-                  Positioned(
-                    right: -6,
-                    top: -3,
-                    child: Icon(
-                      Icons.lock_outline_rounded,
-                      size: 10,
-                      color: NexusColors.textMuted.withValues(alpha: 0.72),
-                    ),
-                  ),
-              ],
+    final content = Column(
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: <Widget>[
+        // Crisp 20x2 emerald active top rail indicator.
+        Container(
+          width: 20,
+          height: 2,
+          decoration: BoxDecoration(
+            color: isActive ? NexusColors.primary : Colors.transparent,
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(2),
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-              color: isActive
-                  ? NexusColors.textPrimary
-                  : NexusColors.textMuted.withValues(alpha: 0.72),
-            ),
+        ),
+        const Spacer(),
+        Icon(
+          icon,
+          size: 20,
+          color: isActive ? NexusColors.textPrimary : NexusColors.navInactive,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: NexusTypography.sansFamily,
+            fontSize: 11,
+            fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+            color: isActive ? NexusColors.textPrimary : NexusColors.navInactive,
           ),
-        ],
-      ),
+        ),
+        const Spacer(),
+      ],
     );
 
     if (isActive) {
@@ -160,7 +136,6 @@ class _NavItem extends StatelessWidget {
       label: '$label (недоступно на Этапе 01)',
       child: InkWell(
         onTap: onTap,
-        borderRadius: NexusRadii.borderMd,
         child: content,
       ),
     );

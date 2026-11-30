@@ -1,64 +1,62 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 
-/// Typography hierarchy for NEXUS PIG with tabular figures on all numeric styles.
+/// Typography hierarchy pairing NotoSans (UI & display) with JetBrainsMono
+/// (currency tags & numeric metadata). Uses w400/w500 primarily (w600 max).
 abstract final class NexusTypography {
+  static const String sansFamily = 'NotoSans';
+  static const String monoFamily = 'JetBrainsMono';
+
   static const List<FontFeature> tabularFeatures = <FontFeature>[
     FontFeature.tabularFigures(),
   ];
 
   static const TextStyle displayAmount = TextStyle(
-    fontSize: 34,
-    fontWeight: FontWeight.w700,
-    height: 1.12,
-    letterSpacing: -0.8,
+    fontFamily: sansFamily,
+    fontSize: 40,
+    fontWeight: FontWeight.w500,
+    height: 1.05,
+    letterSpacing: -1.2,
     color: NexusColors.textPrimary,
+    fontFeatures: tabularFeatures,
+  );
+
+  static const TextStyle currencyTag = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w500,
+    height: 1.2,
+    color: NexusColors.textMuted,
     fontFeatures: tabularFeatures,
   );
 
   static const TextStyle headlineMedium = TextStyle(
-    fontSize: 22,
-    fontWeight: FontWeight.w700,
-    height: 1.2,
-    letterSpacing: -0.35,
-    color: NexusColors.textPrimary,
-  );
-
-  static const TextStyle titleLarge = TextStyle(
-    fontSize: 18,
-    fontWeight: FontWeight.w700,
+    fontFamily: sansFamily,
+    fontSize: 20,
+    fontWeight: FontWeight.w500,
     height: 1.25,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
     color: NexusColors.textPrimary,
   );
 
   static const TextStyle titleMedium = TextStyle(
+    fontFamily: sansFamily,
     fontSize: 16,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w500,
     height: 1.3,
-    letterSpacing: -0.1,
     color: NexusColors.textPrimary,
   );
 
-  static const TextStyle numericMedium = TextStyle(
-    fontSize: 16,
-    fontWeight: FontWeight.w700,
-    height: 1.25,
-    letterSpacing: -0.2,
-    color: NexusColors.textPrimary,
-    fontFeatures: tabularFeatures,
-  );
-
-  static const TextStyle numericSmall = TextStyle(
-    fontSize: 14,
-    fontWeight: FontWeight.w600,
-    height: 1.25,
-    letterSpacing: -0.1,
-    color: NexusColors.textPrimary,
-    fontFeatures: tabularFeatures,
+  static const TextStyle sectionLabel = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+    color: NexusColors.textSecondary,
   );
 
   static const TextStyle bodyMedium = TextStyle(
+    fontFamily: sansFamily,
     fontSize: 14,
     fontWeight: FontWeight.w400,
     height: 1.45,
@@ -66,44 +64,72 @@ abstract final class NexusTypography {
   );
 
   static const TextStyle bodySmall = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w500,
+    fontFamily: sansFamily,
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
     height: 1.35,
     color: NexusColors.textSecondary,
+    fontFeatures: tabularFeatures,
   );
 
-  static const TextStyle labelBold = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-    letterSpacing: 0.2,
+  static const TextStyle caption = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 11,
+    fontWeight: FontWeight.w400,
+    height: 1.3,
+    color: NexusColors.textMuted,
+  );
+
+  static const TextStyle numericSmall = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
     color: NexusColors.textPrimary,
     fontFeatures: tabularFeatures,
   );
 
+  static const TextStyle monoMeta = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w400,
+    height: 1.3,
+    color: NexusColors.textMuted,
+    fontFeatures: tabularFeatures,
+  );
+
+  static const TextStyle monoAccent = TextStyle(
+    fontFamily: monoFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+    color: NexusColors.primary,
+    fontFeatures: tabularFeatures,
+  );
+
   static const TextStyle brandWordmark = TextStyle(
+    fontFamily: sansFamily,
     fontSize: 16,
-    fontWeight: FontWeight.w800,
-    height: 1.1,
-    letterSpacing: 1.1,
+    fontWeight: FontWeight.w600,
+    height: 1.15,
+    letterSpacing: 0.4,
     color: NexusColors.textPrimary,
   );
 
   static const TextStyle brandTagline = TextStyle(
+    fontFamily: sansFamily,
     fontSize: 11,
-    fontWeight: FontWeight.w500,
-    height: 1.2,
-    letterSpacing: 0.2,
-    color: NexusColors.textSecondary,
+    fontWeight: FontWeight.w400,
+    height: 1.25,
+    color: NexusColors.textMuted,
   );
 
   static TextTheme get textTheme => const TextTheme(
     displaySmall: displayAmount,
     headlineMedium: headlineMedium,
-    titleLarge: titleLarge,
     titleMedium: titleMedium,
     bodyMedium: bodyMedium,
     bodySmall: bodySmall,
-    labelLarge: labelBold,
+    labelMedium: monoMeta,
   );
 }

@@ -1,40 +1,59 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Core color tokens for the NEXUS PIG dark emerald design system.
+/// Refined OLED-black & graphite neutral ramp with controlled emerald accent.
 abstract final class NexusColors {
-  /// Deep obsidian-green app background (`#050806`).
-  static const Color background = Color(0xFF050806);
+  /// Deep OLED black app canvas (`#0A0B0B`).
+  static const Color background = Color(0xFF0A0B0B);
 
-  /// Primary card and container surface (`#101A13`).
-  static const Color surface = Color(0xFF101A13);
+  /// Quiet bottom navigation bar surface (`#0E1010`).
+  static const Color navSurface = Color(0xFF0E1010);
 
-  /// Elevated container and modal surface (`#15251A`).
-  static const Color elevatedSurface = Color(0xFF15251A);
+  /// Primary card surface (`#131515`).
+  static const Color surface = Color(0xFF131515);
 
-  /// Highlighted surface tint for active chips and subtle cards (`#1B3022`).
-  static const Color surfaceHighlight = Color(0xFF1B3022);
+  /// Elevated controls, product artwork slot, and modal sheet (`#1B1E1E`).
+  static const Color elevatedSurface = Color(0xFF1B1E1E);
 
-  /// Subtle structural border (`#1F3325`).
-  static const Color border = Color(0xFF1F3325);
+  /// Subtle active/hover surface step (`#232727`).
+  static const Color surfaceHighlight = Color(0xFF232727);
 
-  /// Primary emerald brand accent (`#22C55E`).
+  /// Quiet 8% white hairline border.
+  static const Color hairline = Color(0x14FFFFFF);
+
+  /// Subtle 6% white internal divider.
+  static const Color hairlineSubtle = Color(0x0FFFFFFF);
+
+  /// Quiet 7% white top border for bottom navigation.
+  static const Color navHairline = Color(0x12FFFFFF);
+
+  /// Controlled emerald brand accent (`#22C55E`) — reserved for piggy fill,
+  /// progress bar, key progress figure, and active nav indicator.
   static const Color primary = Color(0xFF22C55E);
 
-  /// High-luminance neon-emerald accent (`#76F7A0`).
+  /// Deep emerald shade for lower liquid volume (`#0E6B35`).
+  static const Color emeraldDeep = Color(0xFF0E6B35);
+
+  /// Controlled high-luminance specular rim ONLY on liquid meniscus (`#76F7A0`).
   static const Color brightAccent = Color(0xFF76F7A0);
 
-  /// Primary high-contrast foreground text (`#F0FFF4`).
-  static const Color textPrimary = Color(0xFFF0FFF4);
+  /// High-craft off-white primary CTA surface on dark canvas (`#F2F4F3`).
+  static const Color ctaBackground = Color(0xFFF2F4F3);
 
-  /// Secondary body and label text (`#91AA99`).
-  static const Color textSecondary = Color(0xFF91AA99);
+  /// Dark foreground text on off-white CTA (`#0A0B0B`, >16:1 contrast).
+  static const Color ctaForeground = Color(0xFF0A0B0B);
 
-  /// Muted / disabled text and icons (`#5A7362`).
-  static const Color textMuted = Color(0xFF5A7362);
+  /// Primary foreground text (`#F2F4F3`).
+  static const Color textPrimary = Color(0xFFF2F4F3);
 
-  /// Semantic error color (`#F87171`).
-  static const Color error = Color(0xFFF87171);
+  /// Secondary body and label text (`#9CA3A0`).
+  static const Color textSecondary = Color(0xFF9CA3A0);
 
-  /// Dark foreground used on top of bright emerald buttons for WCAG AAA contrast.
-  static const Color onPrimary = Color(0xFF050806);
+  /// Quiet muted metadata text (`#69706D`).
+  static const Color textMuted = Color(0xFF69706D);
+
+  /// Muted inactive navigation item foreground (`#5E6562`).
+  static const Color navInactive = Color(0xFF5E6562);
+
+  /// Semantic error color (`#E5484D`).
+  static const Color error = Color(0xFFE5484D);
 }

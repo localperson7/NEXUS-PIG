@@ -19,7 +19,7 @@ class NexusPigApp extends StatelessWidget {
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: NexusColors.surface,
+        systemNavigationBarColor: NexusColors.navSurface,
         systemNavigationBarIconBrightness: Brightness.light,
       ),
       child: MaterialApp(

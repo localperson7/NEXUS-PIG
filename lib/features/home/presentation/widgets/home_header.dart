@@ -4,8 +4,8 @@ import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/nexus_pig_logo.dart';
 
-/// Top brand header with geometric N/pig logo, title, tagline, and disabled
-/// settings button (planned for Stage 06).
+/// Compact top brand header with flat architectural N-pig glyph, wordmark,
+/// quiet tagline, and a minimal 48x48 settings button (planned for Stage 06).
 class HomeHeader extends StatelessWidget {
   const HomeHeader({super.key, required this.onSettingsTap});
 
@@ -15,7 +15,7 @@ class HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        const NexusPigLogo(size: 42),
+        const NexusPigLogo(size: 34),
         const SizedBox(width: NexusSpacing.md),
         const Expanded(
           child: Column(
@@ -45,45 +45,18 @@ class HomeHeader extends StatelessWidget {
           label: 'Настройки (недоступно на Этапе 01, запланировано на Этап 06)',
           child: Tooltip(
             message: 'Настройки — Этап 06',
-            child: Material(
-              color: NexusColors.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: NexusRadii.borderMd,
-                side: const BorderSide(color: NexusColors.border),
-              ),
-              child: InkWell(
-                onTap: onSettingsTap,
-                borderRadius: NexusRadii.borderMd,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: <Widget>[
-                      Icon(
-                        Icons.tune_rounded,
-                        size: 20,
-                        color: NexusColors.textMuted.withValues(alpha: 0.78),
-                      ),
-                      Positioned(
-                        right: 7,
-                        bottom: 7,
-                        child: Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: NexusColors.background,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: NexusColors.border),
-                          ),
-                          child: const Icon(
-                            Icons.lock_outline_rounded,
-                            size: 9,
-                            color: NexusColors.textMuted,
-                          ),
-                        ),
-                      ),
-                    ],
+            child: InkResponse(
+              onTap: onSettingsTap,
+              radius: 24,
+              child: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Icon(
+                    Icons.tune_rounded,
+                    size: 20,
+                    color: NexusColors.textMuted,
                   ),
                 ),
               ),

@@ -7,12 +7,12 @@ abstract final class NexusMotion {
   static const Duration press = Duration(milliseconds: 120);
   static const Duration pageEntrance = Duration(milliseconds: 260);
   static const Duration cardEntrance = Duration(milliseconds: 320);
-  static const Duration staggerStep = Duration(milliseconds: 70);
+  static const Duration staggerStep = Duration(milliseconds: 60);
   static const Duration piggyFill = Duration(milliseconds: 950);
   static const Duration sheetOpen = Duration(milliseconds: 280);
 
-  static const Curve standard = Curves.easeOutCubic;
-  static const Curve emphasized = Curves.easeOutQuart;
+  /// Single unified easing curve across all entrances, fills, and presses.
+  static const Curve curve = Cubic(0.22, 1.0, 0.36, 1.0);
 
   /// Returns [Duration.zero] when the platform requests reduced motion.
   static Duration resolve(BuildContext context, Duration duration) {
@@ -20,14 +20,14 @@ abstract final class NexusMotion {
   }
 }
 
-/// Smooth staggered fade + 14px upward slide entrance that respects reduced motion.
+/// Smooth staggered fade + 12px upward slide entrance that respects reduced motion.
 class StaggeredEntrance extends StatefulWidget {
   const StaggeredEntrance({
     super.key,
     required this.child,
     this.index = 0,
     this.duration = NexusMotion.cardEntrance,
-    this.offsetY = 14,
+    this.offsetY = 12,
   });
 
   final Widget child;
@@ -53,7 +53,7 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
     _controller = AnimationController(vsync: this, duration: widget.duration);
     final curved = CurvedAnimation(
       parent: _controller,
-      curve: NexusMotion.standard,
+      curve: NexusMotion.curve,
     );
     _opacity = curved;
     _translateY = Tween<double>(begin: widget.offsetY, end: 0).animate(curved);
@@ -146,7 +146,7 @@ class _PressableScaleState extends State<PressableScale> {
     Widget scaled = AnimatedScale(
       scale: scale,
       duration: duration,
-      curve: NexusMotion.standard,
+      curve: NexusMotion.curve,
       child: widget.child,
     );
 

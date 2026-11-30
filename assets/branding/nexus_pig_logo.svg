@@ -1,38 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
-  <defs>
-    <linearGradient id="nexusBg" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#15251A"/>
-      <stop offset="100%" stop-color="#050806"/>
-    </linearGradient>
-    <linearGradient id="nexusAccent" x1="28" y1="96" x2="100" y2="32" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22C55E"/>
-      <stop offset="100%" stop-color="#76F7A0"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Rounded emblem container -->
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#nexusBg)" stroke="#1F3325" stroke-width="2.5"/>
-
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
   <!-- Top coin slot -->
-  <rect x="48" y="24" width="26" height="5" rx="2.5" fill="#76F7A0"/>
+  <rect x="20" y="8" width="16" height="3.2" rx="1.6" fill="#22C55E"/>
 
-  <!-- Geometric piggy body constructed from a stylized letter N -->
-  <!-- Left vertical pillar + lower hoof -->
-  <path d="M28 42 L44 42 L44 96 L28 96 Z" fill="#22C55E"/>
+  <!-- Left vertical pillar of stylized N -->
+  <path d="M9 17 L18.5 17 L18.5 53 L9 53 Z" fill="#F2F4F3"/>
 
-  <!-- Right vertical pillar + angled ear + lower hoof -->
-  <path d="M74 42 L86 28 L92 42 L92 96 L74 96 Z" fill="#22C55E"/>
+  <!-- Right vertical pillar with angled geometric ear -->
+  <path d="M39.5 17 L46 8.5 L49.5 17 L49.5 53 L39.5 53 Z" fill="#F2F4F3"/>
 
-  <!-- Stylized N diagonal structural beam -->
-  <path d="M28 42 L45 42 L92 96 L75 96 Z" fill="url(#nexusAccent)"/>
+  <!-- Crisp emerald diagonal N beam with clean visual separation -->
+  <path d="M18.5 17 L27 17 L41 53 L32.5 53 Z" fill="#22C55E"/>
 
-  <!-- Minimalist geometric snout on the right -->
-  <path d="M92 54 L104 58 L104 74 L92 78 Z" fill="#76F7A0"/>
-  <rect x="97" y="62" width="3" height="8" rx="1.5" fill="#050806"/>
+  <!-- Beveled geometric snout -->
+  <path d="M51 27 L58 29.5 L58 39 L51 41.5 Z" fill="#F2F4F3"/>
+  <rect x="54" y="31.5" width="1.8" height="5.5" rx="0.9" fill="#0A0B0B"/>
 
-  <!-- Minimalist tail notch on the left -->
-  <path d="M28 58 L20 53 L20 61 L28 65 Z" fill="#76F7A0"/>
+  <!-- Minimal tail notch -->
+  <path d="M8 29 L3 26 L3 31 L8 33.5 Z" fill="#22C55E"/>
 
   <!-- Crisp eye point -->
-  <circle cx="83" cy="52" r="3" fill="#050806"/>
+  <circle cx="44.5" cy="24" r="1.9" fill="#0A0B0B"/>
 </svg>

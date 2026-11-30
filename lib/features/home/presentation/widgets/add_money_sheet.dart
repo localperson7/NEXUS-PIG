@@ -27,7 +27,7 @@ class _AddMoneySheetContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: SingleChildScrollView(
+      child: Padding(
         padding: const EdgeInsets.fromLTRB(
           NexusSpacing.xl,
           NexusSpacing.md,
@@ -41,48 +41,36 @@ class _AddMoneySheetContent extends StatelessWidget {
             // Drag handle.
             Center(
               child: Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: NexusColors.textMuted.withValues(alpha: 0.5),
+                  color: NexusColors.textMuted.withValues(alpha: 0.45),
                   borderRadius: NexusRadii.borderPill,
                 ),
               ),
             ),
             const SizedBox(height: NexusSpacing.xl),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: NexusColors.primary.withValues(alpha: 0.14),
-                borderRadius: NexusRadii.borderPill,
-                border: Border.all(
-                  color: NexusColors.primary.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Text(
-                'Этап 03 • Скоро',
-                style: NexusTypography.labelBold.copyWith(
-                  color: NexusColors.brightAccent,
-                ),
-              ),
+            const Text(
+              'Этап 03 · Скоро',
+              style: NexusTypography.monoAccent,
             ),
-            const SizedBox(height: NexusSpacing.md),
+            const SizedBox(height: NexusSpacing.sm),
             const Text(
               'Добавление пополнений',
               style: NexusTypography.headlineMedium,
             ),
             const SizedBox(height: NexusSpacing.sm),
             const Text(
-              'Запись пополнений и обновление прогресса целей запланированы на Этап 03. Сейчас вы смотрите предпросмотр Главного экрана (Этап 01) с расчётами в Rust.',
+              'Запись пополнений и обновление прогресса целей запланированы на Этап 03. Сейчас доступен предпросмотр Главного экрана (Этап 01) с расчётами в Rust.',
               style: NexusTypography.bodyMedium,
             ),
             const SizedBox(height: NexusSpacing.lg),
             Container(
               padding: const EdgeInsets.all(NexusSpacing.md),
               decoration: BoxDecoration(
-                color: NexusColors.background,
-                borderRadius: NexusRadii.borderMd,
-                border: Border.all(color: NexusColors.border),
+                color: NexusColors.surface,
+                borderRadius: const BorderRadius.all(Radius.circular(12)),
+                border: Border.all(color: NexusColors.hairline),
               ),
               child: const Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,7 +78,7 @@ class _AddMoneySheetContent extends StatelessWidget {
                   Icon(
                     Icons.shield_outlined,
                     size: 18,
-                    color: NexusColors.primary,
+                    color: NexusColors.textSecondary,
                   ),
                   SizedBox(width: NexusSpacing.sm),
                   Expanded(
@@ -104,12 +92,24 @@ class _AddMoneySheetContent extends StatelessWidget {
             ),
             const SizedBox(height: NexusSpacing.xl),
             PressableScale(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: double.infinity,
-                  minHeight: 52,
-                ),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
                 child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: NexusColors.ctaBackground,
+                    foregroundColor: NexusColors.ctaForeground,
+                    minimumSize: const Size(double.infinity, 50),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: NexusTypography.sansFamily,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    elevation: 0,
+                  ),
                   onPressed: () => Navigator.of(context).pop(),
                   child: const Text('Понятно'),
                 ),

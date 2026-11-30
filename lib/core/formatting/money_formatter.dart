@@ -15,6 +15,27 @@ abstract final class MoneyFormatter {
     }
   }
 
+  /// Formats [minorUnits] for [currency] without the trailing currency code.
+  ///
+  /// Examples:
+  /// - `formatNumberOnly(4250000, CurrencyDto.uzs)` -> `'4 250 000'`
+  /// - `formatNumberOnly(125050, CurrencyDto.usd)` -> `'1 250.50'`
+  static String formatNumberOnly(int minorUnits, CurrencyDto currency) {
+    final isNegative = minorUnits < 0;
+    final absMinor = isNegative ? -minorUnits : minorUnits;
+    final sign = isNegative ? '-' : '';
+
+    switch (currency) {
+      case CurrencyDto.uzs:
+        return '$sign${_groupThousands(absMinor)}';
+      case CurrencyDto.usd:
+      case CurrencyDto.eur:
+        final major = absMinor ~/ 100;
+        final fraction = (absMinor % 100).toString().padLeft(2, '0');
+        return '$sign${_groupThousands(major)}.$fraction';
+    }
+  }
+
   /// Formats [minorUnits] for [currency] using space-separated thousands.
   ///
   /// Examples:
@@ -22,20 +43,7 @@ abstract final class MoneyFormatter {
   /// - `formatAmount(125050, CurrencyDto.usd)` -> `'1 250.50 USD'`
   /// - `formatAmount(125050, CurrencyDto.eur)` -> `'1 250.50 EUR'`
   static String formatAmount(int minorUnits, CurrencyDto currency) {
-    final isNegative = minorUnits < 0;
-    final absMinor = isNegative ? -minorUnits : minorUnits;
-    final sign = isNegative ? '-' : '';
-    final code = currencyCode(currency);
-
-    switch (currency) {
-      case CurrencyDto.uzs:
-        return '$sign${_groupThousands(absMinor)} $code';
-      case CurrencyDto.usd:
-      case CurrencyDto.eur:
-        final major = absMinor ~/ 100;
-        final fraction = (absMinor % 100).toString().padLeft(2, '0');
-        return '$sign${_groupThousands(major)}.$fraction $code';
-    }
+    return '${formatNumberOnly(minorUnits, currency)} ${currencyCode(currency)}';
   }
 
   /// Formats basis points (`10_000` = `100%`) using integer-only math.
@@ -71,6 +79,23 @@ abstract final class MoneyFormatter {
       return '$count цели';
     }
     return '$count целей';
+  }
+
+  /// Russian pluralization for active goal count (`1 активная цель`, `2 активные цели`, `5 активных целей`).
+  static String formatActiveGoalCountRu(int count) {
+    final absCount = count < 0 ? -count : count;
+    final mod100 = absCount % 100;
+    final mod10 = absCount % 10;
+    if (mod100 >= 11 && mod100 <= 14) {
+      return '$count активных целей';
+    }
+    if (mod10 == 1) {
+      return '$count активная цель';
+    }
+    if (mod10 >= 2 && mod10 <= 4) {
+      return '$count активные цели';
+    }
+    return '$count активных целей';
   }
 
   static String _groupThousands(int value) {

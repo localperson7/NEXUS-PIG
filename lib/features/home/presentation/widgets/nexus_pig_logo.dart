@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 
-/// Sharp geometric piggy bank emblem constructed from a stylized letter N.
+/// Flat, razor-sharp architectural glyph combining a stylized letter N with a
+/// minimalist piggy bank silhouette and crisp negative-space separation.
 class NexusPigLogo extends StatelessWidget {
-  const NexusPigLogo({super.key, this.size = 42});
+  const NexusPigLogo({super.key, this.size = 34});
 
   final double size;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Логотип NEXUS PIG',
+      label: 'NEXUS PIG logo',
       image: true,
       child: SizedBox(
         width: size,
@@ -24,99 +25,81 @@ class NexusPigLogo extends StatelessWidget {
 class _NexusPigLogoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 128.0;
+    final s = size.width / 64.0;
     canvas.save();
     canvas.scale(s, s);
 
-    // Rounded emblem background.
-    final bgRect = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(4, 4, 120, 120),
-      const Radius.circular(28),
-    );
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[NexusColors.elevatedSurface, NexusColors.background],
-      ).createShader(const Rect.fromLTWH(4, 4, 120, 120));
-    canvas.drawRRect(bgRect, bgPaint);
-
-    // Subtle emerald-tinted border.
-    final borderPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..color = NexusColors.border;
-    canvas.drawRRect(bgRect, borderPaint);
+    final primaryPaint = Paint()..color = NexusColors.primary;
+    final lightPaint = Paint()..color = NexusColors.textPrimary;
+    final cutoutPaint = Paint()..color = NexusColors.background;
 
     // Top coin slot.
-    final slotPaint = Paint()..color = NexusColors.brightAccent;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(48, 24, 26, 5),
-        const Radius.circular(2.5),
+        const Rect.fromLTWH(20, 8, 16, 3.2),
+        const Radius.circular(1.6),
       ),
-      slotPaint,
+      primaryPaint,
     );
 
-    final primaryPaint = Paint()..color = NexusColors.primary;
-
-    // Left vertical pillar of the stylized N.
-    canvas.drawRect(const Rect.fromLTWH(28, 42, 16, 54), primaryPaint);
+    // Left vertical pillar of stylized N.
+    canvas.drawRect(const Rect.fromLTWH(9, 17, 9.5, 36), lightPaint);
 
     // Right vertical pillar with angled geometric ear.
     final rightPillar = Path()
-      ..moveTo(74, 42)
-      ..lineTo(86, 28)
-      ..lineTo(92, 42)
-      ..lineTo(92, 96)
-      ..lineTo(74, 96)
+      ..moveTo(39.5, 17)
+      ..lineTo(46, 8.5)
+      ..lineTo(49.5, 17)
+      ..lineTo(49.5, 53)
+      ..lineTo(39.5, 53)
       ..close();
-    canvas.drawPath(rightPillar, primaryPaint);
+    canvas.drawPath(rightPillar, lightPaint);
 
-    // Diagonal structural beam of the stylized N.
+    // Crisp emerald diagonal structural beam with clean separation.
     final diagonal = Path()
-      ..moveTo(28, 42)
-      ..lineTo(45, 42)
-      ..lineTo(92, 96)
-      ..lineTo(75, 96)
+      ..moveTo(18.5, 17)
+      ..lineTo(27.5, 17)
+      ..lineTo(40.5, 53)
+      ..lineTo(31.5, 53)
       ..close();
-    final diagonalPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.bottomLeft,
-        end: Alignment.topRight,
-        colors: <Color>[NexusColors.primary, NexusColors.brightAccent],
-      ).createShader(const Rect.fromLTWH(28, 42, 64, 54));
-    canvas.drawPath(diagonal, diagonalPaint);
+    canvas.drawPath(diagonal, primaryPaint);
 
-    // Minimalist beveled snout on the right.
+    // Subtle negative-space vertical hairlines separating N strokes.
+    final gapPaint = Paint()
+      ..color = NexusColors.background
+      ..strokeWidth = 1.4;
+    canvas.drawLine(const Offset(18.5, 17), const Offset(18.5, 53), gapPaint);
+    canvas.drawLine(const Offset(39.5, 17), const Offset(39.5, 53), gapPaint);
+
+    // Beveled geometric snout with crisp gap from right pillar.
     final snout = Path()
-      ..moveTo(92, 54)
-      ..lineTo(104, 58)
-      ..lineTo(104, 74)
-      ..lineTo(92, 78)
+      ..moveTo(51, 27)
+      ..lineTo(58, 29.5)
+      ..lineTo(58, 39)
+      ..lineTo(51, 41.5)
       ..close();
-    canvas.drawPath(snout, slotPaint);
+    canvas.drawPath(snout, lightPaint);
 
-    final darkCutoutPaint = Paint()..color = NexusColors.background;
+    // Snout nostril slit.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(97, 62, 3, 8),
-        const Radius.circular(1.5),
+        const Rect.fromLTWH(54, 31.5, 1.8, 5.5),
+        const Radius.circular(0.9),
       ),
-      darkCutoutPaint,
+      cutoutPaint,
     );
 
     // Minimalist angular tail notch on the left.
     final tail = Path()
-      ..moveTo(28, 58)
-      ..lineTo(20, 53)
-      ..lineTo(20, 61)
-      ..lineTo(28, 65)
+      ..moveTo(8, 29)
+      ..lineTo(3, 26)
+      ..lineTo(3, 31)
+      ..lineTo(8, 33.5)
       ..close();
-    canvas.drawPath(tail, slotPaint);
+    canvas.drawPath(tail, primaryPaint);
 
     // Crisp eye point.
-    canvas.drawCircle(const Offset(83, 52), 3, darkCutoutPaint);
+    canvas.drawCircle(const Offset(44.5, 24), 1.9, cutoutPaint);
 
     canvas.restore();
   }

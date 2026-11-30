@@ -7,7 +7,7 @@ import 'package:nexus_pig/features/home/presentation/widgets/featured_goal_card.
 import 'package:nexus_pig/features/home/presentation/widgets/home_header.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/nexus_pig_logo.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/piggy_bank_visualizer.dart';
-import 'package:nexus_pig/features/home/presentation/widgets/savings_summary_card.dart';
+import 'package:nexus_pig/features/home/presentation/widgets/pixel_product_artwork.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart';
 
 class _FakeSavingsEngine implements SavingsCalculationEngine {
@@ -106,23 +106,32 @@ void main() {
 
         expect(find.byType(NexusPigLogo), findsOneWidget);
         expect(find.byType(HomeHeader), findsOneWidget);
-        expect(find.byType(SavingsSummaryCard), findsOneWidget);
         expect(find.byType(FeaturedGoalCard), findsOneWidget);
+        expect(find.byType(PixelProductArtwork), findsOneWidget);
         expect(find.byType(PiggyBankVisualizer), findsOneWidget);
         expect(find.byType(NexusBottomNavBar), findsOneWidget);
 
         expect(find.text('NEXUS PIG'), findsOneWidget);
         expect(find.text('Save smarter. Dream bigger.'), findsOneWidget);
-        expect(find.text('Демо-данные'), findsOneWidget);
-        expect(find.text('Демо-цель'), findsOneWidget);
+        expect(find.text('Всего накоплено'), findsOneWidget);
+        expect(find.text('Демо · UZS'), findsOneWidget);
+        expect(find.text('Активная цель'), findsOneWidget);
+        expect(find.text('1 цель · Демо'), findsOneWidget);
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
         expect(find.text('Rust core v0.1.0'), findsOneWidget);
 
-        expect(find.text('4 250 000 UZS'), findsNWidgets(2));
-        expect(find.text('17 000 000 UZS'), findsOneWidget);
-        expect(find.text('12 750 000 UZS'), findsNWidgets(2));
-        expect(find.text('25%'), findsNWidgets(3));
-        expect(find.text('1 цель'), findsOneWidget);
+        expect(find.text('4 250 000'), findsOneWidget);
+        expect(find.text('UZS'), findsOneWidget);
+        expect(find.text('Цель 17 000 000 UZS'), findsOneWidget);
+        expect(find.text('12 750 000 UZS'), findsOneWidget);
+        expect(find.text('1 активная цель · из 17 000 000 UZS'), findsOneWidget);
+        expect(find.text('25%'), findsNWidgets(2));
+        expect(
+          find.text(
+            'Локальный виртуальный трекер · Данные хранятся только на устройстве',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Добавить деньги'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
@@ -142,7 +151,7 @@ void main() {
         await tester.tap(addButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Этап 03 • Скоро'), findsOneWidget);
+        expect(find.text('Этап 03 · Скоро'), findsOneWidget);
         expect(find.text('Добавление пополнений'), findsOneWidget);
         expect(find.text('Понятно'), findsOneWidget);
 
@@ -235,7 +244,7 @@ void main() {
 
         expect(find.text('NEXUS PIG'), findsOneWidget);
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-        expect(find.text('4 250 000 UZS'), findsNWidgets(2));
+        expect(find.text('4 250 000'), findsOneWidget);
         expect(find.text('Добавить деньги'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
@@ -304,7 +313,7 @@ void main() {
 
         expect(find.text('NEXUS PIG'), findsOneWidget);
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-        expect(find.text('4 250 000 UZS'), findsNWidgets(2));
+        expect(find.text('4 250 000'), findsOneWidget);
         expect(find.text('Добавить деньги'), findsOneWidget);
         expect(tester.takeException(), isNull);
 

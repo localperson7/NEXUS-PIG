@@ -11,6 +11,14 @@ void main() {
     });
   });
 
+  group('MoneyFormatter.formatNumberOnly', () {
+    test('formats numeric portion without currency code', () {
+      expect(MoneyFormatter.formatNumberOnly(4250000, CurrencyDto.uzs), '4 250 000');
+      expect(MoneyFormatter.formatNumberOnly(125050, CurrencyDto.usd), '1 250.50');
+      expect(MoneyFormatter.formatNumberOnly(-50, CurrencyDto.eur), '-0.50');
+    });
+  });
+
   group('MoneyFormatter.formatAmount', () {
     test('formats UZS with 0 decimal places and space thousands separators', () {
       expect(MoneyFormatter.formatAmount(0, CurrencyDto.uzs), '0 UZS');
@@ -134,6 +142,16 @@ void main() {
       expect(MoneyFormatter.formatGoalCountRu(111), '111 целей');
       expect(MoneyFormatter.formatGoalCountRu(112), '112 целей');
       expect(MoneyFormatter.formatGoalCountRu(124), '124 цели');
+    });
+  });
+
+  group('MoneyFormatter.formatActiveGoalCountRu', () {
+    test('applies Russian pluralization for active goals', () {
+      expect(MoneyFormatter.formatActiveGoalCountRu(1), '1 активная цель');
+      expect(MoneyFormatter.formatActiveGoalCountRu(2), '2 активные цели');
+      expect(MoneyFormatter.formatActiveGoalCountRu(5), '5 активных целей');
+      expect(MoneyFormatter.formatActiveGoalCountRu(11), '11 активных целей');
+      expect(MoneyFormatter.formatActiveGoalCountRu(21), '21 активная цель');
     });
   });
 }

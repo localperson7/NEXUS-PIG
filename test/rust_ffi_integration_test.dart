@@ -213,11 +213,13 @@ void main() {
         expect(find.text('NEXUS PIG'), findsOneWidget);
         expect(find.text('Save smarter. Dream bigger.'), findsOneWidget);
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-        expect(find.text('4 250 000 UZS'), findsNWidgets(2));
-        expect(find.text('17 000 000 UZS'), findsOneWidget);
-        expect(find.text('12 750 000 UZS'), findsNWidgets(2));
-        expect(find.text('25%'), findsNWidgets(3));
-        expect(find.text('1 цель'), findsOneWidget);
+        expect(find.text('4 250 000'), findsOneWidget);
+        expect(find.text('UZS'), findsOneWidget);
+        expect(find.text('Цель 17 000 000 UZS'), findsOneWidget);
+        expect(find.text('12 750 000 UZS'), findsOneWidget);
+        expect(find.text('1 активная цель · из 17 000 000 UZS'), findsOneWidget);
+        expect(find.text('25%'), findsNWidgets(2));
+        expect(find.text('1 цель · Демо'), findsOneWidget);
         expect(find.text('Rust core v0.1.0'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Добавить деньги'));
