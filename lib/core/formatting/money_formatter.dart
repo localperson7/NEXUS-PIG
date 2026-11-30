@@ -98,6 +98,47 @@ abstract final class MoneyFormatter {
     return '$count активных целей';
   }
 
+  static const List<String> _ruMonthsShort = <String>[
+    'янв',
+    'фев',
+    'мар',
+    'апр',
+    'мая',
+    'июн',
+    'июл',
+    'авг',
+    'сен',
+    'окт',
+    'ноя',
+    'дек',
+  ];
+
+  /// Formats a calendar date in concise Russian (`15 дек 2026`).
+  static String formatDeadlineRu(DateTime deadline) {
+    final month = _ruMonthsShort[(deadline.month - 1).clamp(0, 11)];
+    return '${deadline.day} $month ${deadline.year}';
+  }
+
+  /// Pre-fills the target amount input when editing an existing goal.
+  ///
+  /// - `17000000` UZS -> `'17 000 000'`
+  /// - `125050` USD -> `'1 250.50'`
+  /// - `125000` USD -> `'1 250'`
+  static String formatTargetInputSeed(int minorUnits, CurrencyDto currency) {
+    switch (currency) {
+      case CurrencyDto.uzs:
+        return formatNumberOnly(minorUnits, currency);
+      case CurrencyDto.usd:
+      case CurrencyDto.eur:
+        if (minorUnits % 100 == 0) {
+          final isNegative = minorUnits < 0;
+          final absMajor = (isNegative ? -minorUnits : minorUnits) ~/ 100;
+          return '${isNegative ? '-' : ''}${_groupThousands(absMajor)}';
+        }
+        return formatNumberOnly(minorUnits, currency);
+    }
+  }
+
   static String _groupThousands(int value) {
     final digits = value.toString();
     if (digits.length <= 3) return digits;

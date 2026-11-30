@@ -31,6 +31,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CurrencyDto dco_decode_currency_dto(dynamic raw);
 
   @protected
+  CurrencyMetadataDto dco_decode_currency_metadata_dto(dynamic raw);
+
+  @protected
   GoalInputDto dco_decode_goal_input_dto(dynamic raw);
 
   @protected
@@ -47,6 +50,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  NewGoalValidationDto dco_decode_new_goal_validation_dto(dynamic raw);
 
   @protected
   PortfolioSummaryDto dco_decode_portfolio_summary_dto(dynamic raw);
@@ -73,6 +79,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CurrencyDto sse_decode_currency_dto(SseDeserializer deserializer);
 
   @protected
+  CurrencyMetadataDto sse_decode_currency_metadata_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GoalInputDto sse_decode_goal_input_dto(SseDeserializer deserializer);
 
   @protected
@@ -91,6 +102,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  NewGoalValidationDto sse_decode_new_goal_validation_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PortfolioSummaryDto sse_decode_portfolio_summary_dto(
@@ -119,6 +135,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_currency_dto(CurrencyDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_currency_metadata_dto(
+    CurrencyMetadataDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_input_dto(GoalInputDto self, SseSerializer serializer);
 
   @protected
@@ -142,6 +164,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_new_goal_validation_dto(
+    NewGoalValidationDto self,
     SseSerializer serializer,
   );
 

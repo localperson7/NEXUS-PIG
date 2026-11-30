@@ -210,8 +210,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Starts in honest Empty State when no real goals are stored.
         expect(find.text('NEXUS PIG'), findsOneWidget);
         expect(find.text('Save smarter. Dream bigger.'), findsOneWidget);
+        expect(find.text('Создайте первую цель'), findsOneWidget);
+
+        // Activate isolated Demo Preview backed by live Rust demo API.
+        await tester.ensureVisible(find.text('Посмотреть демо-пример'));
+        await tester.tap(find.text('Посмотреть демо-пример'));
+        await tester.pumpAndSettle();
+
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
         expect(find.text('4 250 000'), findsOneWidget);
         expect(find.text('UZS'), findsOneWidget);

@@ -5,11 +5,16 @@ import 'package:nexus_pig/core/theme/nexus_typography.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/nexus_pig_logo.dart';
 
 /// Compact top brand header with flat architectural N-pig glyph, wordmark,
-/// quiet tagline, and a minimal 48x48 settings button (planned for Stage 06).
+/// quiet tagline, optional quick-add goal button, and minimal settings button.
 class HomeHeader extends StatelessWidget {
-  const HomeHeader({super.key, required this.onSettingsTap});
+  const HomeHeader({
+    super.key,
+    required this.onSettingsTap,
+    this.onAddGoalTap,
+  });
 
   final VoidCallback onSettingsTap;
+  final VoidCallback? onAddGoalTap;
 
   @override
   Widget build(BuildContext context) {
@@ -38,11 +43,33 @@ class HomeHeader extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: NexusSpacing.sm),
+        if (onAddGoalTap != null)
+          Semantics(
+            button: true,
+            label: 'Новая цель',
+            child: Tooltip(
+              message: 'Новая цель',
+              child: InkResponse(
+                onTap: onAddGoalTap,
+                radius: 24,
+                child: const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: Icon(
+                      Icons.add_rounded,
+                      size: 22,
+                      color: NexusColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         Semantics(
           button: true,
           enabled: false,
-          label: 'Настройки (недоступно на Этапе 01, запланировано на Этап 06)',
+          label: 'Настройки (запланировано на Этап 06)',
           child: Tooltip(
             message: 'Настройки — Этап 06',
             child: InkResponse(
@@ -51,8 +78,7 @@ class HomeHeader extends StatelessWidget {
               child: const SizedBox(
                 width: 48,
                 height: 48,
-                child: Align(
-                  alignment: Alignment.centerRight,
+                child: Center(
                   child: Icon(
                     Icons.tune_rounded,
                     size: 20,

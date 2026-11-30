@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 /// Computes exact progress for a single savings goal.
 ///
@@ -41,6 +41,46 @@ PortfolioSummaryDto computePortfolioSummary({
 GoalProgressDto demoFeaturedGoalProgress() =>
     RustLib.instance.api.crateApiSavingsDemoFeaturedGoalProgress();
 
+/// Returns display and precision metadata for a supported currency.
+CurrencyMetadataDto currencyMetadata({required CurrencyDto currency}) =>
+    RustLib.instance.api.crateApiSavingsCurrencyMetadata(currency: currency);
+
+/// Validates and normalizes a savings goal name.
+///
+/// # Errors
+/// Returns a localized Russian error message when the name is empty, too long,
+/// or contains control characters.
+String validateGoalNameApi({required String rawName}) =>
+    RustLib.instance.api.crateApiSavingsValidateGoalNameApi(rawName: rawName);
+
+/// Parses a user-entered target amount string into integer minor units.
+///
+/// # Errors
+/// Returns a localized Russian error message when the input is empty, negative,
+/// zero, malformed, has disallowed decimal places, or exceeds the limit.
+PlatformInt64 parseTargetAmountApi({
+  required String rawInput,
+  required CurrencyDto currency,
+}) => RustLib.instance.api.crateApiSavingsParseTargetAmountApi(
+  rawInput: rawInput,
+  currency: currency,
+);
+
+/// Validates a new goal's name and target amount and returns its initial progress
+/// preview (`saved_minor = 0`).
+///
+/// # Errors
+/// Returns a localized Russian error message if validation or progress calculation fails.
+NewGoalValidationDto validateAndPreviewNewGoal({
+  required String rawName,
+  required String rawTargetAmount,
+  required CurrencyDto currency,
+}) => RustLib.instance.api.crateApiSavingsValidateAndPreviewNewGoal(
+  rawName: rawName,
+  rawTargetAmount: rawTargetAmount,
+  currency: currency,
+);
+
 /// Returns the semantic version of the Rust calculation engine crate.
 String engineVersion() => RustLib.instance.api.crateApiSavingsEngineVersion();
 
@@ -54,6 +94,45 @@ enum CurrencyDto {
 
   /// Euro (2 decimal places).
   eur,
+}
+
+/// FFI-friendly metadata describing a supported currency.
+class CurrencyMetadataDto {
+  /// Currency identifier.
+  final CurrencyDto currency;
+
+  /// Uppercase ISO-4217 currency code (e.g., `"UZS"`, `"USD"`, `"EUR"`).
+  final String code;
+
+  /// Display symbol (e.g., `"so'm"`, `"$"`, `"€"`).
+  final String symbol;
+
+  /// Number of decimal places for minor units (`0` for UZS, `2` for USD/EUR).
+  final int decimalPlaces;
+
+  const CurrencyMetadataDto({
+    required this.currency,
+    required this.code,
+    required this.symbol,
+    required this.decimalPlaces,
+  });
+
+  @override
+  int get hashCode =>
+      currency.hashCode ^
+      code.hashCode ^
+      symbol.hashCode ^
+      decimalPlaces.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CurrencyMetadataDto &&
+          runtimeType == other.runtimeType &&
+          currency == other.currency &&
+          code == other.code &&
+          symbol == other.symbol &&
+          decimalPlaces == other.decimalPlaces;
 }
 
 /// FFI-friendly input representing a single savings goal.
@@ -154,6 +233,45 @@ class GoalProgressDto {
           clampedProgressBps == other.clampedProgressBps &&
           isCompleted == other.isCompleted &&
           isOverfunded == other.isOverfunded;
+}
+
+/// FFI-friendly result of validating and previewing a new goal in Goal Studio.
+class NewGoalValidationDto {
+  /// Trimmed and validated goal name.
+  final String normalizedName;
+
+  /// Parsed target amount in integer minor units.
+  final PlatformInt64 targetMinor;
+
+  /// Goal currency.
+  final CurrencyDto currency;
+
+  /// Initial progress snapshot computed with `saved_minor = 0`.
+  final GoalProgressDto initialProgress;
+
+  const NewGoalValidationDto({
+    required this.normalizedName,
+    required this.targetMinor,
+    required this.currency,
+    required this.initialProgress,
+  });
+
+  @override
+  int get hashCode =>
+      normalizedName.hashCode ^
+      targetMinor.hashCode ^
+      currency.hashCode ^
+      initialProgress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NewGoalValidationDto &&
+          runtimeType == other.runtimeType &&
+          normalizedName == other.normalizedName &&
+          targetMinor == other.targetMinor &&
+          currency == other.currency &&
+          initialProgress == other.initialProgress;
 }
 
 /// FFI-friendly aggregated progress snapshot for a portfolio of goals.

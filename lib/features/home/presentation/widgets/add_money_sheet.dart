@@ -61,7 +61,7 @@ class _AddMoneySheetContent extends StatelessWidget {
             ),
             const SizedBox(height: NexusSpacing.sm),
             const Text(
-              'Запись пополнений и обновление прогресса целей запланированы на Этап 03. Сейчас доступен предпросмотр Главного экрана (Этап 01) с расчётами в Rust.',
+              'Запись пополнений и обновление прогресса целей запланированы на Этап 03. Сейчас вы можете создавать и хранить цели локально (Этап 02), а все расчёты выполняются в Rust.',
               style: NexusTypography.bodyMedium,
             ),
             const SizedBox(height: NexusSpacing.lg),

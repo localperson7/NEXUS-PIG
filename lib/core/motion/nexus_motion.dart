@@ -18,6 +18,36 @@ abstract final class NexusMotion {
   static Duration resolve(BuildContext context, Duration duration) {
     return MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
   }
+
+  /// Subtle slide-up + fade route transition that becomes instant when reduced
+  /// motion is enabled.
+  static Route<T> slideUpRoute<T>(WidgetBuilder builder) {
+    return PageRouteBuilder<T>(
+      transitionDuration: sheetOpen,
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        if (MediaQuery.disableAnimationsOf(context)) {
+          return child;
+        }
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: curve,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.06),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Smooth staggered fade + 12px upward slide entrance that respects reduced motion.

@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/app/nexus_pig_app.dart';
+import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
+import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
+import 'package:nexus_pig/features/goals/presentation/goals_screen.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/featured_goal_card.dart';
@@ -78,13 +81,83 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
   }
 
   @override
+  CurrencyMetadataDto currencyMetadata(CurrencyDto currency) {
+    switch (currency) {
+      case CurrencyDto.uzs:
+        return const CurrencyMetadataDto(
+          currency: CurrencyDto.uzs,
+          code: 'UZS',
+          symbol: "so'm",
+          decimalPlaces: 0,
+        );
+      case CurrencyDto.usd:
+        return const CurrencyMetadataDto(
+          currency: CurrencyDto.usd,
+          code: 'USD',
+          symbol: r'$',
+          decimalPlaces: 2,
+        );
+      case CurrencyDto.eur:
+        return const CurrencyMetadataDto(
+          currency: CurrencyDto.eur,
+          code: 'EUR',
+          symbol: '€',
+          decimalPlaces: 2,
+        );
+    }
+  }
+
+  @override
+  String validateGoalName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      throw const GoalValidationException('Введите название цели.');
+    }
+    return trimmed;
+  }
+
+  @override
+  int parseTargetAmount(String rawInput, CurrencyDto currency) {
+    final compact = rawInput.replaceAll(RegExp(r'\s+'), '');
+    final parsed = int.tryParse(compact);
+    if (parsed == null || parsed <= 0) {
+      throw const GoalValidationException('Введите корректную целевую сумму.');
+    }
+    return currency == CurrencyDto.uzs ? parsed : parsed * 100;
+  }
+
+  @override
+  NewGoalValidationDto validateAndPreviewNewGoal({
+    required String rawName,
+    required String rawTargetAmount,
+    required CurrencyDto currency,
+  }) {
+    final normalizedName = validateGoalName(rawName);
+    final targetMinor = parseTargetAmount(rawTargetAmount, currency);
+    return NewGoalValidationDto(
+      normalizedName: normalizedName,
+      targetMinor: targetMinor,
+      currency: currency,
+      initialProgress: computeGoalProgress(
+        savedMinor: 0,
+        targetMinor: targetMinor,
+        currency: currency,
+      ),
+    );
+  }
+
+  @override
   String engineVersion() => '0.1.0';
 }
 
-Future<void> _configureViewport(
-  WidgetTester tester,
-  Size size,
-) async {
+class _NoopImagePicker implements GoalImagePicker {
+  const _NoopImagePicker();
+
+  @override
+  Future<String?> pickImagePath() async => null;
+}
+
+Future<void> _configureViewport(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(() {
@@ -95,71 +168,119 @@ Future<void> _configureViewport(
 
 void main() {
   const fakeEngine = _FakeSavingsEngine();
+  const noopPicker = _NoopImagePicker();
 
-  group('HomeScreen core rendering & values', () {
+  group('Stage 02 HomeScreen: Empty State & Isolated Demo Preview', () {
     testWidgets(
-      'renders brand header, demo labels, featured goal, and consistent computed values',
+      'renders Empty State when 0 goals exist and toggles isolated Demo Preview',
       (WidgetTester tester) async {
         await _configureViewport(tester, const Size(390, 844));
-        await tester.pumpWidget(const NexusPigApp(engine: fakeEngine));
+        await tester.pumpWidget(
+          const NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
+        );
         await tester.pumpAndSettle();
 
         expect(find.byType(NexusPigLogo), findsOneWidget);
         expect(find.byType(HomeHeader), findsOneWidget);
-        expect(find.byType(FeaturedGoalCard), findsOneWidget);
-        expect(find.byType(PixelProductArtwork), findsOneWidget);
         expect(find.byType(PiggyBankVisualizer), findsOneWidget);
         expect(find.byType(NexusBottomNavBar), findsOneWidget);
 
         expect(find.text('NEXUS PIG'), findsOneWidget);
         expect(find.text('Save smarter. Dream bigger.'), findsOneWidget);
-        expect(find.text('Всего накоплено'), findsOneWidget);
-        expect(find.text('Демо · UZS'), findsOneWidget);
-        expect(find.text('Активная цель'), findsOneWidget);
-        expect(find.text('1 цель · Демо'), findsOneWidget);
-        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-        expect(find.text('Rust core v0.1.0'), findsOneWidget);
+        expect(find.text('Создайте первую цель'), findsOneWidget);
+        expect(find.text('0 целей'), findsOneWidget);
+        expect(find.text('Создать цель'), findsOneWidget);
+        expect(find.text('Посмотреть демо-пример'), findsOneWidget);
 
+        // Open isolated demo preview.
+        await tester.ensureVisible(find.text('Посмотреть демо-пример'));
+        await tester.tap(find.text('Посмотреть демо-пример'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Демо-предпросмотр · Не сохранено'), findsOneWidget);
+        expect(find.byType(FeaturedGoalCard), findsOneWidget);
+        expect(find.byType(PixelProductArtwork), findsOneWidget);
+        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
         expect(find.text('4 250 000'), findsOneWidget);
         expect(find.text('UZS'), findsOneWidget);
         expect(find.text('Цель 17 000 000 UZS'), findsOneWidget);
         expect(find.text('12 750 000 UZS'), findsOneWidget);
-        expect(find.text('1 активная цель · из 17 000 000 UZS'), findsOneWidget);
         expect(find.text('25%'), findsNWidgets(2));
-        expect(
-          find.text(
-            'Локальный виртуальный трекер · Данные хранятся только на устройстве',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('Добавить деньги'), findsOneWidget);
+
+        // Добавить деньги opens honest Stage 03 sheet.
+        await tester.ensureVisible(find.text('Добавить деньги'));
+        await tester.tap(find.text('Добавить деньги'));
+        await tester.pumpAndSettle();
+        expect(find.text('Этап 03 · Скоро'), findsOneWidget);
+        await tester.tap(find.text('Понятно'));
+        await tester.pumpAndSettle();
+
+        // Closing demo preview returns cleanly to Empty State.
+        await tester.ensureVisible(find.text('Закрыть'));
+        await tester.tap(find.text('Закрыть'));
+        await tester.pumpAndSettle();
+        expect(find.text('Создайте первую цель'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
   });
 
-  group('HomeScreen interactions', () {
+  group('Stage 02 Goal Studio & Goals Screen flow', () {
     testWidgets(
-      'Добавить деньги opens honest Stage 03 bottom sheet and Понятно closes it',
+      'creates a real goal via Goal Studio, updates Home, and manages it in Goals tab',
       (WidgetTester tester) async {
         await _configureViewport(tester, const Size(390, 844));
-        await tester.pumpWidget(const NexusPigApp(engine: fakeEngine));
+        await tester.pumpWidget(
+          const NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
+        );
         await tester.pumpAndSettle();
 
-        final addButton = find.text('Добавить деньги');
-        await tester.ensureVisible(addButton);
-        await tester.tap(addButton);
+        // Open Goal Studio from Empty State CTA.
+        await tester.ensureVisible(find.text('Создать цель'));
+        await tester.tap(find.text('Создать цель'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Этап 03 · Скоро'), findsOneWidget);
-        expect(find.text('Добавление пополнений'), findsOneWidget);
-        expect(find.text('Понятно'), findsOneWidget);
+        expect(find.byType(GoalStudioScreen), findsOneWidget);
+        expect(find.text('Новая цель'), findsOneWidget);
 
-        await tester.tap(find.text('Понятно'));
+        // Submit empty form -> inline Rust validation error, form stays open.
+        await tester.tap(find.text('Создать цель'));
+        await tester.pumpAndSettle();
+        expect(find.text('Введите название цели.'), findsOneWidget);
+
+        // Enter valid name & target amount (UZS).
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), 'Google Pixel 11 Pro');
+        await tester.enterText(fields.at(1), '17 000 000');
         await tester.pumpAndSettle();
 
-        expect(find.text('Добавление пополнений'), findsNothing);
-        expect(find.text('NEXUS PIG'), findsOneWidget);
+        expect(
+          find.text('Цель 17 000 000 UZS · старт с 0'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Создать цель'));
+        await tester.pumpAndSettle();
+
+        // Back on Home with real persisted goal (saved = 0, progress = 0%).
+        expect(find.byType(GoalStudioScreen), findsNothing);
+        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
+        expect(find.text('0'), findsOneWidget);
+        expect(find.text('1 активная цель · из 17 000 000 UZS'), findsOneWidget);
+        expect(find.text('0%'), findsNWidgets(2));
+        expect(find.text('Добавить деньги'), findsOneWidget);
+
+        // Switch to Цели tab and verify goal appears there too.
+        final navBar = find.byType(NexusBottomNavBar);
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Цели')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(GoalsScreen), findsOneWidget);
+        expect(find.text('На главной'), findsOneWidget);
+        expect(find.text('Изменить'), findsOneWidget);
+        expect(find.text('Удалить'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -168,30 +289,21 @@ void main() {
       'disabled future nav tabs and unavailable Settings button stay on Home and show honest feedback',
       (WidgetTester tester) async {
         await _configureViewport(tester, const Size(390, 844));
-        await tester.pumpWidget(const NexusPigApp(engine: fakeEngine));
+        await tester.pumpWidget(
+          const NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
+        );
         await tester.pumpAndSettle();
 
         final navBar = find.byType(NexusBottomNavBar);
-
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Цели')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «Цели» запланирован на Этап 02.'),
-          findsOneWidget,
-        );
-        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
 
         await tester.tap(
           find.descendant(of: navBar, matching: find.text('История')),
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('Раздел «История» запланирован на Этап 04.'),
+          find.text('Раздел «История» запланирован на Этап 06.'),
           findsOneWidget,
         );
-        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
 
         await tester.tap(
           find.descendant(of: navBar, matching: find.text('Настройки')),
@@ -201,9 +313,7 @@ void main() {
           find.text('Раздел «Настройки» запланирован на Этап 06.'),
           findsOneWidget,
         );
-        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
 
-        // Dismiss SnackBar before testing header Settings button.
         ScaffoldMessenger.of(
           tester.element(find.byType(HomeHeader)),
         ).hideCurrentSnackBar();
@@ -220,7 +330,6 @@ void main() {
           find.text('Раздел «Настройки» запланирован на Этап 06.'),
           findsOneWidget,
         );
-        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -239,24 +348,27 @@ void main() {
         WidgetTester tester,
       ) async {
         await _configureViewport(tester, entry.value);
-        await tester.pumpWidget(const NexusPigApp(engine: fakeEngine));
+        await tester.pumpWidget(
+          const NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
+        );
         await tester.pumpAndSettle();
 
         expect(find.text('NEXUS PIG'), findsOneWidget);
+        expect(find.text('Создайте первую цель'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Demo preview viewport check.
+        await tester.ensureVisible(find.text('Посмотреть демо-пример'));
+        await tester.tap(find.text('Посмотреть демо-пример'));
+        await tester.pumpAndSettle();
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-        expect(find.text('4 250 000'), findsOneWidget);
-        expect(find.text('Добавить деньги'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        await tester.ensureVisible(find.text('Добавить деньги'));
-        await tester.tap(find.text('Добавить деньги'));
+        // Open Goal Studio viewport check.
+        await tester.ensureVisible(find.text('Создать свою'));
+        await tester.tap(find.text('Создать свою'));
         await tester.pumpAndSettle();
-
-        expect(find.text('Добавление пополнений'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-
-        await tester.tap(find.text('Понятно'));
-        await tester.pumpAndSettle();
+        expect(find.byType(GoalStudioScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -273,12 +385,11 @@ void main() {
             size: Size(390, 844),
             disableAnimations: true,
           ),
-          child: NexusPigApp(engine: fakeEngine),
+          child: NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
         ),
       );
       await tester.pump();
 
-      // With reduced motion enabled, staggered entrance completes immediately.
       final opacities = tester.widgetList<Opacity>(find.byType(Opacity));
       expect(opacities, isNotEmpty);
       for (final opacity in opacities) {
@@ -286,13 +397,7 @@ void main() {
       }
 
       expect(find.text('NEXUS PIG'), findsOneWidget);
-      expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      await tester.ensureVisible(find.text('Добавить деньги'));
-      await tester.tap(find.text('Добавить деньги'));
-      await tester.pumpAndSettle();
-      expect(find.text('Добавление пополнений'), findsOneWidget);
+      expect(find.text('Создайте первую цель'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -306,23 +411,19 @@ void main() {
               size: Size(360, 800),
               textScaler: TextScaler.linear(1.3),
             ),
-            child: NexusPigApp(engine: fakeEngine),
+            child: NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
           ),
         );
         await tester.pumpAndSettle();
 
         expect(find.text('NEXUS PIG'), findsOneWidget);
-        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
-        expect(find.text('4 250 000'), findsOneWidget);
-        expect(find.text('Добавить деньги'), findsOneWidget);
+        expect(find.text('Создайте первую цель'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        await tester.ensureVisible(find.text('Добавить деньги'));
-        await tester.tap(find.text('Добавить деньги'));
+        await tester.ensureVisible(find.text('Посмотреть демо-пример'));
+        await tester.tap(find.text('Посмотреть демо-пример'));
         await tester.pumpAndSettle();
-
-        expect(find.text('Добавление пополнений'), findsOneWidget);
-        expect(find.text('Понятно'), findsOneWidget);
+        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

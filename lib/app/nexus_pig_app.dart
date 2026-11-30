@@ -1,16 +1,64 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
+import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
+import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
+import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
+import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
+import 'package:nexus_pig/features/goals/presentation/goals_screen.dart';
+import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
+import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
 
 /// Root Flutter application widget for NEXUS PIG.
-class NexusPigApp extends StatelessWidget {
-  const NexusPigApp({super.key, SavingsCalculationEngine? engine})
-    : _engine = engine ?? const RustSavingsEngine();
+class NexusPigApp extends StatefulWidget {
+  const NexusPigApp({
+    super.key,
+    this.controller,
+    this.imagePicker,
+    this.engine,
+    this.initialTabIndex = 0,
+  });
 
-  final SavingsCalculationEngine _engine;
+  final GoalsController? controller;
+  final GoalImagePicker? imagePicker;
+  final SavingsCalculationEngine? engine;
+  final int initialTabIndex;
+
+  @override
+  State<NexusPigApp> createState() => _NexusPigAppState();
+}
+
+class _NexusPigAppState extends State<NexusPigApp> {
+  GoalsController? _ownedController;
+
+  GoalsController get _effectiveController =>
+      widget.controller ?? _ownedController!;
+
+  GoalImagePicker get _effectiveImagePicker =>
+      widget.imagePicker ?? const FileSelectorGoalImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller == null) {
+      _ownedController = GoalsController(
+        repository: _InMemoryGoalsRepository(),
+        imageStore: const _NoopGoalImageStore(),
+        engine: widget.engine ?? const RustSavingsEngine(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ownedController?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,8 +74,175 @@ class NexusPigApp extends StatelessWidget {
         title: 'NEXUS PIG',
         debugShowCheckedModeBanner: false,
         theme: NexusTheme.dark,
-        home: HomeScreen(engine: _engine),
+        home: AppShell(
+          controller: _effectiveController,
+          imagePicker: _effectiveImagePicker,
+          initialTabIndex: widget.initialTabIndex,
+        ),
       ),
     );
   }
+}
+
+/// Top-level Stage 02 shell coordinating the "Главная" and "Цели" tabs.
+class AppShell extends StatefulWidget {
+  const AppShell({
+    super.key,
+    required this.controller,
+    required this.imagePicker,
+    this.initialTabIndex = 0,
+  });
+
+  final GoalsController controller;
+  final GoalImagePicker imagePicker;
+  final int initialTabIndex;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  late int _activeTabIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeTabIndex = widget.initialTabIndex.clamp(0, 1);
+  }
+
+  void _showSnackBar(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  void _showUpcomingNotice(String sectionName, String stageLabel) {
+    _showSnackBar('Раздел «$sectionName» запланирован на $stageLabel.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: NexusColors.background,
+      bottomNavigationBar: NexusBottomNavBar(
+        activeIndex: _activeTabIndex,
+        onSelectTab: (index) {
+          if (index != _activeTabIndex) {
+            setState(() => _activeTabIndex = index);
+          }
+        },
+        onUpcomingTap: _showUpcomingNotice,
+      ),
+      body: IndexedStack(
+        index: _activeTabIndex,
+        children: <Widget>[
+          HomeScreen(
+            controller: widget.controller,
+            imagePicker: widget.imagePicker,
+            onSettingsTap: () => _showUpcomingNotice('Настройки', 'Этап 06'),
+            onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
+            onShowMessage: _showSnackBar,
+          ),
+          GoalsScreen(
+            controller: widget.controller,
+            imagePicker: widget.imagePicker,
+            onShowMessage: _showSnackBar,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InMemoryGoalsRepository implements GoalsRepository {
+  final List<SavingsGoal> _goals = <SavingsGoal>[];
+
+  @override
+  Future<List<SavingsGoal>> listGoals() async {
+    final sorted = List<SavingsGoal>.of(_goals)
+      ..sort((a, b) {
+        if (a.isFeatured != b.isFeatured) {
+          return a.isFeatured ? -1 : 1;
+        }
+        return b.updatedAt.compareTo(a.updatedAt);
+      });
+    return List<SavingsGoal>.unmodifiable(sorted);
+  }
+
+  @override
+  Future<SavingsGoal?> getGoalById(String id) async {
+    for (final goal in _goals) {
+      if (goal.id == id) return goal;
+    }
+    return null;
+  }
+
+  @override
+  Future<SavingsGoal> createGoal(SavingsGoal goal) async {
+    final shouldBeFeatured = goal.isFeatured || _goals.isEmpty;
+    if (shouldBeFeatured) {
+      for (var i = 0; i < _goals.length; i++) {
+        _goals[i] = _goals[i].copyWith(isFeatured: false);
+      }
+    }
+    final stored = goal.copyWith(isFeatured: shouldBeFeatured);
+    _goals.add(stored);
+    return stored;
+  }
+
+  @override
+  Future<SavingsGoal> updateGoal(SavingsGoal goal) async {
+    final index = _goals.indexWhere((g) => g.id == goal.id);
+    if (index == -1) {
+      throw StateError('Goal not found: ${goal.id}');
+    }
+    _goals[index] = goal;
+    return goal;
+  }
+
+  @override
+  Future<void> deleteGoal(String id) async {
+    final index = _goals.indexWhere((g) => g.id == id);
+    if (index == -1) return;
+    final wasFeatured = _goals[index].isFeatured;
+    _goals.removeAt(index);
+    if (wasFeatured && _goals.isNotEmpty) {
+      _goals[0] = _goals[0].copyWith(isFeatured: true);
+    }
+  }
+
+  @override
+  Future<void> setFeaturedGoal(String id) async {
+    for (var i = 0; i < _goals.length; i++) {
+      _goals[i] = _goals[i].copyWith(isFeatured: _goals[i].id == id);
+    }
+  }
+
+  @override
+  Future<int> countImageReferences(String imageRef) async {
+    return _goals.where((g) => g.imagePath == imageRef).length;
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+class _NoopGoalImageStore implements GoalImageStore {
+  const _NoopGoalImageStore();
+
+  @override
+  Future<String> importFromSourcePath(String sourcePath) async => sourcePath;
+
+  @override
+  Future<File?> resolveReadableFile(String? managedRef) async => null;
+
+  @override
+  Future<void> deleteManagedImage(String managedRef) async {}
 }

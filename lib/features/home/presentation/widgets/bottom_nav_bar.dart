@@ -1,15 +1,22 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
-/// Native, quiet Stage 01 bottom navigation bar.
+/// Native, quiet Stage 02 bottom navigation bar.
 ///
-/// Active destination uses a crisp 20x2 emerald top rail indicator without
-/// bulky pill backgrounds; upcoming destinations remain muted and inform the
-/// user honestly on tap.
+/// "Главная" (0) and "Цели" (1) are active interactive tabs; "История" and
+/// "Настройки" remain muted and inform the user honestly on tap.
 class NexusBottomNavBar extends StatelessWidget {
-  const NexusBottomNavBar({super.key, required this.onUpcomingTap});
+  const NexusBottomNavBar({
+    super.key,
+    required this.activeIndex,
+    required this.onSelectTab,
+    required this.onUpcomingTap,
+  });
 
+  final int activeIndex;
+  final ValueChanged<int> onSelectTab;
   final void Function(String tabLabel, String stageLabel) onUpcomingTap;
 
   @override
@@ -29,19 +36,22 @@ class NexusBottomNavBar extends StatelessWidget {
               height: 60,
               child: Row(
                 children: <Widget>[
-                  const Expanded(
+                  Expanded(
                     child: _NavItem(
                       icon: Icons.home_rounded,
                       label: 'Главная',
-                      isActive: true,
+                      isActive: activeIndex == 0,
+                      isEnabled: true,
+                      onTap: () => onSelectTab(0),
                     ),
                   ),
                   Expanded(
                     child: _NavItem(
                       icon: Icons.track_changes_rounded,
                       label: 'Цели',
-                      isActive: false,
-                      onTap: () => onUpcomingTap('Цели', 'Этап 02'),
+                      isActive: activeIndex == 1,
+                      isEnabled: true,
+                      onTap: () => onSelectTab(1),
                     ),
                   ),
                   Expanded(
@@ -49,7 +59,8 @@ class NexusBottomNavBar extends StatelessWidget {
                       icon: Icons.history_rounded,
                       label: 'История',
                       isActive: false,
-                      onTap: () => onUpcomingTap('История', 'Этап 04'),
+                      isEnabled: false,
+                      onTap: () => onUpcomingTap('История', 'Этап 06'),
                     ),
                   ),
                   Expanded(
@@ -57,6 +68,7 @@ class NexusBottomNavBar extends StatelessWidget {
                       icon: Icons.settings_outlined,
                       label: 'Настройки',
                       isActive: false,
+                      isEnabled: false,
                       onTap: () => onUpcomingTap('Настройки', 'Этап 06'),
                     ),
                   ),
@@ -75,22 +87,41 @@ class _NavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.isActive,
-    this.onTap,
+    required this.isEnabled,
+    required this.onTap,
   });
 
   final IconData icon;
   final String label;
   final bool isActive;
-  final VoidCallback? onTap;
+  final bool isEnabled;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final duration = NexusMotion.resolve(
+      context,
+      const Duration(milliseconds: 180),
+    );
+    final iconColor = isActive
+        ? NexusColors.textPrimary
+        : isEnabled
+            ? NexusColors.textSecondary
+            : NexusColors.navInactive;
+    final textColor = isActive
+        ? NexusColors.textPrimary
+        : isEnabled
+            ? NexusColors.textSecondary
+            : NexusColors.navInactive;
+
     final content = Column(
       mainAxisAlignment: MainAxisAlignment.start,
       children: <Widget>[
-        // Crisp 20x2 emerald active top rail indicator.
-        Container(
-          width: 20,
+        // Crisp animated 20x2 emerald active top rail indicator.
+        AnimatedContainer(
+          duration: duration,
+          curve: NexusMotion.curve,
+          width: isActive ? 20 : 0,
           height: 2,
           decoration: BoxDecoration(
             color: isActive ? NexusColors.primary : Colors.transparent,
@@ -100,11 +131,7 @@ class _NavItem extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        Icon(
-          icon,
-          size: 20,
-          color: isActive ? NexusColors.textPrimary : NexusColors.navInactive,
-        ),
+        Icon(icon, size: 20, color: iconColor),
         const SizedBox(height: 4),
         Text(
           label,
@@ -114,26 +141,18 @@ class _NavItem extends StatelessWidget {
             fontFamily: NexusTypography.sansFamily,
             fontSize: 11,
             fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
-            color: isActive ? NexusColors.textPrimary : NexusColors.navInactive,
+            color: textColor,
           ),
         ),
         const Spacer(),
       ],
     );
 
-    if (isActive) {
-      return Semantics(
-        selected: true,
-        button: true,
-        label: label,
-        child: content,
-      );
-    }
-
     return Semantics(
+      selected: isActive,
       button: true,
-      enabled: false,
-      label: '$label (недоступно на Этапе 01)',
+      enabled: isEnabled,
+      label: isEnabled ? label : '$label (запланировано на будущий этап)',
       child: InkWell(
         onTap: onTap,
         child: content,

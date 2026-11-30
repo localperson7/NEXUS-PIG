@@ -1,8 +1,8 @@
 //! Synchronous `flutter_rust_bridge` API for savings progress calculations.
 
 use crate::engine::{
-    calculate_goal_progress, calculate_portfolio_summary, CurrencyCode, GoalInput,
-    GoalProgressSnapshot, PortfolioSummarySnapshot,
+    calculate_goal_progress, calculate_portfolio_summary, parse_target_amount, validate_goal_name,
+    CurrencyCode, GoalInput, GoalProgressSnapshot, PortfolioSummarySnapshot,
 };
 
 const DEMO_FEATURED_SAVED_MINOR: i64 = 4_250_000;
@@ -180,6 +180,93 @@ pub fn demo_featured_goal_progress() -> GoalProgressDto {
     GoalProgressDto::from(snapshot)
 }
 
+/// FFI-friendly metadata describing a supported currency.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrencyMetadataDto {
+    /// Currency identifier.
+    pub currency: CurrencyDto,
+    /// Uppercase ISO-4217 currency code (e.g., `"UZS"`, `"USD"`, `"EUR"`).
+    pub code: String,
+    /// Display symbol (e.g., `"so'm"`, `"$"`, `"€"`).
+    pub symbol: String,
+    /// Number of decimal places for minor units (`0` for UZS, `2` for USD/EUR).
+    pub decimal_places: u8,
+}
+
+/// FFI-friendly result of validating and previewing a new goal in Goal Studio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewGoalValidationDto {
+    /// Trimmed and validated goal name.
+    pub normalized_name: String,
+    /// Parsed target amount in integer minor units.
+    pub target_minor: i64,
+    /// Goal currency.
+    pub currency: CurrencyDto,
+    /// Initial progress snapshot computed with `saved_minor = 0`.
+    pub initial_progress: GoalProgressDto,
+}
+
+/// Returns display and precision metadata for a supported currency.
+#[flutter_rust_bridge::frb(sync)]
+#[must_use]
+pub fn currency_metadata(currency: CurrencyDto) -> CurrencyMetadataDto {
+    let code: CurrencyCode = currency.into();
+    CurrencyMetadataDto {
+        currency,
+        code: code.code().to_string(),
+        symbol: code.symbol().to_string(),
+        decimal_places: code.decimal_places(),
+    }
+}
+
+/// Validates and normalizes a savings goal name.
+///
+/// # Errors
+/// Returns a localized Russian error message when the name is empty, too long,
+/// or contains control characters.
+#[flutter_rust_bridge::frb(sync)]
+pub fn validate_goal_name_api(raw_name: String) -> Result<String, String> {
+    validate_goal_name(&raw_name).map_err(|err| err.to_string())
+}
+
+/// Parses a user-entered target amount string into integer minor units.
+///
+/// # Errors
+/// Returns a localized Russian error message when the input is empty, negative,
+/// zero, malformed, has disallowed decimal places, or exceeds the limit.
+#[flutter_rust_bridge::frb(sync)]
+pub fn parse_target_amount_api(raw_input: String, currency: CurrencyDto) -> Result<i64, String> {
+    parse_target_amount(&raw_input, currency.into())
+        .map(|amount| amount.minor_units)
+        .map_err(|err| err.to_string())
+}
+
+/// Validates a new goal's name and target amount and returns its initial progress
+/// preview (`saved_minor = 0`).
+///
+/// # Errors
+/// Returns a localized Russian error message if validation or progress calculation fails.
+#[flutter_rust_bridge::frb(sync)]
+pub fn validate_and_preview_new_goal(
+    raw_name: String,
+    raw_target_amount: String,
+    currency: CurrencyDto,
+) -> Result<NewGoalValidationDto, String> {
+    let normalized_name = validate_goal_name(&raw_name).map_err(|err| err.to_string())?;
+    let currency_code: CurrencyCode = currency.into();
+    let parsed_amount =
+        parse_target_amount(&raw_target_amount, currency_code).map_err(|err| err.to_string())?;
+    let initial_snapshot = calculate_goal_progress(0, parsed_amount.minor_units, currency_code)
+        .map_err(|err| err.to_string())?;
+
+    Ok(NewGoalValidationDto {
+        normalized_name,
+        target_minor: parsed_amount.minor_units,
+        currency,
+        initial_progress: GoalProgressDto::from(initial_snapshot),
+    })
+}
+
 /// Returns the semantic version of the Rust calculation engine crate.
 #[flutter_rust_bridge::frb(sync)]
 #[must_use]
@@ -190,8 +277,9 @@ pub fn engine_version() -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        compute_goal_progress, compute_portfolio_summary, demo_featured_goal_progress,
-        engine_version, CurrencyDto, GoalInputDto,
+        compute_goal_progress, compute_portfolio_summary, currency_metadata,
+        demo_featured_goal_progress, engine_version, parse_target_amount_api,
+        validate_and_preview_new_goal, validate_goal_name_api, CurrencyDto, GoalInputDto,
     };
 
     #[test]
@@ -243,5 +331,73 @@ mod tests {
         assert_eq!(summary.clamped_progress_bps, 7_500);
 
         assert_eq!(engine_version(), "0.1.0");
+    }
+
+    #[test]
+    fn currency_metadata_and_validation_apis_work() {
+        let uzs = currency_metadata(CurrencyDto::Uzs);
+        assert_eq!(uzs.currency, CurrencyDto::Uzs);
+        assert_eq!(uzs.code, "UZS");
+        assert_eq!(uzs.symbol, "so'm");
+        assert_eq!(uzs.decimal_places, 0);
+
+        let usd = currency_metadata(CurrencyDto::Usd);
+        assert_eq!(usd.code, "USD");
+        assert_eq!(usd.symbol, "$");
+        assert_eq!(usd.decimal_places, 2);
+
+        let eur = currency_metadata(CurrencyDto::Eur);
+        assert_eq!(eur.code, "EUR");
+        assert_eq!(eur.symbol, "€");
+        assert_eq!(eur.decimal_places, 2);
+
+        assert_eq!(
+            validate_goal_name_api("  MacBook Pro  ".to_string()),
+            Ok("MacBook Pro".to_string())
+        );
+        assert!(validate_goal_name_api("   ".to_string()).is_err());
+
+        assert_eq!(
+            parse_target_amount_api("17 000 000".to_string(), CurrencyDto::Uzs),
+            Ok(17_000_000)
+        );
+        assert_eq!(
+            parse_target_amount_api("1 250,05".to_string(), CurrencyDto::Eur),
+            Ok(125_005)
+        );
+        assert!(parse_target_amount_api("100.00".to_string(), CurrencyDto::Uzs).is_err());
+    }
+
+    #[test]
+    fn validate_and_preview_new_goal_returns_zero_saved_snapshot() {
+        let preview = validate_and_preview_new_goal(
+            "  Google Pixel 11 Pro  ".to_string(),
+            "17 000 000".to_string(),
+            CurrencyDto::Uzs,
+        )
+        .expect("valid new goal should produce preview");
+
+        assert_eq!(preview.normalized_name, "Google Pixel 11 Pro");
+        assert_eq!(preview.target_minor, 17_000_000);
+        assert_eq!(preview.currency, CurrencyDto::Uzs);
+        assert_eq!(preview.initial_progress.saved_minor, 0);
+        assert_eq!(preview.initial_progress.target_minor, 17_000_000);
+        assert_eq!(preview.initial_progress.remaining_minor, 17_000_000);
+        assert_eq!(preview.initial_progress.overfunded_minor, 0);
+        assert_eq!(preview.initial_progress.raw_progress_bps, 0);
+        assert_eq!(preview.initial_progress.clamped_progress_bps, 0);
+        assert!(!preview.initial_progress.is_completed);
+        assert!(!preview.initial_progress.is_overfunded);
+
+        let bad_name =
+            validate_and_preview_new_goal("".to_string(), "1 000".to_string(), CurrencyDto::Usd);
+        assert!(bad_name.is_err());
+
+        let bad_amount = validate_and_preview_new_goal(
+            "Ноутбук".to_string(),
+            "12.345".to_string(),
+            CurrencyDto::Usd,
+        );
+        assert!(bad_amount.is_err());
     }
 }

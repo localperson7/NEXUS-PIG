@@ -1,5 +1,5 @@
 name: nexus_pig
-description: "NEXUS PIG — Personal savings tracker (Stage 01)"
+description: "NEXUS PIG — Local-first personal savings tracker"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -34,6 +34,11 @@ dependencies:
   nexus_pig_core:
     path: rust_builder
   flutter_rust_bridge: 2.13.0
+  sqflite: ^2.4.6
+  sqflite_common_ffi: ^2.4.7
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:

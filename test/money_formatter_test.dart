@@ -154,4 +154,38 @@ void main() {
       expect(MoneyFormatter.formatActiveGoalCountRu(21), '21 активная цель');
     });
   });
+
+  group('MoneyFormatter.formatDeadlineRu', () {
+    test('formats calendar dates using concise Russian month names', () {
+      expect(
+        MoneyFormatter.formatDeadlineRu(DateTime.utc(2026, 12, 15)),
+        '15 дек 2026',
+      );
+      expect(
+        MoneyFormatter.formatDeadlineRu(DateTime.utc(2027, 5, 1)),
+        '1 мая 2027',
+      );
+    });
+  });
+
+  group('MoneyFormatter.formatTargetInputSeed', () {
+    test('formats edit input seed cleanly for UZS, USD, and EUR', () {
+      expect(
+        MoneyFormatter.formatTargetInputSeed(17000000, CurrencyDto.uzs),
+        '17 000 000',
+      );
+      expect(
+        MoneyFormatter.formatTargetInputSeed(125050, CurrencyDto.usd),
+        '1 250.50',
+      );
+      expect(
+        MoneyFormatter.formatTargetInputSeed(125000, CurrencyDto.usd),
+        '1 250',
+      );
+      expect(
+        MoneyFormatter.formatTargetInputSeed(9900, CurrencyDto.eur),
+        '99',
+      );
+    });
+  });
 }
