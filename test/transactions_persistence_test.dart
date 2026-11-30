@@ -144,14 +144,17 @@ void main() {
         });
         await v1Db.close();
 
-        // Open with Stage 03 GoalsDatabase (schemaVersion == 2).
+        // Open with current GoalsDatabase (migrates incrementally v1 -> latest).
         final migratedDb = await GoalsDatabase.open(customPath: v1Path);
         addTearDown(migratedDb.close);
 
         final versionRows = await migratedDb.rawDatabase.rawQuery(
           'PRAGMA user_version;',
         );
-        expect(sqflite.Sqflite.firstIntValue(versionRows), 2);
+        expect(
+          sqflite.Sqflite.firstIntValue(versionRows),
+          GoalsDatabase.schemaVersion,
+        );
 
         final migratedGoalsRepo = SqliteGoalsRepository(migratedDb);
         final migratedTxRepo = SqliteTransactionsRepository(migratedDb);

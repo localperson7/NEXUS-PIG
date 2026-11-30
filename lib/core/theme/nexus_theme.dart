@@ -27,6 +27,7 @@ abstract final class NexusTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       fontFamily: NexusTypography.sansFamily,
+      fontFamilyFallback: NexusTypography.sansFallback,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: NexusColors.background,
       canvasColor: NexusColors.background,

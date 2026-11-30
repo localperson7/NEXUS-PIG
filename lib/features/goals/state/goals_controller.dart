@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
@@ -392,6 +393,40 @@ class GoalsController extends ChangeNotifier {
       rawNote: rawNote,
       idempotencyKey: idempotencyKey,
     );
+  }
+
+  /// Records a cross-currency deposit into [goalId] using the confirmed
+  /// [rateSnapshot], converting and locking the exact historical accounting
+  /// amount via Rust.
+  Future<TransactionCommitResult> recordCrossCurrencyDeposit({
+    required String goalId,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required ExchangeRateSnapshot rateSnapshot,
+    String? rawNote,
+    String? idempotencyKey,
+  }) async {
+    final txRepo = _requireTransactionsRepository();
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+
+    final result = await txRepo.recordCrossCurrencyDeposit(
+      goalId: goalId,
+      rawAmount: rawAmount,
+      originalCurrency: originalCurrency,
+      rateSnapshot: rateSnapshot,
+      rawNote: rawNote,
+      idempotencyKey: effectiveKey,
+      engine: engine,
+      timestamp: _clock(),
+    );
+
+    _goals = await repository.listGoals();
+    await _refreshTransactionsCacheForGoal(goalId);
+    _isDemoPreviewActive = false;
+    _loadError = null;
+    _notifySafely();
+
+    return result;
   }
 
   /// Appends an auditable compensating reversal for [targetTransactionId] in

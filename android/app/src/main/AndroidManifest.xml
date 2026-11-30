@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Used solely to fetch official public exchange rates from the Central Bank
+         of Uzbekistan (https://cbu.uz/en/arkhiv-kursov-valyut/json/).
+         NEXUS PIG remains 100% local-first with zero telemetry and zero cloud sync. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:label="NEXUS PIG"
         android:name="${applicationName}"

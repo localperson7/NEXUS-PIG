@@ -1,10 +1,12 @@
 //! Synchronous `flutter_rust_bridge` API for savings progress calculations.
 
 use crate::engine::{
-    calculate_goal_progress, calculate_portfolio_summary, parse_target_amount,
-    plan_transaction_reversal, replay_goal_ledger, validate_goal_name, validate_transaction,
-    CurrencyCode, GoalInput, GoalProgressSnapshot, LedgerEntry, PortfolioSummarySnapshot,
-    ReversalPlan, TransactionKind, ValidatedTransaction,
+    build_cbu_rate_pair, calculate_goal_progress, calculate_portfolio_summary,
+    convert_goal_display, convert_minor_units, format_rate_display, parse_target_amount,
+    plan_transaction_reversal, replay_goal_ledger, validate_cross_currency_deposit,
+    validate_goal_name, validate_transaction, ConvertedGoalDisplay, CurrencyCode, GoalInput,
+    GoalProgressSnapshot, LedgerEntry, PortfolioSummarySnapshot, RationalRate, ReversalPlan,
+    TransactionKind, ValidatedCrossCurrencyDeposit, ValidatedTransaction,
 };
 
 const DEMO_FEATURED_SAVED_MINOR: i64 = 4_250_000;
@@ -460,6 +462,223 @@ pub fn plan_transaction_reversal_api(
     .map_err(|err| err.to_string())
 }
 
+/// FFI-friendly canonical reduced exchange rate pair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RatePairDto {
+    /// Source currency being converted from.
+    pub source_currency: CurrencyDto,
+    /// Target currency being converted to.
+    pub target_currency: CurrencyDto,
+    /// Reduced positive numerator (`> 0`).
+    pub rate_numerator: i64,
+    /// Reduced positive denominator (`> 0`).
+    pub rate_denominator: i64,
+    /// Human-readable exchange rate label.
+    pub rate_display: String,
+}
+
+impl From<RationalRate> for RatePairDto {
+    fn from(value: RationalRate) -> Self {
+        let rate_display = format_rate_display(&value);
+        Self {
+            source_currency: value.source.into(),
+            target_currency: value.target.into(),
+            rate_numerator: value.numerator,
+            rate_denominator: value.denominator,
+            rate_display,
+        }
+    }
+}
+
+/// FFI-friendly display-only converted goal summary amounts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConvertedGoalDisplayDto {
+    /// Display currency of the converted amounts.
+    pub display_currency: CurrencyDto,
+    /// Converted saved minor units.
+    pub saved_minor: i64,
+    /// Converted target minor units.
+    pub target_minor: i64,
+    /// Converted remaining minor units.
+    pub remaining_minor: i64,
+    /// Converted overfunded minor units.
+    pub overfunded_minor: i64,
+    /// Human-readable exchange rate label.
+    pub rate_display: String,
+}
+
+impl From<ConvertedGoalDisplay> for ConvertedGoalDisplayDto {
+    fn from(value: ConvertedGoalDisplay) -> Self {
+        Self {
+            display_currency: value.display_currency.into(),
+            saved_minor: value.saved_minor,
+            target_minor: value.target_minor,
+            remaining_minor: value.remaining_minor,
+            overfunded_minor: value.overfunded_minor,
+            rate_display: value.rate_display,
+        }
+    }
+}
+
+/// FFI-friendly validated cross-currency deposit with immutable conversion snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedCrossCurrencyDepositDto {
+    /// Original deposit amount in `original_currency` minor units.
+    pub original_amount_minor: i64,
+    /// Currency supplied by the user.
+    pub original_currency: CurrencyDto,
+    /// Converted deposit amount in `goal_currency` minor units.
+    pub converted_amount_minor: i64,
+    /// Goal's authoritative accounting currency.
+    pub goal_currency: CurrencyDto,
+    /// Reduced numerator of the applied rate snapshot.
+    pub rate_numerator: i64,
+    /// Reduced denominator of the applied rate snapshot.
+    pub rate_denominator: i64,
+    /// Human-readable display label of the applied rate snapshot.
+    pub rate_display: String,
+    /// Normalized optional note.
+    pub normalized_note: Option<String>,
+    /// Resulting saved minor units in `goal_currency`.
+    pub resulting_saved_minor: i64,
+    /// Resulting goal progress snapshot in `goal_currency`.
+    pub resulting_progress: GoalProgressDto,
+}
+
+impl From<ValidatedCrossCurrencyDeposit> for ValidatedCrossCurrencyDepositDto {
+    fn from(value: ValidatedCrossCurrencyDeposit) -> Self {
+        Self {
+            original_amount_minor: value.original_amount_minor,
+            original_currency: value.original_currency.into(),
+            converted_amount_minor: value.converted_amount_minor,
+            goal_currency: value.goal_currency.into(),
+            rate_numerator: value.rate_numerator,
+            rate_denominator: value.rate_denominator,
+            rate_display: value.rate_display,
+            normalized_note: value.normalized_note,
+            resulting_saved_minor: value.resulting_saved_minor,
+            resulting_progress: GoalProgressDto::from(value.resulting_progress),
+        }
+    }
+}
+
+/// Builds all 6 canonical cross-currency rate pairs (`USD->UZS`, `UZS->USD`,
+/// `EUR->UZS`, `UZS->EUR`, `EUR->USD`, `USD->EUR`) from official CBU decimal rate strings.
+///
+/// # Errors
+/// Returns a localized Russian error message if either CBU rate string is invalid,
+/// non-positive, or overflows `i64`.
+#[flutter_rust_bridge::frb(sync)]
+pub fn build_cbu_rate_pairs_api(
+    usd_to_uzs: String,
+    eur_to_uzs: String,
+) -> Result<Vec<RatePairDto>, String> {
+    const CROSS_PAIRS: [(CurrencyCode, CurrencyCode); 6] = [
+        (CurrencyCode::Usd, CurrencyCode::Uzs),
+        (CurrencyCode::Uzs, CurrencyCode::Usd),
+        (CurrencyCode::Eur, CurrencyCode::Uzs),
+        (CurrencyCode::Uzs, CurrencyCode::Eur),
+        (CurrencyCode::Eur, CurrencyCode::Usd),
+        (CurrencyCode::Usd, CurrencyCode::Eur),
+    ];
+
+    let mut pairs = Vec::with_capacity(CROSS_PAIRS.len());
+    for (source, target) in CROSS_PAIRS {
+        let rate = build_cbu_rate_pair(&usd_to_uzs, &eur_to_uzs, source, target)
+            .map_err(|err| err.to_string())?;
+        pairs.push(RatePairDto::from(rate));
+    }
+    Ok(pairs)
+}
+
+/// Converts a non-negative minor-unit amount between currencies using an exact
+/// rational rate and Half-Up rounding.
+///
+/// # Errors
+/// Returns a localized Russian error message if the amount is negative, the rate
+/// is non-positive/inconsistent, or the conversion overflows.
+#[flutter_rust_bridge::frb(sync)]
+pub fn convert_minor_amount_api(
+    amount_minor: i64,
+    source_currency: CurrencyDto,
+    target_currency: CurrencyDto,
+    rate_numerator: i64,
+    rate_denominator: i64,
+) -> Result<i64, String> {
+    let rate = RationalRate::new(
+        source_currency.into(),
+        target_currency.into(),
+        rate_numerator,
+        rate_denominator,
+    )
+    .map_err(|err| err.to_string())?;
+    convert_minor_units(amount_minor, &rate).map_err(|err| err.to_string())
+}
+
+/// Converts a goal's four display summary amounts into `display_currency` without
+/// altering underlying goal accounting.
+///
+/// # Errors
+/// Returns a localized Russian error message if the rate is invalid or any conversion overflows.
+#[allow(clippy::too_many_arguments)]
+#[flutter_rust_bridge::frb(sync)]
+pub fn convert_goal_display_api(
+    saved_minor: i64,
+    target_minor: i64,
+    remaining_minor: i64,
+    overfunded_minor: i64,
+    goal_currency: CurrencyDto,
+    display_currency: CurrencyDto,
+    rate_numerator: i64,
+    rate_denominator: i64,
+) -> Result<ConvertedGoalDisplayDto, String> {
+    convert_goal_display(
+        saved_minor,
+        target_minor,
+        remaining_minor,
+        overfunded_minor,
+        goal_currency.into(),
+        display_currency.into(),
+        rate_numerator,
+        rate_denominator,
+    )
+    .map(ConvertedGoalDisplayDto::from)
+    .map_err(|err| err.to_string())
+}
+
+/// Validates a deposit entered in `original_currency` against a goal denominated
+/// in `goal_currency`, converting via exact rational arithmetic and returning the
+/// immutable conversion snapshot and updated progress.
+///
+/// # Errors
+/// Returns a localized Russian error message if the input amount, note, rate, or
+/// resulting balance is invalid, or if the converted amount is less than 1 minor unit.
+#[allow(clippy::too_many_arguments)]
+#[flutter_rust_bridge::frb(sync)]
+pub fn validate_cross_currency_deposit_api(
+    raw_amount: String,
+    original_currency: CurrencyDto,
+    goal_currency: CurrencyDto,
+    current_saved_minor: i64,
+    target_minor: i64,
+    rate_numerator: i64,
+    rate_denominator: i64,
+    raw_note: Option<String>,
+) -> Result<ValidatedCrossCurrencyDepositDto, String> {
+    validate_cross_currency_deposit(
+        &raw_amount,
+        original_currency.into(),
+        goal_currency.into(),
+        current_saved_minor,
+        target_minor,
+        rate_numerator,
+        rate_denominator,
+        raw_note.as_deref(),
+    )
+    .map(ValidatedCrossCurrencyDepositDto::from)
+    .map_err(|err| err.to_string())
+}
+
 /// Returns the semantic version of the Rust calculation engine crate.
 #[flutter_rust_bridge::frb(sync)]
 #[must_use]
@@ -470,11 +689,12 @@ pub fn engine_version() -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        compute_goal_progress, compute_portfolio_summary, currency_metadata,
+        build_cbu_rate_pairs_api, compute_goal_progress, compute_portfolio_summary,
+        convert_goal_display_api, convert_minor_amount_api, currency_metadata,
         demo_featured_goal_progress, engine_version, parse_target_amount_api,
         plan_transaction_reversal_api, replay_goal_ledger_api, validate_and_preview_new_goal,
-        validate_goal_name_api, validate_transaction_api, CurrencyDto, GoalInputDto,
-        LedgerEntryDto, TransactionKindDto,
+        validate_cross_currency_deposit_api, validate_goal_name_api, validate_transaction_api,
+        CurrencyDto, GoalInputDto, LedgerEntryDto, TransactionKindDto,
     };
 
     #[test]
@@ -668,5 +888,72 @@ mod tests {
         assert_eq!(reversal.target_transaction_id, "tx-2");
         assert_eq!(reversal.resulting_saved_minor, 4_250_000);
         assert_eq!(reversal.resulting_progress.raw_progress_bps, 2_500);
+    }
+
+    #[test]
+    fn stage_04_multi_currency_apis_round_trip() {
+        let pairs = build_cbu_rate_pairs_api("12017.70".to_string(), "13179.81".to_string())
+            .expect("CBU rate pairs should build cleanly");
+        assert_eq!(pairs.len(), 6);
+
+        let usd_to_uzs = &pairs[0];
+        assert_eq!(usd_to_uzs.source_currency, CurrencyDto::Usd);
+        assert_eq!(usd_to_uzs.target_currency, CurrencyDto::Uzs);
+        assert_eq!(usd_to_uzs.rate_numerator, 120_177);
+        assert_eq!(usd_to_uzs.rate_denominator, 10);
+        assert_eq!(usd_to_uzs.rate_display, "1 USD = 12 017.70 UZS");
+
+        let converted = convert_minor_amount_api(
+            10_000,
+            CurrencyDto::Usd,
+            CurrencyDto::Uzs,
+            usd_to_uzs.rate_numerator,
+            usd_to_uzs.rate_denominator,
+        )
+        .expect("$100 -> UZS should succeed");
+        assert_eq!(converted, 1_201_770);
+
+        let uzs_to_usd = &pairs[1];
+        let display = convert_goal_display_api(
+            4_250_000,
+            17_000_000,
+            12_750_000,
+            0,
+            CurrencyDto::Uzs,
+            CurrencyDto::Usd,
+            uzs_to_usd.rate_numerator,
+            uzs_to_usd.rate_denominator,
+        )
+        .expect("display conversion should succeed");
+        assert_eq!(display.display_currency, CurrencyDto::Usd);
+        assert_eq!(display.saved_minor, 35_365);
+        assert_eq!(display.target_minor, 141_458);
+        assert_eq!(display.remaining_minor, 106_094);
+        assert_eq!(display.overfunded_minor, 0);
+        assert_eq!(display.rate_display, "1 USD = 12 017.70 UZS");
+
+        let deposit = validate_cross_currency_deposit_api(
+            "100.00".to_string(),
+            CurrencyDto::Usd,
+            CurrencyDto::Uzs,
+            4_250_000,
+            17_000_000,
+            usd_to_uzs.rate_numerator,
+            usd_to_uzs.rate_denominator,
+            Some("  Пополнение в долларах  ".to_string()),
+        )
+        .expect("cross-currency deposit should succeed");
+        assert_eq!(deposit.original_amount_minor, 10_000);
+        assert_eq!(deposit.original_currency, CurrencyDto::Usd);
+        assert_eq!(deposit.converted_amount_minor, 1_201_770);
+        assert_eq!(deposit.goal_currency, CurrencyDto::Uzs);
+        assert_eq!(deposit.resulting_saved_minor, 5_451_770);
+        assert_eq!(
+            deposit.normalized_note,
+            Some("Пополнение в долларах".to_string())
+        );
+
+        let bad_rate = build_cbu_rate_pairs_api("0".to_string(), "13179.81".to_string());
+        assert!(bad_rate.is_err());
     }
 }

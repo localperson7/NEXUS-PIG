@@ -33,6 +33,18 @@ class RecentTransactionsSection extends StatelessWidget {
     final kindLabel = tx.kind == TransactionKindDto.deposit
         ? 'пополнение'
         : 'снятие';
+    final String bodyText;
+    if (tx.isCrossCurrency) {
+      final originalText = MoneyFormatter.formatAmount(
+        tx.originalAmountMinor!,
+        tx.originalCurrency!,
+      );
+      bodyText =
+          'Будет отменена зафиксированная сумма $amountText (из $originalText по историческому курсу), независимо от текущего курса.';
+    } else {
+      bodyText =
+          'Будет добавлена компенсирующая запись для $kindLabel на $amountText. Исходная запись сохранится в истории для точности учёта.';
+    }
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -48,7 +60,7 @@ class RecentTransactionsSection extends StatelessWidget {
             style: NexusTypography.headlineMedium,
           ),
           content: Text(
-            'Будет добавлена компенсирующая запись для $kindLabel на $amountText. Исходная запись сохранится в истории для точности учёта.',
+            bodyText,
             style: NexusTypography.bodyMedium,
           ),
           actions: <Widget>[
@@ -188,9 +200,22 @@ class _TransactionRow extends StatelessWidget {
       transaction.createdAt,
     );
     final note = transaction.note?.trim();
-    final secondaryText = note != null && note.isNotEmpty
-        ? '$dateText · $note'
-        : dateText;
+    final parts = <String>[dateText];
+    if (transaction.isCrossCurrency) {
+      final originalFormatted = MoneyFormatter.formatAmount(
+        transaction.originalAmountMinor!,
+        transaction.originalCurrency!,
+      );
+      parts.add('из $originalFormatted');
+      final provider = transaction.rateProvider?.trim();
+      if (provider != null && provider.isNotEmpty) {
+        parts.add(provider);
+      }
+    }
+    if (note != null && note.isNotEmpty) {
+      parts.add(note);
+    }
+    final secondaryText = parts.join(' · ');
 
     final Color glyphColor;
     if (isReversed) {

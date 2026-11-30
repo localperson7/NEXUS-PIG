@@ -11,11 +11,13 @@ class AnimatedAmountText extends StatefulWidget {
     required this.minorUnits,
     required this.currency,
     required this.style,
+    this.prefix = '',
   });
 
   final int minorUnits;
   final CurrencyDto currency;
   final TextStyle style;
+  final String prefix;
 
   @override
   State<AnimatedAmountText> createState() => _AnimatedAmountTextState();
@@ -49,7 +51,7 @@ class _AnimatedAmountTextState extends State<AnimatedAmountText> {
 
     if (duration == Duration.zero) {
       return Text(
-        MoneyFormatter.formatNumberOnly(widget.minorUnits, widget.currency),
+        '${widget.prefix}${MoneyFormatter.formatNumberOnly(widget.minorUnits, widget.currency)}',
         style: widget.style,
         maxLines: 1,
       );
@@ -61,7 +63,7 @@ class _AnimatedAmountTextState extends State<AnimatedAmountText> {
       curve: NexusMotion.curve,
       builder: (context, animatedMinor, _) {
         return Text(
-          MoneyFormatter.formatNumberOnly(animatedMinor, widget.currency),
+          '${widget.prefix}${MoneyFormatter.formatNumberOnly(animatedMinor, widget.currency)}',
           style: widget.style,
           maxLines: 1,
         );

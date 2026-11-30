@@ -3,6 +3,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:nexus_pig/src/rust/api/savings.dart' as rust_api;
 import 'package:nexus_pig/src/rust/api/savings.dart'
     show
+        ConvertedGoalDisplayDto,
         CurrencyDto,
         CurrencyMetadataDto,
         GoalInputDto,
@@ -10,8 +11,10 @@ import 'package:nexus_pig/src/rust/api/savings.dart'
         LedgerEntryDto,
         NewGoalValidationDto,
         PortfolioSummaryDto,
+        RatePairDto,
         ReversalPlanDto,
         TransactionKindDto,
+        ValidatedCrossCurrencyDepositDto,
         ValidatedTransactionDto;
 
 /// Typed validation or domain error produced by the savings calculation engine.
@@ -100,6 +103,57 @@ abstract class SavingsCalculationEngine {
     required CurrencyDto goalCurrency,
     required List<LedgerEntryDto> entries,
     required String targetTransactionId,
+  });
+
+  /// Builds all 6 canonical reduced rational exchange-rate pairs from official
+  /// CBU decimal rate strings via Rust (zero floating-point arithmetic).
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  List<RatePairDto> buildCbuRatePairs({
+    required String usdToUzs,
+    required String eurToUzs,
+  });
+
+  /// Converts a non-negative minor-unit amount between currencies using exact
+  /// rational arithmetic and Half-Up rounding via Rust.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  int convertMinorAmount({
+    required int amountMinor,
+    required CurrencyDto sourceCurrency,
+    required CurrencyDto targetCurrency,
+    required int rateNumerator,
+    required int rateDenominator,
+  });
+
+  /// Converts a goal's four display summary amounts into [displayCurrency]
+  /// without altering underlying goal accounting.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  ConvertedGoalDisplayDto convertGoalDisplay({
+    required int savedMinor,
+    required int targetMinor,
+    required int remainingMinor,
+    required int overfundedMinor,
+    required CurrencyDto goalCurrency,
+    required CurrencyDto displayCurrency,
+    required int rateNumerator,
+    required int rateDenominator,
+  });
+
+  /// Validates and converts a deposit entered in [originalCurrency] against a
+  /// goal denominated in [goalCurrency] using an exact rational rate snapshot.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  ValidatedCrossCurrencyDepositDto validateCrossCurrencyDeposit({
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required CurrencyDto goalCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    required int rateNumerator,
+    required int rateDenominator,
+    String? rawNote,
   });
 
   String engineVersion();
@@ -249,6 +303,96 @@ class RustSavingsEngine implements SavingsCalculationEngine {
         goalCurrency: goalCurrency,
         entries: entries,
         targetTransactionId: targetTransactionId,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  List<RatePairDto> buildCbuRatePairs({
+    required String usdToUzs,
+    required String eurToUzs,
+  }) {
+    try {
+      return rust_api.buildCbuRatePairsApi(
+        usdToUzs: usdToUzs,
+        eurToUzs: eurToUzs,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  int convertMinorAmount({
+    required int amountMinor,
+    required CurrencyDto sourceCurrency,
+    required CurrencyDto targetCurrency,
+    required int rateNumerator,
+    required int rateDenominator,
+  }) {
+    try {
+      return rust_api.convertMinorAmountApi(
+        amountMinor: amountMinor,
+        sourceCurrency: sourceCurrency,
+        targetCurrency: targetCurrency,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  ConvertedGoalDisplayDto convertGoalDisplay({
+    required int savedMinor,
+    required int targetMinor,
+    required int remainingMinor,
+    required int overfundedMinor,
+    required CurrencyDto goalCurrency,
+    required CurrencyDto displayCurrency,
+    required int rateNumerator,
+    required int rateDenominator,
+  }) {
+    try {
+      return rust_api.convertGoalDisplayApi(
+        savedMinor: savedMinor,
+        targetMinor: targetMinor,
+        remainingMinor: remainingMinor,
+        overfundedMinor: overfundedMinor,
+        goalCurrency: goalCurrency,
+        displayCurrency: displayCurrency,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  ValidatedCrossCurrencyDepositDto validateCrossCurrencyDeposit({
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required CurrencyDto goalCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    required int rateNumerator,
+    required int rateDenominator,
+    String? rawNote,
+  }) {
+    try {
+      return rust_api.validateCrossCurrencyDepositApi(
+        rawAmount: rawAmount,
+        originalCurrency: originalCurrency,
+        goalCurrency: goalCurrency,
+        currentSavedMinor: currentSavedMinor,
+        targetMinor: targetMinor,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+        rawNote: rawNote,
       );
     } catch (error) {
       throw _normalizeRustError(error);

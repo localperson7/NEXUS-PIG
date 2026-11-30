@@ -39,7 +39,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
     with TickerProviderStateMixin {
   static const Duration _transitionDuration = Duration(milliseconds: 850);
   static const Duration _coinDuration = Duration(milliseconds: 380);
-  static const Duration _completionPulseDuration = Duration(milliseconds: 650);
+  static const Duration _completionPulseDuration = Duration(milliseconds: 750);
 
   late final AnimationController _fillController;
   late final Animation<double> _curvedFill;
@@ -125,11 +125,18 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
       }
     }
 
-    // 3. Single restrained completion contour pulse when entering completed state.
-    if (widget.isCompleted && !oldWidget.isCompleted && !reducedMotion) {
+    // 3. Single restrained completion contour & halo pulse (750ms, non-looping)
+    // when entering completed state.
+    if (widget.isCompleted && !oldWidget.isCompleted) {
+      if (!reducedMotion) {
+        _completionController
+          ..duration = _completionPulseDuration
+          ..forward(from: 0.0);
+      }
+    } else if (!widget.isCompleted && _completionController.isAnimating) {
       _completionController
-        ..duration = _completionPulseDuration
-        ..forward(from: 0.0);
+        ..stop()
+        ..value = 0.0;
     }
   }
 
@@ -147,6 +154,9 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
         ? widget.rawProgressBps!
         : widget.clampedProgressBps;
     final formattedPercent = MoneyFormatter.formatProgressBps(displayBps);
+    final readoutLabel = widget.isCompleted
+        ? '✓ $formattedPercent'
+        : formattedPercent;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
@@ -195,11 +205,19 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
 
                   final completionPulse = (!reducedMotion &&
                           _completionController.isAnimating)
-                      ? math.sin(_completionController.value * math.pi)
+                      ? math.sin(
+                          Curves.easeOut.transform(_completionController.value) *
+                              math.pi,
+                        )
                       : 0.0;
 
-                  final fillYCanvas = layout.fillYInCanvas(animatedRatio);
-                  final labelTop = (fillYCanvas - 8).clamp(8.0, height - 22.0);
+                  final indicatorYCanvas = layout.indicatorYInCanvas(
+                    animatedRatio,
+                  );
+                  final labelTop = (indicatorYCanvas - 8).clamp(
+                    8.0,
+                    height - 22.0,
+                  );
                   final tickEndX = layout.tickEndXInCanvas;
 
                   return Stack(
@@ -218,16 +236,16 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                           ),
                         ),
                       ),
-                      // Signature live level readout aligned with the meniscus.
+                      // Signature live level readout aligned with the indicator tick.
                       Positioned(
-                        left: tickEndX + 7,
+                        left: tickEndX + 6,
                         right: 0,
                         top: labelTop,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            formattedPercent,
+                            readoutLabel,
                             maxLines: 1,
                             style: NexusTypography.monoAccent.copyWith(
                               color: NexusColors.brightAccent,
@@ -257,13 +275,20 @@ class _PiggyLayout {
   static const double designW = 328;
   static const double designH = 186;
 
-  // Torso spans y = 30..146 with short sleek feet at y = 146..156 so that
-  // 25% fill rises unmistakably into the lower quarter of the main torso.
-  static const double fillTop = 32;
-  static const double fillBottom = 156;
+  // Full unified silhouette spans from ear apex (y = 12) down to feet (y = 156).
+  // Liquid rises proportionally across the entire silhouette:
+  //   0% -> y = 156, 25% -> y = 120, 50% -> y = 84, 75% -> y = 48, 100% -> y = 12.
+  static const double fillTop = 12.0;
+  static const double fillBottom = 156.0;
 
-  static const double tickStartX = 248;
-  static const double tickEndX = 272;
+  // Balanced visual range for the right-side level tick & percentage readout so
+  // at 100% the label sits cleanly beside the ear/upper torso without colliding
+  // with the top edge, and at 0% sits cleanly above the bottom edge.
+  static const double indicatorMinY = 28.0;
+  static const double indicatorMaxY = 148.0;
+
+  static const double tickStartX = 248.0;
+  static const double tickEndX = 266.0;
 
   final double scale;
   final double dx;
@@ -280,7 +305,12 @@ class _PiggyLayout {
     return fillBottom - (fillBottom - fillTop) * ratio.clamp(0.0, 1.0);
   }
 
-  double fillYInCanvas(double ratio) => dy + fillYInDesign(ratio) * scale;
+  double indicatorYInDesign(double ratio) {
+    return fillYInDesign(ratio).clamp(indicatorMinY, indicatorMaxY);
+  }
+
+  double indicatorYInCanvas(double ratio) =>
+      dy + indicatorYInDesign(ratio) * scale;
 
   double get tickEndXInCanvas => dx + tickEndX * scale;
 }
@@ -316,16 +346,31 @@ class _SculptedPiggyPainter extends CustomPainter {
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
     canvas.drawOval(const Rect.fromLTWH(56, 152, 178, 18), floorShadow);
 
-    if (fillRatio > 0.01) {
+    final clampedRatio = fillRatio.clamp(0.0, 1.0);
+    if (clampedRatio > 0.01) {
+      final baseBounceAlpha = isCompleted
+          ? (0.24 * clampedRatio + 0.14 * completionPulse)
+          : (0.14 * clampedRatio);
       final bounceGlow = Paint()
-        ..color = NexusColors.primary.withValues(alpha: 0.14 * fillRatio)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
-      canvas.drawOval(const Rect.fromLTWH(78, 150, 136, 14), bounceGlow);
+        ..color = NexusColors.primary.withValues(
+          alpha: baseBounceAlpha.clamp(0.0, 0.42),
+        )
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          isCompleted ? 18 : 16,
+        );
+      canvas.drawOval(
+        isCompleted
+            ? const Rect.fromLTWH(68, 149, 156, 16)
+            : const Rect.fromLTWH(78, 150, 136, 14),
+        bounceGlow,
+      );
     }
 
-    final bodyPath = _buildPiggyBodyPath();
+    final silhouettePath = _buildUnifiedPiggySilhouettePath();
 
-    // 2. Matte anodized-titanium body base under soft top-left studio light.
+    // 2. Matte anodized-titanium unified body + tail shell under soft top-left
+    // studio light.
     final mainShellPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
@@ -336,12 +381,13 @@ class _SculptedPiggyPainter extends CustomPainter {
           Color(0xFF111414),
         ],
         stops: <double>[0.0, 0.52, 1.0],
-      ).createShader(const Rect.fromLTWH(44, 12, 206, 146));
-    canvas.drawPath(bodyPath, mainShellPaint);
+      ).createShader(const Rect.fromLTWH(22, 12, 224, 146));
+    canvas.drawPath(silhouettePath, mainShellPaint);
 
-    // 3. Sculptural facets, N-planes, and liquid fill clipped to body.
+    // 3. Sculptural facets, N-planes, and liquid fill clipped inside the
+    // single unified silhouette (zero hollow pieces, zero leaked pixels).
     canvas.save();
-    canvas.clipPath(bodyPath);
+    canvas.clipPath(silhouettePath);
 
     // Illuminated top dorsal bevel plane (#2C3232).
     final topBevel = Path()
@@ -357,6 +403,21 @@ class _SculptedPiggyPainter extends CustomPainter {
     canvas.drawPath(
       topBevel,
       Paint()..color = const Color(0xFF2C3232).withValues(alpha: 0.92),
+    );
+
+    // Matching top-left studio bevel across the upper geometric tail plane.
+    final tailTopBevel = Path()
+      ..moveTo(22, 70)
+      ..lineTo(30, 56)
+      ..lineTo(42, 59)
+      ..lineTo(37, 70)
+      ..lineTo(50, 72)
+      ..lineTo(50, 76)
+      ..lineTo(32, 75)
+      ..close();
+    canvas.drawPath(
+      tailTopBevel,
+      Paint()..color = const Color(0xFF2C3232).withValues(alpha: 0.85),
     );
 
     // Lower underside shadow facet (#111414).
@@ -394,35 +455,55 @@ class _SculptedPiggyPainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: 0.055),
     );
 
-    // 4. Emerald liquid fill rising proportionally inside the silhouette.
-    final clampedRatio = fillRatio.clamp(0.0, 1.0);
+    // 4. Emerald liquid fill rising proportionally across the full silhouette
+    // from feet (y = 156) up to ear apex (y = 12), spanning tail to snout.
     final fillY = layout.fillYInDesign(clampedRatio);
+    final isFull = clampedRatio >= 0.999;
+    final topDamp = clampedRatio > 0.94
+        ? ((1.0 - clampedRatio) / 0.06).clamp(0.0, 1.0)
+        : 1.0;
+    final effectiveWaveAmplitude = isFull ? 0.0 : waveAmplitude * topDamp;
+    final fullOvershoot = clampedRatio > 0.985
+        ? (((clampedRatio - 0.985) / 0.015).clamp(0.0, 1.0)) * 3.0
+        : 0.0;
+    final liquidTopY = isFull
+        ? _PiggyLayout.fillTop - 3.0
+        : fillY - fullOvershoot;
 
     if (clampedRatio > 0.001) {
-      // Subtle emerald reflected bounce light along inner bevel just above meniscus.
-      final bounceBand = Rect.fromLTRB(44, fillY - 18, 248, fillY + 2);
-      canvas.drawRect(
-        bounceBand,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: <Color>[
-              NexusColors.primary.withValues(alpha: 0.16),
-              Colors.transparent,
-            ],
-          ).createShader(bounceBand),
-      );
+      const startX = 16.0;
+      const endX = 252.0;
+      const steps = 42;
 
-      final liquidPath = Path()..moveTo(40, _PiggyLayout.fillBottom + 8);
-      const startX = 40.0;
-      const endX = 250.0;
-      const steps = 38;
+      // Subtle emerald reflected bounce light along inner bevel just above meniscus.
+      if (!isFull && topDamp > 0.01) {
+        final bounceBand = Rect.fromLTRB(
+          startX,
+          liquidTopY - 18,
+          endX,
+          liquidTopY + 2,
+        );
+        canvas.drawRect(
+          bounceBand,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: <Color>[
+                NexusColors.primary.withValues(alpha: 0.16 * topDamp),
+                Colors.transparent,
+              ],
+            ).createShader(bounceBand),
+        );
+      }
+
+      final liquidPath = Path()..moveTo(startX, _PiggyLayout.fillBottom + 8);
       for (var i = 0; i <= steps; i++) {
         final t = i / steps;
         final x = startX + (endX - startX) * t;
-        final wave = math.sin(t * math.pi * 2.1 + wavePhase) * waveAmplitude;
-        liquidPath.lineTo(x, fillY + wave);
+        final wave =
+            math.sin(t * math.pi * 2.1 + wavePhase) * effectiveWaveAmplitude;
+        liquidPath.lineTo(x, liquidTopY + wave);
       }
       liquidPath
         ..lineTo(endX, _PiggyLayout.fillBottom + 8)
@@ -439,14 +520,19 @@ class _SculptedPiggyPainter extends CustomPainter {
           ],
           stops: <double>[0.0, 0.45, 1.0],
         ).createShader(
-          Rect.fromLTRB(40, fillY - 4, 250, _PiggyLayout.fillBottom),
+          Rect.fromLTRB(startX, liquidTopY - 4, endX, _PiggyLayout.fillBottom),
         );
       canvas.drawPath(liquidPath, liquidPaint);
 
-      // Subtle diagonal glass refraction highlight over liquid volume.
+      // Subtle diagonal glass refraction highlight aligned with the N-beam.
+      final refractionTopY = math.max(liquidTopY, 32.0);
+      final beamT = ((refractionTopY - 32.0) / (_PiggyLayout.fillBottom - 32.0))
+          .clamp(0.0, 1.0);
+      final beamLeftX = 96.0 + (164.0 - 96.0) * beamT;
+      final beamRightX = 122.0 + (190.0 - 122.0) * beamT;
       final refractionPath = Path()
-        ..moveTo(96, fillY)
-        ..lineTo(122, fillY)
+        ..moveTo(beamLeftX, refractionTopY)
+        ..lineTo(beamRightX, refractionTopY)
         ..lineTo(190, _PiggyLayout.fillBottom)
         ..lineTo(164, _PiggyLayout.fillBottom)
         ..close();
@@ -455,24 +541,49 @@ class _SculptedPiggyPainter extends CustomPainter {
         Paint()..color = NexusColors.brightAccent.withValues(alpha: 0.14),
       );
 
-      // Controlled neon-emerald meniscus specular rim.
-      final meniscusPath = Path();
-      for (var i = 0; i <= steps; i++) {
-        final t = i / steps;
-        final x = startX + (endX - startX) * t;
-        final wave = math.sin(t * math.pi * 2.1 + wavePhase) * waveAmplitude;
-        if (i == 0) {
-          meniscusPath.moveTo(x, fillY + wave);
-        } else {
-          meniscusPath.lineTo(x, fillY + wave);
+      // Controlled neon-emerald meniscus specular rim (damped cleanly to 0 at 100%).
+      if (!isFull && topDamp > 0.01) {
+        final meniscusPath = Path();
+        for (var i = 0; i <= steps; i++) {
+          final t = i / steps;
+          final x = startX + (endX - startX) * t;
+          final wave =
+              math.sin(t * math.pi * 2.1 + wavePhase) * effectiveWaveAmplitude;
+          if (i == 0) {
+            meniscusPath.moveTo(x, liquidTopY + wave);
+          } else {
+            meniscusPath.lineTo(x, liquidTopY + wave);
+          }
         }
+        canvas.drawPath(
+          meniscusPath,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.1
+            ..color = NexusColors.brightAccent.withValues(
+              alpha: 0.95 * topDamp,
+            ),
+        );
+      }
+
+      // Preserve 2.5D dorsal bevel sheen & grounded underside depth over liquid
+      // so the silhouette keeps sculptural studio lighting even at 100%.
+      if (clampedRatio > 0.5) {
+        final sheenStrength = ((clampedRatio - 0.5) / 0.5).clamp(0.0, 1.0);
+        canvas.drawPath(
+          topBevel,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.075 * sheenStrength),
+        );
+        canvas.drawPath(
+          tailTopBevel,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.065 * sheenStrength),
+        );
       }
       canvas.drawPath(
-        meniscusPath,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.1
-          ..color = NexusColors.brightAccent.withValues(alpha: 0.95),
+        bottomShadowFacet,
+        Paint()..color = Colors.black.withValues(alpha: 0.16 * clampedRatio),
       );
     }
 
@@ -480,63 +591,116 @@ class _SculptedPiggyPainter extends CustomPainter {
     final ridgePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = Colors.white.withValues(alpha: 0.11);
+      ..color = Colors.white.withValues(alpha: 0.13);
     canvas.drawLine(const Offset(96, 34), const Offset(96, 150), ridgePaint);
     canvas.drawLine(const Offset(96, 35), const Offset(182, 146), ridgePaint);
     canvas.drawLine(const Offset(182, 34), const Offset(182, 150), ridgePaint);
 
-    // Snout bevel separator.
+    // Snout and tail-root subtle sculptural bevel separators.
+    final bevelSeparatorPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.12)
+      ..strokeWidth = 1.0;
     canvas.drawLine(
       const Offset(222, 72),
       const Offset(222, 108),
+      bevelSeparatorPaint,
+    );
+    canvas.drawLine(
+      const Offset(50, 71),
+      const Offset(50, 81),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.12)
+        ..color = Colors.white.withValues(alpha: 0.10)
         ..strokeWidth = 1.0,
     );
 
     canvas.restore();
 
-    // 5. Crisp 1.2px metallic hairline contour (+ tasteful single completion pulse).
+    // 5. Crisp 1.2px metallic hairline outer contour (+ tasteful single-shot
+    // completion contour & halo pulse).
     canvas.drawPath(
-      bodyPath,
+      silhouettePath,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
         ..strokeJoin = StrokeJoin.round
         ..color = isCompleted
-            ? NexusColors.primary.withValues(alpha: 0.42)
+            ? NexusColors.primary.withValues(alpha: 0.52)
             : Colors.white.withValues(alpha: 0.16),
     );
 
     if (completionPulse > 0.01) {
+      // Soft outer halo pulse.
       canvas.drawPath(
-        bodyPath,
+        silhouettePath,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2
+          ..strokeWidth = 4.5
           ..strokeJoin = StrokeJoin.round
           ..color = NexusColors.brightAccent.withValues(
-            alpha: 0.48 * completionPulse,
+            alpha: 0.36 * completionPulse,
           )
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+      );
+      // Crisp luminous inner contour flash.
+      canvas.drawPath(
+        silhouettePath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..strokeJoin = StrokeJoin.round
+          ..color = NexusColors.brightAccent.withValues(
+            alpha: 0.68 * completionPulse,
+          ),
       );
     }
 
-    // 6. Specular top studio highlight along the dorsal back and angled ear.
+    // 6. Specular top studio highlight along dorsal back, angled ear, and upper
+    // tail ridge. In completed state (including after restart), shifts to a
+    // refined subtle #76F7A0 specular rim.
     final topSpecular = Path()
-      ..moveTo(52, 58)
+      ..moveTo(50, 58)
       ..lineTo(74, 32)
       ..lineTo(174, 32)
       ..lineTo(194, 12)
       ..lineTo(207, 36);
+    final tailUpperSpecular = Path()
+      ..moveTo(24, 70)
+      ..lineTo(30, 58)
+      ..lineTo(40, 60);
+
+    if (isCompleted) {
+      canvas.drawPath(
+        topSpecular,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = NexusColors.brightAccent.withValues(alpha: 0.22)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      );
+    }
     canvas.drawPath(
       topSpecular,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
+        ..strokeWidth = isCompleted ? 1.55 : 1.4
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..color = Colors.white.withValues(alpha: 0.24),
+        ..color = isCompleted
+            ? NexusColors.brightAccent.withValues(alpha: 0.72)
+            : Colors.white.withValues(alpha: 0.24),
+    );
+    canvas.drawPath(
+      tailUpperSpecular,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.25
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = isCompleted
+            ? NexusColors.brightAccent.withValues(alpha: 0.56)
+            : Colors.white.withValues(alpha: 0.22),
     );
 
     // 7. Recessed dark coin slot on top with metallic lip.
@@ -550,7 +714,9 @@ class _SculptedPiggyPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.05
-        ..color = Colors.white.withValues(alpha: 0.25),
+        ..color = isCompleted
+            ? NexusColors.brightAccent.withValues(alpha: 0.36)
+            : Colors.white.withValues(alpha: 0.25),
     );
 
     // 7b. Restrained geometric titanium-and-emerald coin dropping into top slot.
@@ -591,23 +757,8 @@ class _SculptedPiggyPainter extends CustomPainter {
       }
     }
 
-    // 8. Angular geometric tail on the left.
-    final tailPath = Path()
-      ..moveTo(50, 78)
-      ..lineTo(34, 68)
-      ..lineTo(37, 83)
-      ..lineTo(50, 89);
-    canvas.drawPath(
-      tailPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = Colors.white.withValues(alpha: 0.30),
-    );
-
-    // 9. Two clean vertical nostril slots on the sculpted snout.
+    // 8. Two clean vertical nostril slots on the sculpted snout (painted after
+    // clipped fill so they remain razor-sharp at 100%).
     final nostrilPaint = Paint()
       ..color = NexusColors.background
       ..strokeWidth = 1.9
@@ -615,24 +766,33 @@ class _SculptedPiggyPainter extends CustomPainter {
     canvas.drawLine(const Offset(231, 83), const Offset(231, 96), nostrilPaint);
     canvas.drawLine(const Offset(236, 84), const Offset(236, 95), nostrilPaint);
 
-    // 10. Crisp minimal architectural eye.
+    // 9. Crisp minimal architectural eye with recessed dark ring so it remains
+    // legible over both matte titanium and 100% emerald fill.
     canvas.drawCircle(
       const Offset(201, 69),
-      2.7,
-      Paint()..color = NexusColors.textPrimary.withValues(alpha: 0.90),
+      3.6,
+      Paint()..color = NexusColors.background.withValues(alpha: 0.58),
+    );
+    canvas.drawCircle(
+      const Offset(201, 69),
+      2.5,
+      Paint()..color = NexusColors.textPrimary.withValues(alpha: 0.94),
     );
 
-    // 11. Signature right-side live level indicator at exact meniscus Y.
+    // 10. Signature right-side live level indicator aligned with the readout.
+    final indicatorY = layout.indicatorYInDesign(clampedRatio);
     canvas.drawLine(
-      Offset(_PiggyLayout.tickStartX, fillY),
-      Offset(_PiggyLayout.tickEndX, fillY),
+      Offset(_PiggyLayout.tickStartX, indicatorY),
+      Offset(_PiggyLayout.tickEndX, indicatorY),
       Paint()
-        ..color = NexusColors.brightAccent.withValues(alpha: 0.65)
+        ..color = NexusColors.brightAccent.withValues(
+          alpha: isCompleted ? 0.82 : 0.65,
+        )
         ..strokeWidth = 1.2
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawCircle(
-      Offset(_PiggyLayout.tickStartX, fillY),
+      Offset(_PiggyLayout.tickStartX, indicatorY),
       isCompleted ? 2.8 : 2.2,
       Paint()..color = NexusColors.brightAccent,
     );
@@ -640,17 +800,23 @@ class _SculptedPiggyPainter extends CustomPainter {
     canvas.restore();
   }
 
-  Path _buildPiggyBodyPath() {
+  /// Single unified closed polygon silhouette combining the full body (torso,
+  /// belly, head, snout, legs, ear apex at `y = 12`) AND the sleek angular
+  /// geometric tail (`x = 24..50, y = 58..82`) with zero seam artifacts.
+  Path _buildUnifiedPiggySilhouettePath() {
     return Path()
+      // Dorsal back and sharp angular ear (apex at y = 12).
       ..moveTo(74, 32)
       ..lineTo(174, 32)
       ..lineTo(194, 12)
       ..lineTo(207, 36)
+      // Forehead and sculpted angular snout.
       ..lineTo(223, 52)
       ..lineTo(224, 72)
       ..lineTo(243, 76)
       ..lineTo(243, 102)
       ..lineTo(224, 106)
+      // Jaw, front leg, belly, and rear leg (lowest point at y = 156).
       ..lineTo(216, 128)
       ..lineTo(198, 141)
       ..lineTo(198, 156)
@@ -660,8 +826,17 @@ class _SculptedPiggyPainter extends CustomPainter {
       ..lineTo(107, 156)
       ..lineTo(82, 156)
       ..lineTo(82, 141)
+      // Rear hip ascending seamlessly into the closed geometric tail.
       ..lineTo(62, 126)
       ..lineTo(50, 98)
+      ..lineTo(50, 82)
+      ..lineTo(34, 81)
+      ..lineTo(24, 70)
+      ..lineTo(30, 58)
+      ..lineTo(40, 60)
+      ..lineTo(35, 69)
+      ..lineTo(50, 70)
+      // Upper rear shoulder closing back to dorsal back.
       ..lineTo(50, 58)
       ..close();
   }
@@ -674,6 +849,8 @@ class _SculptedPiggyPainter extends CustomPainter {
         oldDelegate.coinProgress != coinProgress ||
         oldDelegate.completionPulse != completionPulse ||
         oldDelegate.isCompleted != isCompleted ||
-        oldDelegate.layout.scale != layout.scale;
+        oldDelegate.layout.scale != layout.scale ||
+        oldDelegate.layout.dx != layout.dx ||
+        oldDelegate.layout.dy != layout.dy;
   }
 }

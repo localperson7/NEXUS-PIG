@@ -1,12 +1,18 @@
 //! Core financial domain models and integer-safe calculation routines.
 
 pub mod currency;
+pub mod exchange;
 pub mod money;
 pub mod progress;
 pub mod transactions;
 pub mod validation;
 
 pub use currency::CurrencyCode;
+pub use exchange::{
+    build_cbu_rate_pair, convert_goal_display, convert_minor_units, format_rate_display,
+    parse_decimal_rate_to_rational, validate_cross_currency_deposit, ConvertedGoalDisplay,
+    ExchangeError, RationalRate, ValidatedCrossCurrencyDeposit, MAX_RATE_DECIMAL_PLACES,
+};
 pub use money::MoneyAmount;
 pub use progress::{
     calculate_goal_progress, calculate_portfolio_summary, GoalInput, GoalProgressSnapshot,

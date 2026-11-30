@@ -4,6 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
+import 'package:nexus_pig/features/exchange/domain/exchange_rate_cache.dart';
+import 'package:nexus_pig/features/exchange/domain/exchange_rate_provider.dart';
+import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
+import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
@@ -23,12 +27,14 @@ class NexusPigApp extends StatefulWidget {
   const NexusPigApp({
     super.key,
     this.controller,
+    this.exchangeRateController,
     this.imagePicker,
     this.engine,
     this.initialTabIndex = 0,
   });
 
   final GoalsController? controller;
+  final ExchangeRateController? exchangeRateController;
   final GoalImagePicker? imagePicker;
   final SavingsCalculationEngine? engine;
   final int initialTabIndex;
@@ -39,9 +45,13 @@ class NexusPigApp extends StatefulWidget {
 
 class _NexusPigAppState extends State<NexusPigApp> {
   GoalsController? _ownedController;
+  ExchangeRateController? _ownedExchangeRateController;
 
   GoalsController get _effectiveController =>
       widget.controller ?? _ownedController!;
+
+  ExchangeRateController get _effectiveExchangeRateController =>
+      widget.exchangeRateController ?? _ownedExchangeRateController!;
 
   GoalImagePicker get _effectiveImagePicker =>
       widget.imagePicker ?? const FileSelectorGoalImagePicker();
@@ -49,6 +59,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
   @override
   void initState() {
     super.initState();
+    final effectiveEngine = widget.engine ?? const RustSavingsEngine();
     if (widget.controller == null) {
       final repo = _InMemoryGoalsRepository();
       final txRepo = _InMemoryTransactionsRepository(repo);
@@ -56,7 +67,14 @@ class _NexusPigAppState extends State<NexusPigApp> {
         repository: repo,
         transactionsRepository: txRepo,
         imageStore: const _NoopGoalImageStore(),
-        engine: widget.engine ?? const RustSavingsEngine(),
+        engine: effectiveEngine,
+      );
+    }
+    if (widget.exchangeRateController == null) {
+      _ownedExchangeRateController = ExchangeRateController(
+        provider: const _NoopExchangeRateProvider(),
+        cache: _InMemoryExchangeRateCache(),
+        engine: widget.controller?.engine ?? effectiveEngine,
       );
     }
   }
@@ -64,6 +82,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
   @override
   void dispose() {
     _ownedController?.dispose();
+    _ownedExchangeRateController?.dispose();
     super.dispose();
   }
 
@@ -83,6 +102,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
         theme: NexusTheme.dark,
         home: AppShell(
           controller: _effectiveController,
+          exchangeRateController: _effectiveExchangeRateController,
           imagePicker: _effectiveImagePicker,
           initialTabIndex: widget.initialTabIndex,
         ),
@@ -91,16 +111,18 @@ class _NexusPigAppState extends State<NexusPigApp> {
   }
 }
 
-/// Top-level Stage 03 shell coordinating the "Главная" and "Цели" tabs.
+/// Top-level Stage 04 shell coordinating the "Главная" and "Цели" tabs.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.controller,
+    required this.exchangeRateController,
     required this.imagePicker,
     this.initialTabIndex = 0,
   });
 
   final GoalsController controller;
+  final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
   final int initialTabIndex;
 
@@ -118,6 +140,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _showSnackBar(String message) {
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger
@@ -152,6 +175,7 @@ class _AppShellState extends State<AppShell> {
         children: <Widget>[
           HomeScreen(
             controller: widget.controller,
+            exchangeRateController: widget.exchangeRateController,
             imagePicker: widget.imagePicker,
             onSettingsTap: () => _showUpcomingNotice('Настройки', 'Этап 06'),
             onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
@@ -342,6 +366,86 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
   }
 
   @override
+  Future<TransactionCommitResult> recordCrossCurrencyDeposit({
+    required String goalId,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required ExchangeRateSnapshot rateSnapshot,
+    String? rawNote,
+    required String idempotencyKey,
+    required SavingsCalculationEngine engine,
+    DateTime? timestamp,
+  }) async {
+    final goal = await _goalsRepo.getGoalById(goalId);
+    if (goal == null) {
+      throw StateError('Goal not found: $goalId');
+    }
+
+    final existing = _entries.where(
+      (e) => e.goalId == goalId && e.idempotencyKey == idempotencyKey,
+    );
+    if (existing.isNotEmpty) {
+      final progress = engine.computeGoalProgress(
+        savedMinor: goal.savedMinor,
+        targetMinor: goal.targetMinor,
+        currency: goal.currency,
+      );
+      return TransactionCommitResult(
+        transaction: existing.first,
+        updatedGoal: goal,
+        progress: progress,
+        wasDuplicate: true,
+      );
+    }
+
+    final validated = engine.validateCrossCurrencyDeposit(
+      rawAmount: rawAmount,
+      originalCurrency: originalCurrency,
+      goalCurrency: goal.currency,
+      currentSavedMinor: goal.savedMinor,
+      targetMinor: goal.targetMinor,
+      rateNumerator: rateSnapshot.rateNumerator,
+      rateDenominator: rateSnapshot.rateDenominator,
+      rawNote: rawNote,
+    );
+
+    final now = timestamp ?? DateTime.now();
+    final tx = SavingsTransaction(
+      id: SavingsGoal.generateId(),
+      goalId: goalId,
+      kind: TransactionKindDto.deposit,
+      amountMinor: validated.convertedAmountMinor,
+      currency: validated.goalCurrency,
+      note: validated.normalizedNote,
+      createdAt: now,
+      idempotencyKey: idempotencyKey,
+      originalAmountMinor: validated.originalAmountMinor,
+      originalCurrency: validated.originalCurrency,
+      rateNumerator: rateSnapshot.rateNumerator,
+      rateDenominator: rateSnapshot.rateDenominator,
+      rateDisplay: rateSnapshot.rateDisplay,
+      rateProvider: rateSnapshot.providerLabel,
+      rateEffectiveAt: rateSnapshot.effectiveAt,
+      rateRetrievedAt: rateSnapshot.retrievedAt,
+    );
+    _entries.add(tx);
+
+    final updated = await _goalsRepo.updateGoal(
+      goal.copyWith(
+        savedMinor: validated.resultingProgress.savedMinor,
+        updatedAt: now,
+      ),
+    );
+
+    return TransactionCommitResult(
+      transaction: tx,
+      updatedGoal: updated,
+      progress: validated.resultingProgress,
+      wasDuplicate: false,
+    );
+  }
+
+  @override
   Future<TransactionCommitResult> reverseTransaction({
     required String goalId,
     required String targetTransactionId,
@@ -412,6 +516,50 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
 
   @override
   Future<void> reconcileGoalBalances(SavingsCalculationEngine engine) async {}
+}
+
+class _InMemoryExchangeRateCache implements ExchangeRateCache {
+  List<ExchangeRateSnapshot> _snapshots = const <ExchangeRateSnapshot>[];
+
+  @override
+  Future<List<ExchangeRateSnapshot>> loadAll() async => _snapshots;
+
+  @override
+  Future<ExchangeRateSnapshot?> getPair(
+    CurrencyDto source,
+    CurrencyDto target,
+  ) async {
+    for (final s in _snapshots) {
+      if (s.sourceCurrency == source && s.targetCurrency == target) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> saveAll(List<ExchangeRateSnapshot> snapshots) async {
+    _snapshots = List<ExchangeRateSnapshot>.unmodifiable(snapshots);
+  }
+}
+
+class _NoopExchangeRateProvider implements ExchangeRateProvider {
+  const _NoopExchangeRateProvider();
+
+  @override
+  String get providerId => 'noop';
+
+  @override
+  String get providerLabel => 'Нет источника';
+
+  @override
+  Future<List<ExchangeRateSnapshot>> fetchAllPairs(
+    SavingsCalculationEngine engine,
+  ) async {
+    throw const ExchangeRateFetchException(
+      'Нет подключения к сети. Используйте локальный кэш или повторите позже.',
+    );
+  }
 }
 
 class _NoopGoalImageStore implements GoalImageStore {

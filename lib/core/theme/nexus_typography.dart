@@ -6,6 +6,7 @@ import 'package:nexus_pig/core/theme/nexus_colors.dart';
 abstract final class NexusTypography {
   static const String sansFamily = 'NotoSans';
   static const String monoFamily = 'JetBrainsMono';
+  static const List<String> sansFallback = <String>[monoFamily];
 
   static const List<FontFeature> tabularFeatures = <FontFeature>[
     FontFeature.tabularFigures(),
@@ -13,6 +14,7 @@ abstract final class NexusTypography {
 
   static const TextStyle displayAmount = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 40,
     fontWeight: FontWeight.w500,
     height: 1.05,
@@ -32,6 +34,7 @@ abstract final class NexusTypography {
 
   static const TextStyle headlineMedium = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 20,
     fontWeight: FontWeight.w500,
     height: 1.25,
@@ -41,6 +44,7 @@ abstract final class NexusTypography {
 
   static const TextStyle titleMedium = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 16,
     fontWeight: FontWeight.w500,
     height: 1.3,
@@ -49,6 +53,7 @@ abstract final class NexusTypography {
 
   static const TextStyle sectionLabel = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.3,
@@ -57,6 +62,7 @@ abstract final class NexusTypography {
 
   static const TextStyle bodyMedium = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 14,
     fontWeight: FontWeight.w400,
     height: 1.45,
@@ -65,6 +71,7 @@ abstract final class NexusTypography {
 
   static const TextStyle bodySmall = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.35,
@@ -74,6 +81,7 @@ abstract final class NexusTypography {
 
   static const TextStyle caption = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 11,
     fontWeight: FontWeight.w400,
     height: 1.3,
@@ -82,6 +90,7 @@ abstract final class NexusTypography {
 
   static const TextStyle numericSmall = TextStyle(
     fontFamily: sansFamily,
+    fontFamilyFallback: sansFallback,
     fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.3,

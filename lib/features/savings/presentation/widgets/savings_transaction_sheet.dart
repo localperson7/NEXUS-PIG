@@ -5,6 +5,10 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
+import 'package:nexus_pig/features/exchange/presentation/widgets/display_currency_selector.dart';
+import 'package:nexus_pig/features/exchange/presentation/widgets/exchange_rate_status_banner.dart';
+import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/goal_artwork_slot.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
@@ -15,13 +19,16 @@ import 'package:nexus_pig/src/rust/api/savings.dart'
         CurrencyDto,
         GoalProgressDto,
         TransactionKindDto,
+        ValidatedCrossCurrencyDepositDto,
         ValidatedTransactionDto;
 
-/// Opens the Stage 03 Savings Transaction bottom sheet for recording a deposit
-/// or withdrawal against a real persisted goal.
+/// Opens the Stage 04 Savings Transaction bottom sheet for recording a
+/// same-currency deposit, cross-currency deposit (with locked historical rate
+/// snapshot), or same-currency withdrawal.
 Future<TransactionCommitResult?> showSavingsTransactionSheet({
   required BuildContext context,
   required GoalsController controller,
+  required ExchangeRateController exchangeRateController,
   required String initialGoalId,
   required TransactionKindDto initialKind,
 }) {
@@ -38,6 +45,7 @@ Future<TransactionCommitResult?> showSavingsTransactionSheet({
     ),
     builder: (sheetContext) => _SavingsTransactionSheetContent(
       controller: controller,
+      exchangeRateController: exchangeRateController,
       initialGoalId: initialGoalId,
       initialKind: initialKind,
     ),
@@ -47,11 +55,13 @@ Future<TransactionCommitResult?> showSavingsTransactionSheet({
 class _SavingsTransactionSheetContent extends StatefulWidget {
   const _SavingsTransactionSheetContent({
     required this.controller,
+    required this.exchangeRateController,
     required this.initialGoalId,
     required this.initialKind,
   });
 
   final GoalsController controller;
+  final ExchangeRateController exchangeRateController;
   final String initialGoalId;
   final TransactionKindDto initialKind;
 
@@ -65,9 +75,12 @@ class _SavingsTransactionSheetContentState
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
   final FocusNode _amountFocusNode = FocusNode();
+  final FocusNode _noteFocusNode = FocusNode();
 
   late String _selectedGoalId;
   late TransactionKindDto _selectedKind;
+  late CurrencyDto _contributionCurrency;
+  bool _staleRateConfirmed = false;
   String? _pendingIdempotencyKey;
   bool _isSubmitting = false;
   bool _hasAttemptedSubmit = false;
@@ -78,6 +91,7 @@ class _SavingsTransactionSheetContentState
     super.initState();
     _selectedGoalId = widget.initialGoalId;
     _selectedKind = widget.initialKind;
+    _contributionCurrency = _activeGoal?.currency ?? CurrencyDto.uzs;
     _amountController.addListener(_onInputChanged);
     _noteController.addListener(_onInputChanged);
   }
@@ -89,6 +103,7 @@ class _SavingsTransactionSheetContentState
     _amountController.dispose();
     _noteController.dispose();
     _amountFocusNode.dispose();
+    _noteFocusNode.dispose();
     super.dispose();
   }
 
@@ -113,7 +128,9 @@ class _SavingsTransactionSheetContentState
     return goals.first;
   }
 
-  (ValidatedTransactionDto?, String?) _evaluateLive(SavingsGoal goal) {
+  (ValidatedTransactionDto?, String?) _evaluateSameCurrencyLive(
+    SavingsGoal goal,
+  ) {
     final rawAmount = _amountController.text.trim();
     if (rawAmount.isEmpty) {
       return (null, null);
@@ -126,6 +143,31 @@ class _SavingsTransactionSheetContentState
         requestedCurrency: goal.currency,
         currentSavedMinor: goal.savedMinor,
         targetMinor: goal.targetMinor,
+        rawNote: _noteController.text,
+      );
+      return (validated, null);
+    } on GoalValidationException catch (error) {
+      return (null, error.message);
+    }
+  }
+
+  (ValidatedCrossCurrencyDepositDto?, String?) _evaluateCrossCurrencyLive(
+    SavingsGoal goal,
+    ExchangeRateSnapshot snapshot,
+  ) {
+    final rawAmount = _amountController.text.trim();
+    if (rawAmount.isEmpty) {
+      return (null, null);
+    }
+    try {
+      final validated = widget.controller.engine.validateCrossCurrencyDeposit(
+        rawAmount: rawAmount,
+        originalCurrency: _contributionCurrency,
+        goalCurrency: goal.currency,
+        currentSavedMinor: goal.savedMinor,
+        targetMinor: goal.targetMinor,
+        rateNumerator: snapshot.rateNumerator,
+        rateDenominator: snapshot.rateDenominator,
         rawNote: _noteController.text,
       );
       return (validated, null);
@@ -165,34 +207,85 @@ class _SavingsTransactionSheetContentState
       return;
     }
 
-    final (validated, validationError) = _evaluateLive(goal);
-    if (validationError != null || validated == null) {
-      setState(
-        () => _submitError =
-            validationError ?? 'Проверьте корректность введённой суммы.',
+    final isDeposit = _selectedKind == TransactionKindDto.deposit;
+    final isCrossCurrency = isDeposit && _contributionCurrency != goal.currency;
+
+    ExchangeRateSnapshot? crossSnapshot;
+    if (isCrossCurrency) {
+      crossSnapshot = widget.exchangeRateController.rateFor(
+        _contributionCurrency,
+        goal.currency,
       );
-      return;
+      if (crossSnapshot == null) {
+        setState(
+          () => _submitError =
+              'Курс для выбранной валюты недоступен. Обновите курсы.',
+        );
+        return;
+      }
+      final freshness = widget.exchangeRateController.freshnessFor(
+        _contributionCurrency,
+        goal.currency,
+      );
+      if (freshness == RateFreshness.stale && !_staleRateConfirmed) {
+        setState(
+          () => _submitError = 'Подтвердите зачисление по устаревшему курсу.',
+        );
+        return;
+      }
+      final (validated, validationError) = _evaluateCrossCurrencyLive(
+        goal,
+        crossSnapshot,
+      );
+      if (validationError != null || validated == null) {
+        setState(
+          () => _submitError =
+              validationError ?? 'Проверьте корректность введённой суммы.',
+        );
+        return;
+      }
+    } else {
+      final (validated, validationError) = _evaluateSameCurrencyLive(goal);
+      if (validationError != null || validated == null) {
+        setState(
+          () => _submitError =
+              validationError ?? 'Проверьте корректность введённой суммы.',
+        );
+        return;
+      }
     }
 
     _pendingIdempotencyKey ??= SavingsGoal.generateId();
     setState(() => _isSubmitting = true);
 
     try {
-      final result = _selectedKind == TransactionKindDto.deposit
-          ? await widget.controller.recordDeposit(
-              goalId: goal.id,
-              rawAmount: rawAmount,
-              requestedCurrency: goal.currency,
-              rawNote: _noteController.text,
-              idempotencyKey: _pendingIdempotencyKey,
-            )
-          : await widget.controller.recordWithdrawal(
-              goalId: goal.id,
-              rawAmount: rawAmount,
-              requestedCurrency: goal.currency,
-              rawNote: _noteController.text,
-              idempotencyKey: _pendingIdempotencyKey,
-            );
+      final TransactionCommitResult result;
+      if (isCrossCurrency) {
+        result = await widget.controller.recordCrossCurrencyDeposit(
+          goalId: goal.id,
+          rawAmount: rawAmount,
+          originalCurrency: _contributionCurrency,
+          rateSnapshot: crossSnapshot!,
+          rawNote: _noteController.text,
+          idempotencyKey: _pendingIdempotencyKey,
+        );
+      } else if (isDeposit) {
+        result = await widget.controller.recordDeposit(
+          goalId: goal.id,
+          rawAmount: rawAmount,
+          requestedCurrency: goal.currency,
+          rawNote: _noteController.text,
+          idempotencyKey: _pendingIdempotencyKey,
+        );
+      } else {
+        result = await widget.controller.recordWithdrawal(
+          goalId: goal.id,
+          rawAmount: rawAmount,
+          requestedCurrency: goal.currency,
+          rawNote: _noteController.text,
+          idempotencyKey: _pendingIdempotencyKey,
+        );
+      }
 
       try {
         await HapticFeedback.lightImpact();
@@ -219,478 +312,845 @@ class _SavingsTransactionSheetContentState
 
   @override
   Widget build(BuildContext context) {
-    final goal = _activeGoal;
-    if (goal == null) {
-      return const SizedBox.shrink();
-    }
+    return ListenableBuilder(
+      listenable: widget.exchangeRateController,
+      builder: (context, _) {
+        final goal = _activeGoal;
+        if (goal == null) {
+          return const SizedBox.shrink();
+        }
 
-    final progress = widget.controller.progressForGoal(goal);
-    final currencyCode = MoneyFormatter.currencyCode(goal.currency);
-    final isDecimal = goal.currency != CurrencyDto.uzs;
-    final isDeposit = _selectedKind == TransactionKindDto.deposit;
-    final isWithdrawalBlocked = !isDeposit && goal.savedMinor == 0;
-    final (liveValidated, liveError) = _evaluateLive(goal);
-    final inlineError =
-        _submitError ?? (_hasAttemptedSubmit || _amountController.text.isNotEmpty ? liveError : null);
+        final progress = widget.controller.progressForGoal(goal);
+        final isDeposit = _selectedKind == TransactionKindDto.deposit;
+        final activeCurrency = isDeposit ? _contributionCurrency : goal.currency;
+        final activeCode = MoneyFormatter.currencyCode(activeCurrency);
+        final goalCode = MoneyFormatter.currencyCode(goal.currency);
+        final isDecimal = activeCurrency != CurrencyDto.uzs;
+        final isCrossCurrency =
+            isDeposit && _contributionCurrency != goal.currency;
+        final isWithdrawalBlocked = !isDeposit && goal.savedMinor == 0;
 
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = screenWidth >= 390
-        ? NexusSpacing.xl
-        : NexusSpacing.lg;
+        final ExchangeRateSnapshot? crossSnapshot = isCrossCurrency
+            ? widget.exchangeRateController.rateFor(
+                _contributionCurrency,
+                goal.currency,
+              )
+            : null;
+        final RateFreshness crossFreshness = isCrossCurrency
+            ? widget.exchangeRateController.freshnessFor(
+                _contributionCurrency,
+                goal.currency,
+              )
+            : RateFreshness.fresh;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const BouncingScrollPhysics(),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                NexusSpacing.md,
-                horizontalPadding,
-                NexusSpacing.xl,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // Drag handle.
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: NexusColors.textMuted.withValues(alpha: 0.45),
-                        borderRadius: NexusRadii.borderPill,
-                      ),
-                    ),
+        ValidatedTransactionDto? sameLive;
+        ValidatedCrossCurrencyDepositDto? crossLive;
+        String? liveError;
+
+        if (isCrossCurrency) {
+          if (crossSnapshot != null) {
+            final res = _evaluateCrossCurrencyLive(goal, crossSnapshot);
+            crossLive = res.$1;
+            liveError = res.$2;
+          }
+        } else {
+          final res = _evaluateSameCurrencyLive(goal);
+          sameLive = res.$1;
+          liveError = res.$2;
+        }
+
+        final inlineError = _submitError ??
+            (_hasAttemptedSubmit || _amountController.text.isNotEmpty
+                ? liveError
+                : null);
+
+        final isCrossBlockedByMissingRate =
+            isCrossCurrency && crossSnapshot == null;
+        final isCrossBlockedByStale = isCrossCurrency &&
+            crossFreshness == RateFreshness.stale &&
+            !_staleRateConfirmed;
+        final isSubmitDisabled = _isSubmitting ||
+            isWithdrawalBlocked ||
+            isCrossBlockedByMissingRate ||
+            isCrossBlockedByStale;
+
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final horizontalPadding = screenWidth >= 390
+            ? NexusSpacing.xl
+            : NexusSpacing.lg;
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const BouncingScrollPhysics(),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    NexusSpacing.md,
+                    horizontalPadding,
+                    NexusSpacing.xl,
                   ),
-                  const SizedBox(height: NexusSpacing.md),
-
-                  // Mode switcher + 48x48 close button.
-                  Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Expanded(
-                        child: _TransactionModeControl(
-                          selected: _selectedKind,
-                          enabled: !_isSubmitting,
-                          onChanged: (kind) {
-                            if (kind == _selectedKind) return;
-                            setState(() {
-                              _selectedKind = kind;
-                              _pendingIdempotencyKey = null;
-                              _submitError = null;
-                              _hasAttemptedSubmit = false;
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: NexusSpacing.xs),
-                      SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: IconButton(
-                          tooltip: 'Закрыть',
-                          onPressed: _isSubmitting
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 20,
-                            color: NexusColors.textSecondary,
+                      // Drag handle.
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: NexusColors.textMuted.withValues(alpha: 0.45),
+                            borderRadius: NexusRadii.borderPill,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: NexusSpacing.md),
+                      const SizedBox(height: NexusSpacing.md),
 
-                  // Goal context bar.
-                  Container(
-                    padding: const EdgeInsets.all(NexusSpacing.md),
-                    decoration: BoxDecoration(
-                      color: NexusColors.elevatedSurface,
-                      borderRadius: const BorderRadius.all(Radius.circular(12)),
-                      border: Border.all(color: NexusColors.hairline),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        GoalArtworkSlot(
-                          width: 38,
-                          height: 44,
-                          borderRadius: 8,
-                          managedImageRef: goal.imagePath,
-                          imageStore: widget.controller.imageStore,
-                        ),
-                        const SizedBox(width: NexusSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                goal.name,
-                                style: NexusTypography.titleMedium,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 2),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  _goalStatusLine(goal, progress),
-                                  style: NexusTypography.caption.copyWith(
-                                    fontSize: 12,
-                                    color: NexusColors.textSecondary,
-                                    fontFeatures:
-                                        NexusTypography.tabularFeatures,
-                                  ),
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Compact goal switcher when user has multiple goals.
-                  if (widget.controller.goals.length > 1) ...<Widget>[
-                    const SizedBox(height: NexusSpacing.sm),
-                    SizedBox(
-                      height: 34,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: widget.controller.goals.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(width: NexusSpacing.sm),
-                        itemBuilder: (context, index) {
-                          final item = widget.controller.goals[index];
-                          final isSelected = item.id == goal.id;
-                          return InkWell(
-                            onTap: _isSubmitting
-                                ? null
-                                : () {
-                                    if (item.id == _selectedGoalId) return;
-                                    setState(() {
-                                      _selectedGoalId = item.id;
-                                      _pendingIdempotencyKey = null;
-                                      _submitError = null;
-                                    });
-                                  },
-                            borderRadius: const BorderRadius.all(
-                              Radius.circular(8),
+                      // Mode switcher + 48x48 close button.
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _TransactionModeControl(
+                              selected: _selectedKind,
+                              enabled: !_isSubmitting,
+                              onChanged: (kind) {
+                                if (kind == _selectedKind) return;
+                                setState(() {
+                                  _selectedKind = kind;
+                                  if (kind == TransactionKindDto.withdrawal) {
+                                    _contributionCurrency = goal.currency;
+                                  }
+                                  _staleRateConfirmed = false;
+                                  _pendingIdempotencyKey = null;
+                                  _submitError = null;
+                                  _hasAttemptedSubmit = false;
+                                });
+                              },
                             ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
+                          ),
+                          const SizedBox(width: NexusSpacing.xs),
+                          SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: IconButton(
+                              tooltip: 'Закрыть',
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 20,
+                                color: NexusColors.textSecondary,
                               ),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? NexusColors.surfaceHighlight
-                                    : NexusColors.background,
-                                borderRadius: const BorderRadius.all(
-                                  Radius.circular(8),
-                                ),
-                                border: Border.all(
-                                  color: NexusColors.hairline,
-                                ),
-                              ),
-                              child: Row(
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: NexusSpacing.md),
+
+                      // Goal context bar.
+                      Container(
+                        padding: const EdgeInsets.all(NexusSpacing.md),
+                        decoration: BoxDecoration(
+                          color: NexusColors.elevatedSurface,
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
+                          border: Border.all(color: NexusColors.hairline),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            GoalArtworkSlot(
+                              width: 38,
+                              height: 44,
+                              borderRadius: 8,
+                              managedImageRef: goal.imagePath,
+                              imageStore: widget.controller.imageStore,
+                            ),
+                            const SizedBox(width: NexusSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
-                                  if (isSelected) ...<Widget>[
-                                    Container(
-                                      width: 5,
-                                      height: 5,
-                                      decoration: const BoxDecoration(
-                                        color: NexusColors.textPrimary,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
                                   Text(
-                                    item.name,
-                                    style: NexusTypography.caption.copyWith(
-                                      fontSize: 12,
-                                      color: isSelected
-                                          ? NexusColors.textPrimary
-                                          : NexusColors.textSecondary,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w500
-                                          : FontWeight.w400,
+                                    goal.name,
+                                    style: NexusTypography.titleMedium,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      _goalStatusLine(goal, progress),
+                                      style: NexusTypography.caption.copyWith(
+                                        fontSize: 12,
+                                        color: NexusColors.textSecondary,
+                                        fontFeatures:
+                                            NexusTypography.tabularFeatures,
+                                      ),
+                                      maxLines: 1,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: NexusSpacing.lg),
-
-                  // Amount label + format hint.
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      const Flexible(
-                        child: Text(
-                          'Сумма',
-                          style: NexusTypography.sectionLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          ],
                         ),
                       ),
-                      const SizedBox(width: NexusSpacing.sm),
-                      Flexible(
-                        child: FittedBox(
+
+                      // Compact goal switcher when user has multiple goals.
+                      if (widget.controller.goals.length > 1) ...<Widget>[
+                        const SizedBox(height: NexusSpacing.sm),
+                        SizedBox(
+                          height: 34,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: widget.controller.goals.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: NexusSpacing.sm),
+                            itemBuilder: (context, index) {
+                              final item = widget.controller.goals[index];
+                              final isSelected = item.id == goal.id;
+                              return InkWell(
+                                onTap: _isSubmitting
+                                    ? null
+                                    : () {
+                                        if (item.id == _selectedGoalId) return;
+                                        setState(() {
+                                          _selectedGoalId = item.id;
+                                          _contributionCurrency = item.currency;
+                                          _staleRateConfirmed = false;
+                                          _pendingIdempotencyKey = null;
+                                          _submitError = null;
+                                        });
+                                      },
+                                borderRadius: const BorderRadius.all(
+                                  Radius.circular(8),
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? NexusColors.surfaceHighlight
+                                        : NexusColors.background,
+                                    borderRadius: const BorderRadius.all(
+                                      Radius.circular(8),
+                                    ),
+                                    border: Border.all(
+                                      color: NexusColors.hairline,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      if (isSelected) ...<Widget>[
+                                        Container(
+                                          width: 5,
+                                          height: 5,
+                                          decoration: const BoxDecoration(
+                                            color: NexusColors.textPrimary,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Text(
+                                        item.name,
+                                        style: NexusTypography.caption.copyWith(
+                                          fontSize: 12,
+                                          color: isSelected
+                                              ? NexusColors.textPrimary
+                                              : NexusColors.textSecondary,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w500
+                                              : FontWeight.w400,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: NexusSpacing.lg),
+
+                      // Amount label + contribution currency selector (deposit) or hint (withdrawal).
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          const Flexible(
+                            child: Text(
+                              'Сумма',
+                              style: NexusTypography.sectionLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: NexusSpacing.sm),
+                          if (isDeposit)
+                            DisplayCurrencySelector(
+                              selectedCurrency: _contributionCurrency,
+                              goalCurrency: goal.currency,
+                              enabled: !_isSubmitting,
+                              onSelected: (currency) {
+                                if (currency == _contributionCurrency) return;
+                                setState(() {
+                                  _contributionCurrency = currency;
+                                  _staleRateConfirmed = false;
+                                  _pendingIdempotencyKey = null;
+                                  _submitError = null;
+                                });
+                              },
+                            )
+                          else
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  isDecimal ? 'До 2 знаков' : 'Целое число',
+                                  style: NexusTypography.monoMeta,
+                                  maxLines: 1,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: NexusSpacing.sm),
+
+                      // Large tabular amount input.
+                      TextFormField(
+                        controller: _amountController,
+                        focusNode: _amountFocusNode,
+                        autofocus: !isWithdrawalBlocked,
+                        enabled: !_isSubmitting && !isWithdrawalBlocked,
+                        keyboardType: isDecimal
+                            ? const TextInputType.numberWithOptions(
+                                decimal: true,
+                              )
+                            : TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onEditingComplete: _noteFocusNode.requestFocus,
+                        style: const TextStyle(
+                          fontFamily: NexusTypography.sansFamily,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w500,
+                          color: NexusColors.textPrimary,
+                          fontFeatures: NexusTypography.tabularFeatures,
+                        ),
+                        decoration: _inputDecoration(
+                          hintText: isDecimal ? '100.00' : '500 000',
+                          suffixText: activeCode,
+                          hasError: inlineError != null,
+                          isDeposit: isDeposit,
+                        ),
+                      ),
+                      const SizedBox(height: NexusSpacing.xs),
+
+                      // Quiet currency note for withdrawal or same-currency deposit.
+                      if (!isCrossCurrency)
+                        FittedBox(
                           fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
+                          alignment: Alignment.centerLeft,
                           child: Text(
-                            isDecimal ? 'До 2 знаков' : 'Целое число',
-                            style: NexusTypography.monoMeta,
+                            isDeposit
+                                ? 'Валюта цели: $goalCode · Можно пополнить в UZS, USD или EUR'
+                                : 'Снятие выполняется в валюте цели ($goalCode)',
+                            style: NexusTypography.monoMeta.copyWith(
+                              fontSize: 11,
+                            ),
                             maxLines: 1,
+                          ),
+                        ),
+                      const SizedBox(height: NexusSpacing.md),
+
+                      // Quick amount chips or zero-balance withdrawal notice.
+                      if (isWithdrawalBlocked)
+                        Container(
+                          padding: const EdgeInsets.all(NexusSpacing.md),
+                          decoration: BoxDecoration(
+                            color: NexusColors.background,
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(10),
+                            ),
+                            border: Border.all(color: NexusColors.hairline),
+                          ),
+                          child: const Text(
+                            'В копилке пока 0 — сначала пополните цель',
+                            style: NexusTypography.bodySmall,
+                          ),
+                        )
+                      else
+                        _buildQuickChips(
+                          goal: goal,
+                          inputCurrency: activeCurrency,
+                          remainingMinor: progress.remainingMinor,
+                          isDeposit: isDeposit,
+                        ),
+
+                      // Cross-currency conversion preview block.
+                      if (isCrossCurrency) ...<Widget>[
+                        const SizedBox(height: NexusSpacing.md),
+                        _buildCrossCurrencyPreviewBlock(
+                          goal: goal,
+                          snapshot: crossSnapshot,
+                          freshness: crossFreshness,
+                          validated: crossLive,
+                        ),
+                      ],
+
+                      // Live Rust preview or actionable inline error.
+                      if (inlineError != null) ...<Widget>[
+                        const SizedBox(height: NexusSpacing.md),
+                        Text(
+                          inlineError,
+                          style: NexusTypography.bodySmall.copyWith(
+                            color: NexusColors.error,
+                          ),
+                        ),
+                      ] else if (crossLive != null) ...<Widget>[
+                        const SizedBox(height: NexusSpacing.md),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _formatLiveProgressLine(
+                              crossLive.resultingProgress,
+                              goal.currency,
+                            ),
+                            style: NexusTypography.monoAccent.copyWith(
+                              color: crossLive.resultingProgress.isCompleted
+                                  ? NexusColors.brightAccent
+                                  : NexusColors.primary,
+                            ),
+                            maxLines: 1,
+                          ),
+                        ),
+                      ] else if (sameLive != null) ...<Widget>[
+                        const SizedBox(height: NexusSpacing.md),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _formatLiveProgressLine(
+                              sameLive.resultingProgress,
+                              goal.currency,
+                            ),
+                            style: NexusTypography.monoAccent.copyWith(
+                              color: !isDeposit
+                                  ? NexusColors.textSecondary
+                                  : sameLive.resultingProgress.isCompleted
+                                      ? NexusColors.brightAccent
+                                      : NexusColors.primary,
+                            ),
+                            maxLines: 1,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: NexusSpacing.lg),
+
+                      // Optional note label + live runes counter.
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          const Flexible(
+                            child: Text(
+                              'Заметка',
+                              style: NexusTypography.sectionLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: NexusSpacing.sm),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _noteController,
+                            builder: (context, value, _) {
+                              return Text(
+                                '${value.text.runes.length}/120',
+                                style: NexusTypography.monoMeta,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: NexusSpacing.sm),
+                      TextFormField(
+                        controller: _noteController,
+                        focusNode: _noteFocusNode,
+                        enabled: !_isSubmitting && !isWithdrawalBlocked,
+                        maxLength: 120,
+                        buildCounter:
+                            (
+                              context, {
+                              required int currentLength,
+                              required bool isFocused,
+                              required int? maxLength,
+                            }) => null,
+                        textInputAction: TextInputAction.done,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: NexusTypography.bodyMedium.copyWith(
+                          color: NexusColors.textPrimary,
+                        ),
+                        onFieldSubmitted: (_) => _submit(goal),
+                        decoration: _inputDecoration(
+                          hintText: 'Например, зарплата или подарок',
+                          hasError: false,
+                          isDeposit: isDeposit,
+                        ),
+                      ),
+                      const SizedBox(height: NexusSpacing.xl),
+
+                      // Confirmation CTA.
+                      PressableScale(
+                        enabled: !isSubmitDisabled,
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: FilledButton(
+                            style: isDeposit
+                                ? FilledButton.styleFrom(
+                                    backgroundColor: NexusColors.ctaBackground,
+                                    foregroundColor: NexusColors.ctaForeground,
+                                    disabledBackgroundColor:
+                                        NexusColors.surfaceHighlight,
+                                    disabledForegroundColor:
+                                        NexusColors.textMuted,
+                                    minimumSize: const Size(
+                                      double.infinity,
+                                      50,
+                                    ),
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.all(
+                                        Radius.circular(12),
+                                      ),
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontFamily: NexusTypography.sansFamily,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    elevation: 0,
+                                  )
+                                : FilledButton.styleFrom(
+                                    backgroundColor:
+                                        NexusColors.surfaceHighlight,
+                                    foregroundColor: NexusColors.textPrimary,
+                                    disabledBackgroundColor:
+                                        NexusColors.elevatedSurface,
+                                    disabledForegroundColor:
+                                        NexusColors.textMuted,
+                                    minimumSize: const Size(
+                                      double.infinity,
+                                      50,
+                                    ),
+                                    side: const BorderSide(
+                                      color: NexusColors.hairline,
+                                    ),
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.all(
+                                        Radius.circular(12),
+                                      ),
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontFamily: NexusTypography.sansFamily,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    elevation: 0,
+                                  ),
+                            onPressed: isSubmitDisabled
+                                ? null
+                                : () => _submit(goal),
+                            child: _isSubmitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: NexusColors.textPrimary,
+                                    ),
+                                  )
+                                : Text(
+                                    isCrossCurrency
+                                        ? 'Подтвердить и пополнить'
+                                        : isDeposit
+                                            ? 'Пополнить'
+                                            : 'Забрать из копилки',
+                                  ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: NexusSpacing.sm),
-
-                  // Large tabular amount input.
-                  TextFormField(
-                    controller: _amountController,
-                    focusNode: _amountFocusNode,
-                    autofocus: !isWithdrawalBlocked,
-                    enabled: !_isSubmitting && !isWithdrawalBlocked,
-                    keyboardType: isDecimal
-                        ? const TextInputType.numberWithOptions(decimal: true)
-                        : TextInputType.number,
-                    textInputAction: TextInputAction.next,
-                    style: const TextStyle(
-                      fontFamily: NexusTypography.sansFamily,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w500,
-                      color: NexusColors.textPrimary,
-                      fontFeatures: NexusTypography.tabularFeatures,
-                    ),
-                    decoration: _inputDecoration(
-                      hintText: isDecimal ? '100.00' : '500 000',
-                      suffixText: currencyCode,
-                      hasError: inlineError != null,
-                      isDeposit: isDeposit,
-                    ),
-                  ),
-                  const SizedBox(height: NexusSpacing.xs),
-
-                  // Currency note.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Только $currencyCode · Конвертация появится на Этапе 04',
-                      style: NexusTypography.monoMeta.copyWith(fontSize: 11),
-                      maxLines: 1,
-                    ),
-                  ),
-                  const SizedBox(height: NexusSpacing.md),
-
-                  // Quick amount chips or zero-balance withdrawal notice.
-                  if (isWithdrawalBlocked)
-                    Container(
-                      padding: const EdgeInsets.all(NexusSpacing.md),
-                      decoration: BoxDecoration(
-                        color: NexusColors.background,
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(10),
-                        ),
-                        border: Border.all(color: NexusColors.hairline),
-                      ),
-                      child: const Text(
-                        'В копилке пока 0 — сначала пополните цель',
-                        style: NexusTypography.bodySmall,
-                      ),
-                    )
-                  else
-                    _buildQuickChips(goal, progress.remainingMinor, isDeposit),
-
-                  // Live Rust preview or actionable inline error.
-                  if (inlineError != null) ...<Widget>[
-                    const SizedBox(height: NexusSpacing.md),
-                    Text(
-                      inlineError,
-                      style: NexusTypography.bodySmall.copyWith(
-                        color: NexusColors.error,
-                      ),
-                    ),
-                  ] else if (liveValidated != null) ...<Widget>[
-                    const SizedBox(height: NexusSpacing.md),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _formatLivePreview(liveValidated, goal.currency),
-                        style: NexusTypography.monoAccent.copyWith(
-                          color: !isDeposit
-                              ? NexusColors.textSecondary
-                              : liveValidated.resultingProgress.isCompleted
-                                  ? NexusColors.brightAccent
-                                  : NexusColors.primary,
-                        ),
-                        maxLines: 1,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: NexusSpacing.lg),
-
-                  // Optional note label + live runes counter.
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      const Flexible(
-                        child: Text(
-                          'Заметка',
-                          style: NexusTypography.sectionLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: NexusSpacing.sm),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _noteController,
-                        builder: (context, value, _) {
-                          return Text(
-                            '${value.text.runes.length}/120',
-                            style: NexusTypography.monoMeta,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: NexusSpacing.sm),
-                  TextFormField(
-                    controller: _noteController,
-                    enabled: !_isSubmitting && !isWithdrawalBlocked,
-                    maxLength: 120,
-                    buildCounter:
-                        (
-                          context, {
-                          required int currentLength,
-                          required bool isFocused,
-                          required int? maxLength,
-                        }) => null,
-                    textInputAction: TextInputAction.done,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: NexusTypography.bodyMedium.copyWith(
-                      color: NexusColors.textPrimary,
-                    ),
-                    onFieldSubmitted: (_) => _submit(goal),
-                    decoration: _inputDecoration(
-                      hintText: 'Например, зарплата или подарок',
-                      hasError: false,
-                      isDeposit: isDeposit,
-                    ),
-                  ),
-                  const SizedBox(height: NexusSpacing.xl),
-
-                  // Confirmation CTA.
-                  PressableScale(
-                    enabled: !_isSubmitting && !isWithdrawalBlocked,
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: FilledButton(
-                        style: isDeposit
-                            ? FilledButton.styleFrom(
-                                backgroundColor: NexusColors.ctaBackground,
-                                foregroundColor: NexusColors.ctaForeground,
-                                disabledBackgroundColor:
-                                    NexusColors.surfaceHighlight,
-                                disabledForegroundColor: NexusColors.textMuted,
-                                minimumSize: const Size(double.infinity, 50),
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(12),
-                                  ),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontFamily: NexusTypography.sansFamily,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                elevation: 0,
-                              )
-                            : FilledButton.styleFrom(
-                                backgroundColor: NexusColors.surfaceHighlight,
-                                foregroundColor: NexusColors.textPrimary,
-                                disabledBackgroundColor:
-                                    NexusColors.elevatedSurface,
-                                disabledForegroundColor: NexusColors.textMuted,
-                                minimumSize: const Size(double.infinity, 50),
-                                side: const BorderSide(
-                                  color: NexusColors.hairline,
-                                ),
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(12),
-                                  ),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontFamily: NexusTypography.sansFamily,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                elevation: 0,
-                              ),
-                        onPressed: (_isSubmitting || isWithdrawalBlocked)
-                            ? null
-                            : () => _submit(goal),
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: NexusColors.textPrimary,
-                                ),
-                              )
-                            : Text(
-                                isDeposit
-                                    ? 'Пополнить'
-                                    : 'Забрать из копилки',
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCrossCurrencyPreviewBlock({
+    required SavingsGoal goal,
+    required ExchangeRateSnapshot? snapshot,
+    required RateFreshness freshness,
+    required ValidatedCrossCurrencyDepositDto? validated,
+  }) {
+    final contribCode = MoneyFormatter.currencyCode(_contributionCurrency);
+    final goalCode = MoneyFormatter.currencyCode(goal.currency);
+    final isRefreshing = widget.exchangeRateController.isRefreshing;
+
+    if (snapshot == null) {
+      return Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(NexusSpacing.md),
+          decoration: BoxDecoration(
+            color: NexusColors.elevatedSurface,
+            borderRadius: const BorderRadius.all(Radius.circular(12)),
+            border: Border.all(color: NexusColors.hairline),
+          ),
+          child: isRefreshing
+              ? const Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: NexusColors.textSecondary,
+                      ),
+                    ),
+                    SizedBox(width: NexusSpacing.sm),
+                    Text(
+                      'Загрузка курса...',
+                      style: NexusTypography.bodySmall,
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Курс $contribCode → $goalCode недоступен',
+                      style: NexusTypography.numericSmall.copyWith(
+                        color: NexusColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.exchangeRateController.lastError ??
+                          'Проверьте интернет и обновите курс',
+                      style: NexusTypography.caption.copyWith(
+                        fontSize: 12,
+                        color: NexusColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: NexusSpacing.sm),
+                    ExchangeRateActionButton(
+                      label: 'Обновить курс',
+                      onTap: () =>
+                          widget.exchangeRateController.refreshRates(),
+                      isEmphasized: true,
+                    ),
+                  ],
+                ),
         ),
+      );
+    }
+
+    final originalText = validated != null
+        ? MoneyFormatter.formatAmount(
+            validated.originalAmountMinor,
+            validated.originalCurrency,
+          )
+        : '—';
+    final convertedText = validated != null
+        ? MoneyFormatter.formatAmount(
+            validated.convertedAmountMinor,
+            validated.goalCurrency,
+          )
+        : '—';
+    final effectiveText = MoneyFormatter.formatDeadlineRu(snapshot.effectiveAt);
+    final freshnessLabel = freshness == RateFreshness.fresh
+        ? 'Актуально'
+        : freshness == RateFreshness.cached
+            ? 'Кэш'
+            : 'Устарел';
+    final freshnessColor = freshness == RateFreshness.stale
+        ? const Color(0xFFF59E0B)
+        : freshness == RateFreshness.fresh
+            ? NexusColors.primary
+            : NexusColors.textSecondary;
+
+    return Container(
+      padding: const EdgeInsets.all(NexusSpacing.md),
+      decoration: BoxDecoration(
+        color: NexusColors.elevatedSurface,
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
+        border: Border.all(color: NexusColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _ConversionPreviewRow(
+            label: 'Вы вносите',
+            value: originalText,
+            valueColor: NexusColors.textPrimary,
+          ),
+          const SizedBox(height: 6),
+          _ConversionPreviewRow(
+            label: 'Зачислится в цель',
+            value: convertedText,
+            valueColor: validated != null
+                ? NexusColors.primary
+                : NexusColors.textMuted,
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Divider(),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          snapshot.rateDisplay,
+                          style: NexusTypography.monoMeta.copyWith(
+                            color: NexusColors.textPrimary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          freshnessLabel,
+                          style: NexusTypography.monoMeta.copyWith(
+                            fontSize: 11,
+                            color: freshnessColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${snapshot.providerLabel} · $effectiveText',
+                      style: NexusTypography.caption.copyWith(
+                        fontSize: 11,
+                        color: NexusColors.textMuted,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  tooltip: 'Обновить курс',
+                  onPressed: isRefreshing
+                      ? null
+                      : () => widget.exchangeRateController.refreshRates(),
+                  icon: isRefreshing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: NexusColors.textSecondary,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.refresh_rounded,
+                          size: 17,
+                          color: NexusColors.textSecondary,
+                        ),
+                ),
+              ),
+            ],
+          ),
+          if (freshness == RateFreshness.stale) ...<Widget>[
+            const SizedBox(height: NexusSpacing.sm),
+            InkWell(
+              onTap: _isSubmitting
+                  ? null
+                  : () => setState(
+                      () => _staleRateConfirmed = !_staleRateConfirmed,
+                    ),
+              borderRadius: const BorderRadius.all(Radius.circular(8)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: _staleRateConfirmed,
+                        activeColor: NexusColors.primary,
+                        checkColor: NexusColors.ctaForeground,
+                        onChanged: _isSubmitting
+                            ? null
+                            : (v) => setState(
+                                () => _staleRateConfirmed = v ?? false,
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: NexusSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Подтверждаю зачисление по устаревшему курсу',
+                        style: NexusTypography.caption.copyWith(
+                          fontSize: 12,
+                          color: NexusColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 
-  Widget _buildQuickChips(
-    SavingsGoal goal,
-    int remainingMinor,
-    bool isDeposit,
-  ) {
+  Widget _buildQuickChips({
+    required SavingsGoal goal,
+    required CurrencyDto inputCurrency,
+    required int remainingMinor,
+    required bool isDeposit,
+  }) {
     final chips = <(String, int)>[];
 
     if (isDeposit) {
-      if (goal.currency == CurrencyDto.uzs) {
+      if (inputCurrency == CurrencyDto.uzs) {
         chips.addAll(const <(String, int)>[
           ('100 000', 100000),
           ('500 000', 500000),
@@ -703,7 +1163,7 @@ class _SavingsTransactionSheetContentState
           ('250', 25000),
         ]);
       }
-      if (remainingMinor > 0) {
+      if (inputCurrency == goal.currency && remainingMinor > 0) {
         chips.add(('До цели', remainingMinor));
       }
     } else {
@@ -727,7 +1187,7 @@ class _SavingsTransactionSheetContentState
         final label = entry.$1;
         final amountMinor = entry.$2;
         return InkWell(
-          onTap: () => _setAmountMinor(amountMinor, goal.currency),
+          onTap: () => _setAmountMinor(amountMinor, inputCurrency),
           borderRadius: const BorderRadius.all(Radius.circular(8)),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -770,11 +1230,10 @@ class _SavingsTransactionSheetContentState
     return 'Накоплено $savedText · осталось $remaining';
   }
 
-  String _formatLivePreview(
-    ValidatedTransactionDto validated,
+  String _formatLiveProgressLine(
+    GoalProgressDto progress,
     CurrencyDto currency,
   ) {
-    final progress = validated.resultingProgress;
     if (progress.isOverfunded) {
       final extra = MoneyFormatter.formatAmount(
         progress.overfundedMinor,
@@ -834,6 +1293,50 @@ class _SavingsTransactionSheetContentState
         borderRadius: const BorderRadius.all(Radius.circular(12)),
         borderSide: BorderSide(color: focusedColor, width: 1.2),
       ),
+    );
+  }
+}
+
+class _ConversionPreviewRow extends StatelessWidget {
+  const _ConversionPreviewRow({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            label,
+            style: NexusTypography.caption.copyWith(
+              fontSize: 12,
+              color: NexusColors.textSecondary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: NexusSpacing.sm),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              value,
+              style: NexusTypography.numericSmall.copyWith(color: valueColor),
+              maxLines: 1,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

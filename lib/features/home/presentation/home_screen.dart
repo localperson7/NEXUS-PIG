@@ -1,9 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/exchange/presentation/widgets/display_currency_selector.dart';
+import 'package:nexus_pig/features/exchange/presentation/widgets/exchange_rate_status_banner.dart';
+import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
@@ -19,14 +23,16 @@ import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/features/savings/presentation/widgets/animated_amount_text.dart';
 import 'package:nexus_pig/features/savings/presentation/widgets/recent_transactions_section.dart';
 import 'package:nexus_pig/features/savings/presentation/widgets/savings_transaction_sheet.dart';
-import 'package:nexus_pig/src/rust/api/savings.dart' show TransactionKindDto;
+import 'package:nexus_pig/src/rust/api/savings.dart'
+    show ConvertedGoalDisplayDto, TransactionKindDto;
 
-/// Stage 03 Home Screen backed by local-first [GoalsController], append-only
-/// savings transaction ledger, and Rust calculation engine.
+/// Stage 04 Home Screen backed by local-first [GoalsController],
+/// [ExchangeRateController], append-only savings ledger, and Rust math.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.controller,
+    required this.exchangeRateController,
     required this.imagePicker,
     required this.onSettingsTap,
     required this.onOpenGoalsTab,
@@ -34,6 +40,7 @@ class HomeScreen extends StatefulWidget {
   });
 
   final GoalsController controller;
+  final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
   final VoidCallback onSettingsTap;
   final VoidCallback onOpenGoalsTab;
@@ -74,9 +81,12 @@ class _HomeScreenState extends State<HomeScreen> {
     required SavingsGoal goal,
     required TransactionKindDto kind,
   }) async {
+    final wasCompletedBefore =
+        widget.controller.progressForGoal(goal).isCompleted;
     final result = await showSavingsTransactionSheet(
       context: context,
       controller: widget.controller,
+      exchangeRateController: widget.exchangeRateController,
       initialGoalId: goal.id,
       initialKind: kind,
     );
@@ -90,11 +100,20 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isFeatured && !result.wasDuplicate) {
         setState(() => _depositAnimationToken++);
       }
-      widget.onShowMessage(
-        result.progress.isCompleted
-            ? 'Пополнено на $formatted · цель достигнута!'
-            : 'Пополнено на $formatted.',
-      );
+      final justCompleted =
+          !wasCompletedBefore && result.progress.isCompleted;
+      if (justCompleted) {
+        try {
+          await HapticFeedback.mediumImpact();
+        } catch (_) {
+          // Ignore haptic errors on desktop/headless platforms.
+        }
+        widget.onShowMessage(
+          'Цель «${result.updatedGoal.name}» достигнута! 100%',
+        );
+      } else {
+        widget.onShowMessage('Пополнено на $formatted.');
+      }
     } else {
       widget.onShowMessage('Снято $formatted из копилки.');
     }
@@ -105,10 +124,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final result = await widget.controller.reverseTransaction(
         goalId: tx.goalId,
         targetTransactionId: tx.id,
-        idempotencyKey: 'reverse:${tx.id}',
       );
       if (!mounted) return;
-      if (result.wasDuplicate) return;
       final formatted = MoneyFormatter.formatAmount(
         result.transaction.amountMinor,
         result.transaction.currency,
@@ -139,7 +156,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final piggyHeight = screenWidth < 380 ? 184.0 : 204.0;
 
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: Listenable.merge(<Listenable>[
+        widget.controller,
+        widget.exchangeRateController,
+      ]),
       builder: (context, _) {
         if (widget.controller.isLoading && !widget.controller.hasGoals) {
           return SafeArea(
@@ -408,7 +428,11 @@ class _HomeScreenState extends State<HomeScreen> {
         // Savings Hero (Demo).
         _buildSavingsHeroHeader(
           topLeftLabel: 'Всего накоплено',
-          topRightMeta: 'Демо · $currencyCode',
+          topRightWidget: Text(
+            'Демо · $currencyCode',
+            style: NexusTypography.monoMeta,
+            maxLines: 1,
+          ),
           amountChild: Text(
             savedNumber,
             style: NexusTypography.displayAmount,
@@ -458,24 +482,62 @@ class _HomeScreenState extends State<HomeScreen> {
       featured.id,
     );
 
-    final currencyCode = MoneyFormatter.currencyCode(featuredProgress.currency);
+    final selectedDisplayCurrency =
+        widget.exchangeRateController.displayCurrencyOverride ??
+        featured.currency;
+    final isDisplayOverridden = selectedDisplayCurrency != featured.currency;
+    final ConvertedGoalDisplayDto? convertedDisplay = isDisplayOverridden
+        ? widget.exchangeRateController.convertGoalForDisplay(
+            progress: featuredProgress,
+            displayCurrency: selectedDisplayCurrency,
+          )
+        : null;
+    final rateSnapshot = isDisplayOverridden
+        ? widget.exchangeRateController.rateFor(
+            featured.currency,
+            selectedDisplayCurrency,
+          )
+        : null;
+    final rateFreshness = isDisplayOverridden
+        ? widget.exchangeRateController.freshnessFor(
+            featured.currency,
+            selectedDisplayCurrency,
+          )
+        : null;
+
+    final effectiveDisplayCurrency = convertedDisplay != null
+        ? convertedDisplay.displayCurrency
+        : featuredProgress.currency;
+    final effectiveSavedMinor = convertedDisplay != null
+        ? convertedDisplay.savedMinor
+        : featuredProgress.savedMinor;
+    final effectiveTargetMinor = convertedDisplay != null
+        ? convertedDisplay.targetMinor
+        : featuredProgress.targetMinor;
+    final effectiveOverfundedMinor = convertedDisplay != null
+        ? convertedDisplay.overfundedMinor
+        : featuredProgress.overfundedMinor;
+    final approxPrefix = convertedDisplay != null ? '≈ ' : '';
+
+    final currencyCode = MoneyFormatter.currencyCode(effectiveDisplayCurrency);
     final targetFormatted = MoneyFormatter.formatAmount(
-      featuredProgress.targetMinor,
-      featuredProgress.currency,
+      effectiveTargetMinor,
+      effectiveDisplayCurrency,
     );
 
     final String heroSubtitle;
     if (featuredProgress.isOverfunded) {
       final extraFormatted = MoneyFormatter.formatAmount(
-        featuredProgress.overfundedMinor,
-        featuredProgress.currency,
+        effectiveOverfundedMinor,
+        effectiveDisplayCurrency,
       );
-      heroSubtitle = 'Цель достигнута · сверх цели +$extraFormatted';
+      heroSubtitle =
+          'Цель достигнута · сверх цели $approxPrefix+$extraFormatted';
     } else if (featuredProgress.isCompleted) {
-      heroSubtitle = 'Цель достигнута · из $targetFormatted';
+      heroSubtitle = 'Цель достигнута · из $approxPrefix$targetFormatted';
     } else if (goalCount == 1) {
       heroSubtitle =
-          '${MoneyFormatter.formatActiveGoalCountRu(1)} · из $targetFormatted';
+          '${MoneyFormatter.formatActiveGoalCountRu(1)} · из $approxPrefix$targetFormatted';
     } else if (widget.controller.hasMixedCurrencies) {
       heroSubtitle =
           'Главная цель · всего ${MoneyFormatter.formatGoalCountRu(goalCount)} · разные валюты';
@@ -509,19 +571,48 @@ class _HomeScreenState extends State<HomeScreen> {
 
         StaggeredEntrance(
           index: 1,
-          child: _buildSavingsHeroHeader(
-            topLeftLabel: goalCount == 1
-                ? 'Всего накоплено'
-                : 'По главной цели',
-            topRightMeta: currencyCode,
-            amountChild: AnimatedAmountText(
-              minorUnits: featuredProgress.savedMinor,
-              currency: featuredProgress.currency,
-              style: NexusTypography.displayAmount,
-            ),
-            currencyCode: currencyCode,
-            subtitle: heroSubtitle,
-            highlightSubtitle: featuredProgress.isCompleted,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _buildSavingsHeroHeader(
+                topLeftLabel: goalCount == 1
+                    ? 'Всего накоплено'
+                    : 'По главной цели',
+                topRightWidget: DisplayCurrencySelector(
+                  selectedCurrency: selectedDisplayCurrency,
+                  goalCurrency: featured.currency,
+                  onSelected: (currency) {
+                    widget.exchangeRateController.setDisplayCurrencyOverride(
+                      currency == featured.currency ? null : currency,
+                    );
+                  },
+                ),
+                amountChild: AnimatedAmountText(
+                  minorUnits: effectiveSavedMinor,
+                  currency: effectiveDisplayCurrency,
+                  prefix: approxPrefix,
+                  style: NexusTypography.displayAmount,
+                ),
+                currencyCode: currencyCode,
+                subtitle: heroSubtitle,
+                highlightSubtitle: featuredProgress.isCompleted,
+              ),
+              if (isDisplayOverridden) ...<Widget>[
+                const SizedBox(height: NexusSpacing.md),
+                ExchangeRateStatusBanner(
+                  goalCurrency: featured.currency,
+                  displayCurrency: selectedDisplayCurrency,
+                  snapshot: rateSnapshot,
+                  freshness: rateFreshness!,
+                  isRefreshing: widget.exchangeRateController.isRefreshing,
+                  lastError: widget.exchangeRateController.lastError,
+                  onRefresh: () =>
+                      widget.exchangeRateController.refreshRates(),
+                  onResetToNative: () => widget.exchangeRateController
+                      .setDisplayCurrencyOverride(null),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: NexusSpacing.lg),
@@ -594,6 +685,7 @@ class _HomeScreenState extends State<HomeScreen> {
             managedImageRef: featured.imagePath,
             imageStore: widget.controller.imageStore,
             deadline: featured.deadline,
+            convertedDisplay: convertedDisplay,
             onEditTap: () => _openGoalStudio(context, existingGoal: featured),
             onSeeAllTap: widget.onOpenGoalsTab,
           ),
@@ -618,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSavingsHeroHeader({
     required String topLeftLabel,
-    required String topRightMeta,
+    required Widget topRightWidget,
     required Widget amountChild,
     required String currencyCode,
     required String subtitle,
@@ -629,8 +721,9 @@ class _HomeScreenState extends State<HomeScreen> {
       children: <Widget>[
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            Flexible(
+            Expanded(
               child: Text(
                 topLeftLabel,
                 style: NexusTypography.bodySmall,
@@ -639,17 +732,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: NexusSpacing.sm),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Text(
-                  topRightMeta,
-                  style: NexusTypography.monoMeta,
-                  maxLines: 1,
-                ),
-              ),
-            ),
+            topRightWidget,
           ],
         ),
         const SizedBox(height: NexusSpacing.xs),

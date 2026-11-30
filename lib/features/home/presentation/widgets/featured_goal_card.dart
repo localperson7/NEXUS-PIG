@@ -7,6 +7,7 @@ import 'package:nexus_pig/core/theme/nexus_typography.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/goal_artwork_slot.dart';
 import 'package:nexus_pig/features/home/domain/savings_models.dart';
+import 'package:nexus_pig/src/rust/api/savings.dart' show ConvertedGoalDisplayDto;
 
 /// Refined graphite Featured Goal section supporting persisted user goals
 /// (normal, completed 100%, and overfunded >100%) as well as isolated demo
@@ -20,6 +21,7 @@ class FeaturedGoalCard extends StatelessWidget {
     this.managedImageRef,
     this.imageStore,
     this.deadline,
+    this.convertedDisplay,
     this.onEditTap,
     this.onSeeAllTap,
   });
@@ -30,6 +32,7 @@ class FeaturedGoalCard extends StatelessWidget {
   final String? managedImageRef;
   final GoalImageStore? imageStore;
   final DateTime? deadline;
+  final ConvertedGoalDisplayDto? convertedDisplay;
   final VoidCallback? onEditTap;
   final VoidCallback? onSeeAllTap;
 
@@ -42,17 +45,33 @@ class FeaturedGoalCard extends StatelessWidget {
         ? progress.rawProgressBps.toInt()
         : progress.clampedProgressBps;
     final progressLabel = MoneyFormatter.formatProgressBps(displayBps);
+
+    final isConverted = convertedDisplay != null;
+    final displayCurrency = isConverted
+        ? convertedDisplay!.displayCurrency
+        : progress.currency;
+    final displayTargetMinor = isConverted
+        ? convertedDisplay!.targetMinor
+        : progress.targetMinor;
+    final displayRemainingMinor = isConverted
+        ? convertedDisplay!.remainingMinor
+        : progress.remainingMinor;
+    final displayOverfundedMinor = isConverted
+        ? convertedDisplay!.overfundedMinor
+        : progress.overfundedMinor;
+    final approxPrefix = isConverted ? '≈ ' : '';
+
     final targetText = MoneyFormatter.formatAmount(
-      progress.targetMinor,
-      progress.currency,
+      displayTargetMinor,
+      displayCurrency,
     );
     final remainingText = MoneyFormatter.formatAmount(
-      progress.remainingMinor,
-      progress.currency,
+      displayRemainingMinor,
+      displayCurrency,
     );
     final overfundedText = MoneyFormatter.formatAmount(
-      progress.overfundedMinor,
-      progress.currency,
+      displayOverfundedMinor,
+      displayCurrency,
     );
     final goalCountLabel = MoneyFormatter.formatGoalCountRu(goalCount);
     final fillDuration = NexusMotion.resolve(context, NexusMotion.piggyFill);
@@ -62,7 +81,7 @@ class FeaturedGoalCard extends StatelessWidget {
     final Color leftMetricColor;
     if (progress.isOverfunded) {
       leftMetricLabel = 'Сверх цели';
-      leftMetricValue = '+$overfundedText';
+      leftMetricValue = '$approxPrefix+$overfundedText';
       leftMetricColor = NexusColors.primary;
     } else if (progress.isCompleted) {
       leftMetricLabel = 'Статус';
@@ -70,7 +89,7 @@ class FeaturedGoalCard extends StatelessWidget {
       leftMetricColor = NexusColors.primary;
     } else {
       leftMetricLabel = 'Осталось';
-      leftMetricValue = remainingText;
+      leftMetricValue = '$approxPrefix$remainingText';
       leftMetricColor = NexusColors.textPrimary;
     }
 
@@ -158,8 +177,8 @@ class FeaturedGoalCard extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         deadline != null
-                            ? 'Цель $targetText · до ${MoneyFormatter.formatDeadlineRu(deadline!)}'
-                            : 'Цель $targetText',
+                            ? '$approxPrefixЦель $targetText · до ${MoneyFormatter.formatDeadlineRu(deadline!)}'
+                            : '$approxPrefixЦель $targetText',
                         style: NexusTypography.bodySmall,
                         maxLines: 1,
                       ),

@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:nexus_pig/app/nexus_pig_app.dart';
+import 'package:nexus_pig/features/exchange/data/cbu_exchange_rate_provider.dart';
+import 'package:nexus_pig/features/exchange/data/sqlite_exchange_rate_cache.dart';
+import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/goals/data/local_goal_image_store.dart';
 import 'package:nexus_pig/features/goals/data/sqlite_goals_repository.dart';
@@ -12,6 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
 
+  const engine = RustSavingsEngine();
   final database = await GoalsDatabase.open();
   final repository = SqliteGoalsRepository(database);
   final transactionsRepository = SqliteTransactionsRepository(database);
@@ -20,9 +26,26 @@ Future<void> main() async {
     repository: repository,
     transactionsRepository: transactionsRepository,
     imageStore: imageStore,
-    engine: const RustSavingsEngine(),
+    engine: engine,
   );
   await controller.load();
 
-  runApp(NexusPigApp(controller: controller));
+  final exchangeRateCache = SqliteExchangeRateCache(database);
+  final exchangeRateProvider = CbuExchangeRateProvider();
+  final exchangeRateController = ExchangeRateController(
+    provider: exchangeRateProvider,
+    cache: exchangeRateCache,
+    engine: engine,
+  );
+  // Load locally cached official rates immediately (instant offline startup),
+  // then refresh asynchronously without blocking first paint.
+  await exchangeRateController.loadCached();
+  unawaited(exchangeRateController.refreshRates());
+
+  runApp(
+    NexusPigApp(
+      controller: controller,
+      exchangeRateController: exchangeRateController,
+    ),
+  );
 }

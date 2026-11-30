@@ -261,6 +261,116 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
   }
 
   @override
+  List<RatePairDto> buildCbuRatePairs({
+    required String usdToUzs,
+    required String eurToUzs,
+  }) {
+    return const <RatePairDto>[];
+  }
+
+  @override
+  int convertMinorAmount({
+    required int amountMinor,
+    required CurrencyDto sourceCurrency,
+    required CurrencyDto targetCurrency,
+    required int rateNumerator,
+    required int rateDenominator,
+  }) {
+    if (sourceCurrency == targetCurrency) {
+      return amountMinor;
+    }
+    return ((amountMinor * rateNumerator) + (rateDenominator ~/ 2)) ~/
+        rateDenominator;
+  }
+
+  @override
+  ConvertedGoalDisplayDto convertGoalDisplay({
+    required int savedMinor,
+    required int targetMinor,
+    required int remainingMinor,
+    required int overfundedMinor,
+    required CurrencyDto goalCurrency,
+    required CurrencyDto displayCurrency,
+    required int rateNumerator,
+    required int rateDenominator,
+  }) {
+    return ConvertedGoalDisplayDto(
+      displayCurrency: displayCurrency,
+      savedMinor: convertMinorAmount(
+        amountMinor: savedMinor,
+        sourceCurrency: goalCurrency,
+        targetCurrency: displayCurrency,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+      ),
+      targetMinor: convertMinorAmount(
+        amountMinor: targetMinor,
+        sourceCurrency: goalCurrency,
+        targetCurrency: displayCurrency,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+      ),
+      remainingMinor: convertMinorAmount(
+        amountMinor: remainingMinor,
+        sourceCurrency: goalCurrency,
+        targetCurrency: displayCurrency,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+      ),
+      overfundedMinor: convertMinorAmount(
+        amountMinor: overfundedMinor,
+        sourceCurrency: goalCurrency,
+        targetCurrency: displayCurrency,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+      ),
+      rateDisplay: '1 ${goalCurrency.name.toUpperCase()} = 1 ${displayCurrency.name.toUpperCase()}',
+    );
+  }
+
+  @override
+  ValidatedCrossCurrencyDepositDto validateCrossCurrencyDeposit({
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required CurrencyDto goalCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    required int rateNumerator,
+    required int rateDenominator,
+    String? rawNote,
+  }) {
+    final originalMinor = parseTargetAmount(rawAmount, originalCurrency);
+    final convertedMinor = convertMinorAmount(
+      amountMinor: originalMinor,
+      sourceCurrency: originalCurrency,
+      targetCurrency: goalCurrency,
+      rateNumerator: rateNumerator,
+      rateDenominator: rateDenominator,
+    );
+    final resultingSaved = currentSavedMinor + convertedMinor;
+    final normalizedNote = rawNote?.trim();
+    return ValidatedCrossCurrencyDepositDto(
+      originalAmountMinor: originalMinor,
+      originalCurrency: originalCurrency,
+      convertedAmountMinor: convertedMinor,
+      goalCurrency: goalCurrency,
+      rateNumerator: rateNumerator,
+      rateDenominator: rateDenominator,
+      rateDisplay:
+          '1 ${originalCurrency.name.toUpperCase()} = 1 ${goalCurrency.name.toUpperCase()}',
+      normalizedNote: (normalizedNote == null || normalizedNote.isEmpty)
+          ? null
+          : normalizedNote,
+      resultingSavedMinor: resultingSaved,
+      resultingProgress: computeGoalProgress(
+        savedMinor: resultingSaved,
+        targetMinor: targetMinor,
+        currency: goalCurrency,
+      ),
+    );
+  }
+
+  @override
   String engineVersion() => '0.1.0';
 }
 

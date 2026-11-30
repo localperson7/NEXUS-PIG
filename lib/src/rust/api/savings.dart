@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Computes exact progress for a single savings goal.
 ///
@@ -143,8 +143,145 @@ ReversalPlanDto planTransactionReversalApi({
   targetTransactionId: targetTransactionId,
 );
 
+/// Builds all 6 canonical cross-currency rate pairs (`USD->UZS`, `UZS->USD`,
+/// `EUR->UZS`, `UZS->EUR`, `EUR->USD`, `USD->EUR`) from official CBU decimal rate strings.
+///
+/// # Errors
+/// Returns a localized Russian error message if either CBU rate string is invalid,
+/// non-positive, or overflows `i64`.
+List<RatePairDto> buildCbuRatePairsApi({
+  required String usdToUzs,
+  required String eurToUzs,
+}) => RustLib.instance.api.crateApiSavingsBuildCbuRatePairsApi(
+  usdToUzs: usdToUzs,
+  eurToUzs: eurToUzs,
+);
+
+/// Converts a non-negative minor-unit amount between currencies using an exact
+/// rational rate and Half-Up rounding.
+///
+/// # Errors
+/// Returns a localized Russian error message if the amount is negative, the rate
+/// is non-positive/inconsistent, or the conversion overflows.
+PlatformInt64 convertMinorAmountApi({
+  required PlatformInt64 amountMinor,
+  required CurrencyDto sourceCurrency,
+  required CurrencyDto targetCurrency,
+  required PlatformInt64 rateNumerator,
+  required PlatformInt64 rateDenominator,
+}) => RustLib.instance.api.crateApiSavingsConvertMinorAmountApi(
+  amountMinor: amountMinor,
+  sourceCurrency: sourceCurrency,
+  targetCurrency: targetCurrency,
+  rateNumerator: rateNumerator,
+  rateDenominator: rateDenominator,
+);
+
+/// Converts a goal's four display summary amounts into `display_currency` without
+/// altering underlying goal accounting.
+///
+/// # Errors
+/// Returns a localized Russian error message if the rate is invalid or any conversion overflows.
+ConvertedGoalDisplayDto convertGoalDisplayApi({
+  required PlatformInt64 savedMinor,
+  required PlatformInt64 targetMinor,
+  required PlatformInt64 remainingMinor,
+  required PlatformInt64 overfundedMinor,
+  required CurrencyDto goalCurrency,
+  required CurrencyDto displayCurrency,
+  required PlatformInt64 rateNumerator,
+  required PlatformInt64 rateDenominator,
+}) => RustLib.instance.api.crateApiSavingsConvertGoalDisplayApi(
+  savedMinor: savedMinor,
+  targetMinor: targetMinor,
+  remainingMinor: remainingMinor,
+  overfundedMinor: overfundedMinor,
+  goalCurrency: goalCurrency,
+  displayCurrency: displayCurrency,
+  rateNumerator: rateNumerator,
+  rateDenominator: rateDenominator,
+);
+
+/// Validates a deposit entered in `original_currency` against a goal denominated
+/// in `goal_currency`, converting via exact rational arithmetic and returning the
+/// immutable conversion snapshot and updated progress.
+///
+/// # Errors
+/// Returns a localized Russian error message if the input amount, note, rate, or
+/// resulting balance is invalid, or if the converted amount is less than 1 minor unit.
+ValidatedCrossCurrencyDepositDto validateCrossCurrencyDepositApi({
+  required String rawAmount,
+  required CurrencyDto originalCurrency,
+  required CurrencyDto goalCurrency,
+  required PlatformInt64 currentSavedMinor,
+  required PlatformInt64 targetMinor,
+  required PlatformInt64 rateNumerator,
+  required PlatformInt64 rateDenominator,
+  String? rawNote,
+}) => RustLib.instance.api.crateApiSavingsValidateCrossCurrencyDepositApi(
+  rawAmount: rawAmount,
+  originalCurrency: originalCurrency,
+  goalCurrency: goalCurrency,
+  currentSavedMinor: currentSavedMinor,
+  targetMinor: targetMinor,
+  rateNumerator: rateNumerator,
+  rateDenominator: rateDenominator,
+  rawNote: rawNote,
+);
+
 /// Returns the semantic version of the Rust calculation engine crate.
 String engineVersion() => RustLib.instance.api.crateApiSavingsEngineVersion();
+
+/// FFI-friendly display-only converted goal summary amounts.
+class ConvertedGoalDisplayDto {
+  /// Display currency of the converted amounts.
+  final CurrencyDto displayCurrency;
+
+  /// Converted saved minor units.
+  final PlatformInt64 savedMinor;
+
+  /// Converted target minor units.
+  final PlatformInt64 targetMinor;
+
+  /// Converted remaining minor units.
+  final PlatformInt64 remainingMinor;
+
+  /// Converted overfunded minor units.
+  final PlatformInt64 overfundedMinor;
+
+  /// Human-readable exchange rate label.
+  final String rateDisplay;
+
+  const ConvertedGoalDisplayDto({
+    required this.displayCurrency,
+    required this.savedMinor,
+    required this.targetMinor,
+    required this.remainingMinor,
+    required this.overfundedMinor,
+    required this.rateDisplay,
+  });
+
+  @override
+  int get hashCode =>
+      displayCurrency.hashCode ^
+      savedMinor.hashCode ^
+      targetMinor.hashCode ^
+      remainingMinor.hashCode ^
+      overfundedMinor.hashCode ^
+      rateDisplay.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConvertedGoalDisplayDto &&
+          runtimeType == other.runtimeType &&
+          displayCurrency == other.displayCurrency &&
+          savedMinor == other.savedMinor &&
+          targetMinor == other.targetMinor &&
+          remainingMinor == other.remainingMinor &&
+          overfundedMinor == other.overfundedMinor &&
+          rateDisplay == other.rateDisplay;
+}
 
 /// FFI-friendly currency representation.
 enum CurrencyDto {
@@ -450,6 +587,51 @@ class PortfolioSummaryDto {
           rawProgressBps == other.rawProgressBps;
 }
 
+/// FFI-friendly canonical reduced exchange rate pair.
+class RatePairDto {
+  /// Source currency being converted from.
+  final CurrencyDto sourceCurrency;
+
+  /// Target currency being converted to.
+  final CurrencyDto targetCurrency;
+
+  /// Reduced positive numerator (`> 0`).
+  final PlatformInt64 rateNumerator;
+
+  /// Reduced positive denominator (`> 0`).
+  final PlatformInt64 rateDenominator;
+
+  /// Human-readable exchange rate label.
+  final String rateDisplay;
+
+  const RatePairDto({
+    required this.sourceCurrency,
+    required this.targetCurrency,
+    required this.rateNumerator,
+    required this.rateDenominator,
+    required this.rateDisplay,
+  });
+
+  @override
+  int get hashCode =>
+      sourceCurrency.hashCode ^
+      targetCurrency.hashCode ^
+      rateNumerator.hashCode ^
+      rateDenominator.hashCode ^
+      rateDisplay.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RatePairDto &&
+          runtimeType == other.runtimeType &&
+          sourceCurrency == other.sourceCurrency &&
+          targetCurrency == other.targetCurrency &&
+          rateNumerator == other.rateNumerator &&
+          rateDenominator == other.rateDenominator &&
+          rateDisplay == other.rateDisplay;
+}
+
 /// FFI-friendly compensating reversal plan for an existing ledger entry.
 class ReversalPlanDto {
   /// Direction of the compensating entry (opposite of the original entry).
@@ -508,6 +690,81 @@ enum TransactionKindDto {
 
   /// Removes funds from the goal balance.
   withdrawal,
+}
+
+/// FFI-friendly validated cross-currency deposit with immutable conversion snapshot.
+class ValidatedCrossCurrencyDepositDto {
+  /// Original deposit amount in `original_currency` minor units.
+  final PlatformInt64 originalAmountMinor;
+
+  /// Currency supplied by the user.
+  final CurrencyDto originalCurrency;
+
+  /// Converted deposit amount in `goal_currency` minor units.
+  final PlatformInt64 convertedAmountMinor;
+
+  /// Goal's authoritative accounting currency.
+  final CurrencyDto goalCurrency;
+
+  /// Reduced numerator of the applied rate snapshot.
+  final PlatformInt64 rateNumerator;
+
+  /// Reduced denominator of the applied rate snapshot.
+  final PlatformInt64 rateDenominator;
+
+  /// Human-readable display label of the applied rate snapshot.
+  final String rateDisplay;
+
+  /// Normalized optional note.
+  final String? normalizedNote;
+
+  /// Resulting saved minor units in `goal_currency`.
+  final PlatformInt64 resultingSavedMinor;
+
+  /// Resulting goal progress snapshot in `goal_currency`.
+  final GoalProgressDto resultingProgress;
+
+  const ValidatedCrossCurrencyDepositDto({
+    required this.originalAmountMinor,
+    required this.originalCurrency,
+    required this.convertedAmountMinor,
+    required this.goalCurrency,
+    required this.rateNumerator,
+    required this.rateDenominator,
+    required this.rateDisplay,
+    this.normalizedNote,
+    required this.resultingSavedMinor,
+    required this.resultingProgress,
+  });
+
+  @override
+  int get hashCode =>
+      originalAmountMinor.hashCode ^
+      originalCurrency.hashCode ^
+      convertedAmountMinor.hashCode ^
+      goalCurrency.hashCode ^
+      rateNumerator.hashCode ^
+      rateDenominator.hashCode ^
+      rateDisplay.hashCode ^
+      normalizedNote.hashCode ^
+      resultingSavedMinor.hashCode ^
+      resultingProgress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ValidatedCrossCurrencyDepositDto &&
+          runtimeType == other.runtimeType &&
+          originalAmountMinor == other.originalAmountMinor &&
+          originalCurrency == other.originalCurrency &&
+          convertedAmountMinor == other.convertedAmountMinor &&
+          goalCurrency == other.goalCurrency &&
+          rateNumerator == other.rateNumerator &&
+          rateDenominator == other.rateDenominator &&
+          rateDisplay == other.rateDisplay &&
+          normalizedNote == other.normalizedNote &&
+          resultingSavedMinor == other.resultingSavedMinor &&
+          resultingProgress == other.resultingProgress;
 }
 
 /// FFI-friendly result of validating a candidate deposit or withdrawal.

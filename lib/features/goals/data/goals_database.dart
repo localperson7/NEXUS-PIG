@@ -5,7 +5,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// Local-first SQLite database manager for NEXUS PIG goals and transactions.
+/// Local-first SQLite database manager for NEXUS PIG goals, transactions, and
+/// cached official exchange rates.
 ///
 /// ## Schema Version 1 (Stage 02)
 /// Stores user savings goals strictly on the local device (`goals` table):
@@ -24,18 +25,24 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 ///   duplicate reversals at the database layer
 /// - `idempotency_key UNIQUE` preventing double-submit duplicate entries.
 ///
+/// ## Schema Version 3 (Stage 04)
+/// Non-destructively extends `transactions` with nullable cross-currency audit
+/// columns (leaving all legacy Stage 03 same-currency rows with `NULL` — never
+/// inventing historical rates) and creates the `exchange_rates` cache table
+/// storing exact rational pairs (`rate_numerator / rate_denominator`).
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
-/// - Migrations MUST preserve all existing user rows (`goals` is never dropped
-///   or altered destructively on upgrade).
+/// - Migrations MUST preserve all existing user rows (`goals` and `transactions`
+///   are never dropped or altered destructively on upgrade).
 /// - Schema downgrades are explicitly rejected by [_onDowngrade] so older app
 ///   binaries can never silently wipe newer user databases.
 class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -57,6 +64,9 @@ class GoalsDatabase {
   /// at most once.
   static const String transactionsUniqueReversalIndex =
       'idx_transactions_unique_reversal';
+
+  /// Table name for cached rational exchange-rate pairs (introduced in v3).
+  static const String exchangeRatesTable = 'exchange_rates';
 
   static bool _ffiInitialized = false;
 
@@ -146,6 +156,7 @@ class GoalsDatabase {
   static Future<void> _onCreate(Database db, int version) async {
     await _createGoalsSchemaV1(db);
     await _createTransactionsSchemaV2(db);
+    await _migrateToSchemaV3(db);
   }
 
   static Future<void> _createGoalsSchemaV1(DatabaseExecutor db) async {
@@ -204,16 +215,77 @@ class GoalsDatabase {
     ''');
   }
 
+  /// Stage 04 non-destructive `v2 -> v3` migration:
+  /// - Adds nullable cross-currency audit columns to `transactions` (preserving
+  ///   all existing rows with `NULL` — never inventing historical rates).
+  /// - Creates the `exchange_rates` local cache table.
+  static Future<void> _migrateToSchemaV3(DatabaseExecutor db) async {
+    final tableInfo = await db.rawQuery('PRAGMA table_info($transactionsTable);');
+    final existingColumns = <String>{
+      for (final row in tableInfo)
+        if (row['name'] is String) row['name'] as String,
+    };
+
+    const crossCurrencyColumns = <MapEntry<String, String>>[
+      MapEntry<String, String>(
+        'original_amount_minor',
+        'original_amount_minor INTEGER',
+      ),
+      MapEntry<String, String>(
+        'original_currency',
+        "original_currency TEXT CHECK(original_currency IS NULL OR original_currency IN ('UZS', 'USD', 'EUR'))",
+      ),
+      MapEntry<String, String>('rate_numerator', 'rate_numerator INTEGER'),
+      MapEntry<String, String>('rate_denominator', 'rate_denominator INTEGER'),
+      MapEntry<String, String>('rate_display', 'rate_display TEXT'),
+      MapEntry<String, String>('rate_provider', 'rate_provider TEXT'),
+      MapEntry<String, String>(
+        'rate_effective_at_ms',
+        'rate_effective_at_ms INTEGER',
+      ),
+      MapEntry<String, String>(
+        'rate_retrieved_at_ms',
+        'rate_retrieved_at_ms INTEGER',
+      ),
+    ];
+
+    for (final column in crossCurrencyColumns) {
+      if (!existingColumns.contains(column.key)) {
+        await db.execute(
+          'ALTER TABLE $transactionsTable ADD COLUMN ${column.value};',
+        );
+      }
+    }
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $exchangeRatesTable (
+        source_currency TEXT NOT NULL CHECK(source_currency IN ('UZS', 'USD', 'EUR')),
+        target_currency TEXT NOT NULL CHECK(target_currency IN ('UZS', 'USD', 'EUR')),
+        rate_numerator INTEGER NOT NULL CHECK(rate_numerator > 0),
+        rate_denominator INTEGER NOT NULL CHECK(rate_denominator > 0),
+        rate_display TEXT NOT NULL,
+        provider_id TEXT NOT NULL,
+        provider_label TEXT NOT NULL,
+        is_test_fixture INTEGER NOT NULL DEFAULT 0 CHECK(is_test_fixture IN (0, 1)),
+        effective_at_ms INTEGER NOT NULL,
+        retrieved_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (source_currency, target_currency)
+      );
+    ''');
+  }
+
   /// Registry of incremental schema migration steps keyed by target version.
   static final Map<int, Future<void> Function(Database db)> _migrations =
       <int, Future<void> Function(Database db)>{
         2: _createTransactionsSchemaV2,
+        3: _migrateToSchemaV3,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.
   ///
   /// Each version bump runs inside SQLite's upgrade transaction and preserves
-  /// all existing user data. Never execute `DROP TABLE goals`.
+  /// all existing user data. Never execute `DROP TABLE goals` or
+  /// `DROP TABLE transactions`.
   static Future<void> _onUpgrade(
     Database db,
     int oldVersion,

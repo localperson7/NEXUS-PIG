@@ -28,6 +28,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  ConvertedGoalDisplayDto dco_decode_converted_goal_display_dto(dynamic raw);
+
+  @protected
   CurrencyDto dco_decode_currency_dto(dynamic raw);
 
   @protected
@@ -58,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<RatePairDto> dco_decode_list_rate_pair_dto(dynamic raw);
+
+  @protected
   NewGoalValidationDto dco_decode_new_goal_validation_dto(dynamic raw);
 
   @protected
@@ -65,6 +71,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PortfolioSummaryDto dco_decode_portfolio_summary_dto(dynamic raw);
+
+  @protected
+  RatePairDto dco_decode_rate_pair_dto(dynamic raw);
 
   @protected
   ReversalPlanDto dco_decode_reversal_plan_dto(dynamic raw);
@@ -85,6 +94,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  ValidatedCrossCurrencyDepositDto
+  dco_decode_validated_cross_currency_deposit_dto(dynamic raw);
+
+  @protected
   ValidatedTransactionDto dco_decode_validated_transaction_dto(dynamic raw);
 
   @protected
@@ -92,6 +105,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ConvertedGoalDisplayDto sse_decode_converted_goal_display_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CurrencyDto sse_decode_currency_dto(SseDeserializer deserializer);
@@ -130,6 +148,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<RatePairDto> sse_decode_list_rate_pair_dto(SseDeserializer deserializer);
+
+  @protected
   NewGoalValidationDto sse_decode_new_goal_validation_dto(
     SseDeserializer deserializer,
   );
@@ -141,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PortfolioSummaryDto sse_decode_portfolio_summary_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RatePairDto sse_decode_rate_pair_dto(SseDeserializer deserializer);
 
   @protected
   ReversalPlanDto sse_decode_reversal_plan_dto(SseDeserializer deserializer);
@@ -163,6 +187,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  ValidatedCrossCurrencyDepositDto
+  sse_decode_validated_cross_currency_deposit_dto(SseDeserializer deserializer);
+
+  @protected
   ValidatedTransactionDto sse_decode_validated_transaction_dto(
     SseDeserializer deserializer,
   );
@@ -172,6 +200,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_converted_goal_display_dto(
+    ConvertedGoalDisplayDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_currency_dto(CurrencyDto self, SseSerializer serializer);
@@ -222,6 +256,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_rate_pair_dto(
+    List<RatePairDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_new_goal_validation_dto(
     NewGoalValidationDto self,
     SseSerializer serializer,
@@ -235,6 +275,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     PortfolioSummaryDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_rate_pair_dto(RatePairDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_reversal_plan_dto(
@@ -259,6 +302,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_validated_cross_currency_deposit_dto(
+    ValidatedCrossCurrencyDepositDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_validated_transaction_dto(
