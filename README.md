@@ -80,6 +80,12 @@ flutter test --dart-define=SCREENSHOT_STAGE=stage04_final tool/capture_mobile_sc
 flutter test --update-goldens --dart-define=SCREENSHOT_STAGE=stage05_final tool/capture_planner_screenshots_test.dart
 ```
 
+**UX-05A.** Снять деньги можно в UZS, USD или EUR. Перед подтверждением видны введённая сумма, сумма списания в валюте цели, курс ЦБ, его источник и дата, а также остаток. Rust пересчитывает сумму один раз и отклоняет снятие больше накопленного. В журнале сохраняются исходная сумма и снимок курса, а отмена возвращает зафиксированную сумму. В Goal Studio убраны готовые примеры названий, а срок можно ввести вручную в формате `ДД.ММ.ГГГГ`, выбрать в календаре или кнопками «+3 мес», «+6 мес», «+1 год». [Снимки UX-05A](docs/screenshots/ux05a_final)
+
+```bash
+flutter test --update-goldens tool/capture_ux05a_screenshots_test.dart
+```
+
 ### 3. Сборка и запуск Linux Desktop-версии
 ```bash
 cd /home/abdu/Projects/NEXUS-PIG

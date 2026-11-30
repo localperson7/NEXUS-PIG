@@ -445,6 +445,29 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
     required String idempotencyKey,
     required SavingsCalculationEngine engine,
     DateTime? timestamp,
+  }) => recordCrossCurrencyTransaction(
+    kind: TransactionKindDto.deposit,
+    goalId: goalId,
+    rawAmount: rawAmount,
+    originalCurrency: originalCurrency,
+    rateSnapshot: rateSnapshot,
+    rawNote: rawNote,
+    idempotencyKey: idempotencyKey,
+    engine: engine,
+    timestamp: timestamp,
+  );
+
+  @override
+  Future<TransactionCommitResult> recordCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String goalId,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required ExchangeRateSnapshot rateSnapshot,
+    String? rawNote,
+    required String idempotencyKey,
+    required SavingsCalculationEngine engine,
+    DateTime? timestamp,
   }) async {
     final goal = await _goalsRepo.getGoalById(goalId);
     if (goal == null) {
@@ -468,7 +491,8 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
       );
     }
 
-    final validated = engine.validateCrossCurrencyDeposit(
+    final validated = engine.validateCrossCurrencyTransaction(
+      kind: kind,
       rawAmount: rawAmount,
       originalCurrency: originalCurrency,
       goalCurrency: goal.currency,
@@ -483,7 +507,7 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
     final tx = SavingsTransaction(
       id: SavingsGoal.generateId(),
       goalId: goalId,
-      kind: TransactionKindDto.deposit,
+      kind: kind,
       amountMinor: validated.convertedAmountMinor,
       currency: validated.goalCurrency,
       note: validated.normalizedNote,

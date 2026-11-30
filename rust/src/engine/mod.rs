@@ -11,8 +11,9 @@ pub mod validation;
 pub use currency::CurrencyCode;
 pub use exchange::{
     build_cbu_rate_pair, convert_goal_display, convert_minor_units, format_rate_display,
-    parse_decimal_rate_to_rational, validate_cross_currency_deposit, ConvertedGoalDisplay,
-    ExchangeError, RationalRate, ValidatedCrossCurrencyDeposit, MAX_RATE_DECIMAL_PLACES,
+    parse_decimal_rate_to_rational, validate_cross_currency_deposit,
+    validate_cross_currency_transaction, ConvertedGoalDisplay, ExchangeError, RationalRate,
+    ValidatedCrossCurrencyDeposit, ValidatedCrossCurrencyTransaction, MAX_RATE_DECIMAL_PLACES,
 };
 pub use money::MoneyAmount;
 pub use progress::{

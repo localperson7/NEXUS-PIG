@@ -200,7 +200,9 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
         saved -= entry.amountMinor;
       }
       if (saved < 0) {
-        throw const GoalValidationException('Нельзя забрать больше накопленного');
+        throw const GoalValidationException(
+          'Нельзя забрать больше накопленного',
+        );
       }
     }
     return computeGoalProgress(
@@ -324,7 +326,8 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
         rateNumerator: rateNumerator,
         rateDenominator: rateDenominator,
       ),
-      rateDisplay: '1 ${goalCurrency.name.toUpperCase()} = 1 ${displayCurrency.name.toUpperCase()}',
+      rateDisplay:
+          '1 ${goalCurrency.name.toUpperCase()} = 1 ${displayCurrency.name.toUpperCase()}',
     );
   }
 
@@ -361,6 +364,55 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
       normalizedNote: (normalizedNote == null || normalizedNote.isEmpty)
           ? null
           : normalizedNote,
+      resultingSavedMinor: resultingSaved,
+      resultingProgress: computeGoalProgress(
+        savedMinor: resultingSaved,
+        targetMinor: targetMinor,
+        currency: goalCurrency,
+      ),
+    );
+  }
+
+  @override
+  ValidatedCrossCurrencyTransactionDto validateCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required CurrencyDto goalCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    required int rateNumerator,
+    required int rateDenominator,
+    String? rawNote,
+  }) {
+    final deposit = validateCrossCurrencyDeposit(
+      rawAmount: rawAmount,
+      originalCurrency: originalCurrency,
+      goalCurrency: goalCurrency,
+      currentSavedMinor: currentSavedMinor,
+      targetMinor: targetMinor,
+      rateNumerator: rateNumerator,
+      rateDenominator: rateDenominator,
+      rawNote: rawNote,
+    );
+    final converted = deposit.convertedAmountMinor;
+    final isDeposit = kind == TransactionKindDto.deposit;
+    if (!isDeposit && converted > currentSavedMinor) {
+      throw const GoalValidationException('Нельзя забрать больше накопленного');
+    }
+    final resultingSaved = isDeposit
+        ? currentSavedMinor + converted
+        : currentSavedMinor - converted;
+    return ValidatedCrossCurrencyTransactionDto(
+      kind: kind,
+      originalAmountMinor: deposit.originalAmountMinor,
+      originalCurrency: originalCurrency,
+      convertedAmountMinor: converted,
+      goalCurrency: goalCurrency,
+      rateNumerator: rateNumerator,
+      rateDenominator: rateDenominator,
+      rateDisplay: deposit.rateDisplay,
+      normalizedNote: deposit.normalizedNote,
       resultingSavedMinor: resultingSaved,
       resultingProgress: computeGoalProgress(
         savedMinor: resultingSaved,
@@ -471,10 +523,20 @@ void main() {
         expect(find.byType(GoalStudioScreen), findsOneWidget);
         expect(find.text('Новая цель'), findsOneWidget);
 
-        // Submit empty form -> inline Rust validation error, form stays open.
+        // The empty form shows no examples and no error until submission.
+        expect(find.text('Google Pixel 11 Pro'), findsNothing);
+        expect(
+          find.text('Введите название цели, например: На отпуск'),
+          findsNothing,
+        );
+
+        // Submit empty form -> inline name error, form stays open.
         await tester.tap(find.text('Создать цель'));
         await tester.pumpAndSettle();
-        expect(find.text('Введите название цели.'), findsOneWidget);
+        expect(
+          find.text('Введите название цели, например: На отпуск'),
+          findsOneWidget,
+        );
 
         // Enter valid name & target amount (UZS).
         final fields = find.byType(TextFormField);
@@ -482,10 +544,7 @@ void main() {
         await tester.enterText(fields.at(1), '17 000 000');
         await tester.pumpAndSettle();
 
-        expect(
-          find.text('Цель 17 000 000 UZS · старт с 0'),
-          findsOneWidget,
-        );
+        expect(find.text('Цель 17 000 000 UZS · старт с 0'), findsOneWidget);
 
         await tester.tap(find.text('Создать цель'));
         await tester.pumpAndSettle();
@@ -494,7 +553,10 @@ void main() {
         expect(find.byType(GoalStudioScreen), findsNothing);
         expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
         expect(find.text('0'), findsOneWidget);
-        expect(find.text('1 активная цель · из 17 000 000 UZS'), findsOneWidget);
+        expect(
+          find.text('1 активная цель · из 17 000 000 UZS'),
+          findsOneWidget,
+        );
         expect(find.text('0%'), findsNWidgets(2));
         expect(find.text('Добавить деньги'), findsOneWidget);
 
@@ -542,9 +604,8 @@ void main() {
           findsOneWidget,
         );
 
-        ScaffoldMessenger.of(
-          tester.element(find.byType(HomeHeader)),
-        ).hideCurrentSnackBar();
+        ScaffoldMessenger.of(tester.element(find.byType(HomeHeader)))
+            .hideCurrentSnackBar();
         await tester.pumpAndSettle();
 
         await tester.tap(
@@ -609,10 +670,7 @@ void main() {
       await _configureViewport(tester, const Size(390, 844));
       await tester.pumpWidget(
         const MediaQuery(
-          data: MediaQueryData(
-            size: Size(390, 844),
-            disableAnimations: true,
-          ),
+          data: MediaQueryData(size: Size(390, 844), disableAnimations: true),
           child: NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
         ),
       );

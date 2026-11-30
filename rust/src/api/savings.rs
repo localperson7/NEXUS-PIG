@@ -4,9 +4,10 @@ use crate::engine::{
     build_cbu_rate_pair, calculate_goal_progress, calculate_portfolio_summary,
     convert_goal_display, convert_minor_units, format_rate_display, parse_target_amount,
     plan_transaction_reversal, replay_goal_ledger, validate_cross_currency_deposit,
-    validate_goal_name, validate_transaction, ConvertedGoalDisplay, CurrencyCode, GoalInput,
-    GoalProgressSnapshot, LedgerEntry, PortfolioSummarySnapshot, RationalRate, ReversalPlan,
-    TransactionKind, ValidatedCrossCurrencyDeposit, ValidatedTransaction,
+    validate_cross_currency_transaction, validate_goal_name, validate_transaction,
+    ConvertedGoalDisplay, CurrencyCode, GoalInput, GoalProgressSnapshot, LedgerEntry,
+    PortfolioSummarySnapshot, RationalRate, ReversalPlan, TransactionKind,
+    ValidatedCrossCurrencyDeposit, ValidatedCrossCurrencyTransaction, ValidatedTransaction,
 };
 
 const DEMO_FEATURED_SAVED_MINOR: i64 = 4_250_000;
@@ -562,6 +563,51 @@ impl From<ValidatedCrossCurrencyDeposit> for ValidatedCrossCurrencyDepositDto {
     }
 }
 
+/// Validated cross-currency deposit or withdrawal with its immutable conversion snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedCrossCurrencyTransactionDto {
+    /// Direction of the balance change.
+    pub kind: TransactionKindDto,
+    /// Original amount in `original_currency` minor units.
+    pub original_amount_minor: i64,
+    /// Currency supplied by the user.
+    pub original_currency: CurrencyDto,
+    /// Converted accounting amount in `goal_currency` minor units.
+    pub converted_amount_minor: i64,
+    /// Goal's authoritative accounting currency.
+    pub goal_currency: CurrencyDto,
+    /// Reduced numerator of the applied rate snapshot.
+    pub rate_numerator: i64,
+    /// Reduced denominator of the applied rate snapshot.
+    pub rate_denominator: i64,
+    /// Human-readable display label of the applied rate snapshot.
+    pub rate_display: String,
+    /// Normalized optional note.
+    pub normalized_note: Option<String>,
+    /// Resulting saved minor units in `goal_currency`.
+    pub resulting_saved_minor: i64,
+    /// Resulting goal progress snapshot in `goal_currency`.
+    pub resulting_progress: GoalProgressDto,
+}
+
+impl From<ValidatedCrossCurrencyTransaction> for ValidatedCrossCurrencyTransactionDto {
+    fn from(value: ValidatedCrossCurrencyTransaction) -> Self {
+        Self {
+            kind: value.kind.into(),
+            original_amount_minor: value.original_amount_minor,
+            original_currency: value.original_currency.into(),
+            converted_amount_minor: value.converted_amount_minor,
+            goal_currency: value.goal_currency.into(),
+            rate_numerator: value.rate_numerator,
+            rate_denominator: value.rate_denominator,
+            rate_display: value.rate_display,
+            normalized_note: value.normalized_note,
+            resulting_saved_minor: value.resulting_saved_minor,
+            resulting_progress: GoalProgressDto::from(value.resulting_progress),
+        }
+    }
+}
+
 /// Builds all 6 canonical cross-currency rate pairs (`USD->UZS`, `UZS->USD`,
 /// `EUR->UZS`, `UZS->EUR`, `EUR->USD`, `USD->EUR`) from official CBU decimal rate strings.
 ///
@@ -676,6 +722,42 @@ pub fn validate_cross_currency_deposit_api(
         raw_note.as_deref(),
     )
     .map(ValidatedCrossCurrencyDepositDto::from)
+    .map_err(|err| err.to_string())
+}
+
+/// Validates a deposit or withdrawal entered in `original_currency` against a
+/// goal denominated in `goal_currency`. The returned converted amount is the
+/// exact accounting change to persist.
+///
+/// # Errors
+/// Returns a localized Russian error message if the amount, note or rate is
+/// invalid, a positive amount converts to zero, a deposit overflows the balance
+/// limit, or a withdrawal exceeds the available balance.
+#[allow(clippy::too_many_arguments)]
+#[flutter_rust_bridge::frb(sync)]
+pub fn validate_cross_currency_transaction_api(
+    kind: TransactionKindDto,
+    raw_amount: String,
+    original_currency: CurrencyDto,
+    goal_currency: CurrencyDto,
+    current_saved_minor: i64,
+    target_minor: i64,
+    rate_numerator: i64,
+    rate_denominator: i64,
+    raw_note: Option<String>,
+) -> Result<ValidatedCrossCurrencyTransactionDto, String> {
+    validate_cross_currency_transaction(
+        kind.into(),
+        &raw_amount,
+        original_currency.into(),
+        goal_currency.into(),
+        current_saved_minor,
+        target_minor,
+        rate_numerator,
+        rate_denominator,
+        raw_note.as_deref(),
+    )
+    .map(ValidatedCrossCurrencyTransactionDto::from)
     .map_err(|err| err.to_string())
 }
 

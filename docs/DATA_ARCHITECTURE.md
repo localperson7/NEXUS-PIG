@@ -5,7 +5,7 @@
 - **Local-First by Design:** All savings goals, auditable transaction ledger rows, cached exchange-rate pairs, and goal cover images live exclusively in app-private local storage on the user's device.
 - **Minimal, Transparent Network Access (Stage 04):** The app makes outbound HTTPS requests solely to the official public Central Bank of Uzbekistan JSON endpoint (`https://cbu.uz/en/arkhiv-kursov-valyut/json/`) with zero API keys, zero analytics/telemetry, zero crash reporting, and zero cloud sync. Native balances and same-currency operations remain available offline. Cross-currency operations require a cached rate.
 - **Zero Invented Contributions & Zero Invented Rates:** Every newly created goal starts with `saved_minor = 0`. Balance changes occur solely through validated ledger entries. If no cached rate exists for a pair, display conversion returns `null` rather than inventing or approximating a rate.
-- **Single Source of Financial Truth (Rust FFI):** All goal-name validation, amount parsing, transaction validation, chronological ledger replay, reversal planning, CBU rational rate-pair construction, exact rational currency conversion (Half-Up rounding), display conversion, and cross-currency deposit validation execute in Rust (`nexus_pig_core`) via `SavingsCalculationEngine` (`RustSavingsEngine`). Dart never duplicates financial math or uses floating-point arithmetic on money or exchange rates.
+- **Single Source of Financial Truth (Rust FFI):** All goal-name validation, amount parsing, transaction validation, chronological ledger replay, reversal planning, CBU rational rate-pair construction, exact rational currency conversion (Half-Up rounding), display conversion, and cross-currency deposit and withdrawal validation execute in Rust (`nexus_pig_core`) via `SavingsCalculationEngine` (`RustSavingsEngine`). Dart never duplicates financial math or uses floating-point arithmetic on money or exchange rates.
 
 ---
 
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 - **Freshness Policy (`RateFreshness`):**
   - `fresh`: retrieved `< 24 hours` ago.
   - `cached`: retrieved `24..72 hours` ago (usable for display & cross-currency with a clear cached indicator).
-  - `stale`: retrieved `>= 72 hours` ago (usable for display with warning; requires explicit user confirmation before committing a cross-currency deposit).
+  - `stale`: retrieved `>= 72 hours` ago (usable for display with warning; requires explicit user confirmation before committing a cross-currency deposit or withdrawal).
   - `unavailable`: no rate available in cache or memory.
 
 ---
@@ -123,7 +123,8 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 - **Display-Only Conversion:** Switching `ExchangeRateController.displayCurrencyOverride` converts goal summary metrics strictly for presentation via Rust `convertGoalDisplay`. It NEVER mutates a goal's accounting currency or persisted `saved_minor`.
 - **Immutable Cross-Currency Deposits:** `recordCrossCurrencyDeposit` locks the confirmed `ExchangeRateSnapshot` inside a single SQLite transaction, computes `amount_minor = validated.convertedAmountMinor` via Rust `validateCrossCurrencyDeposit`, persists the converted amount in the goal's currency alongside all original/rate audit columns, replays the full chronological ledger via Rust, and atomically updates `goals.saved_minor`.
 - **No Retroactive Revaluation:** Subsequent exchange-rate updates NEVER change historical transaction amounts or goal balances.
-- **Exact Historical Reversals:** Reversing a cross-currency deposit appends a compensating `withdrawal` for the EXACT historical `amount_minor` recorded at commit time (via Rust `planTransactionReversal`), NEVER revalued at today's rate, while preserving audit metadata referencing the original transaction and its locked historical rate.
+- **Cross-Currency Withdrawals (UX-05A):** `recordCrossCurrencyTransaction(kind: withdrawal)` uses the same transaction boundary and audit columns as deposits. Rust `validate_cross_currency_transaction` parses the amount in the requested currency, converts it once with the half-up rule to the goal's minor unit, rejects a positive amount that rounds to zero and rejects a deduction above the replayed balance. The row stores `kind = 'withdrawal'`, `amount_minor` (the accounting deduction), `original_amount_minor`, `original_currency` and the full rate snapshot. Same-currency withdrawals keep the original offline path. No schema change was needed: the v3 audit columns were never restricted to deposits, so the schema stays at v4.
+- **Exact Historical Reversals:** Reversing a cross-currency deposit appends a compensating `withdrawal` (and reversing a cross-currency withdrawal appends a compensating `deposit`) for the EXACT historical `amount_minor` recorded at commit time (via Rust `planTransactionReversal`), NEVER revalued at today's rate, while preserving audit metadata referencing the original transaction and its locked historical rate.
 
 ---
 

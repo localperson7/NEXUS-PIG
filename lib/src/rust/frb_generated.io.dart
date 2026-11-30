@@ -145,6 +145,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_validated_cross_currency_deposit_dto(dynamic raw);
 
   @protected
+  ValidatedCrossCurrencyTransactionDto
+  dco_decode_validated_cross_currency_transaction_dto(dynamic raw);
+
+  @protected
   ValidatedTransactionDto dco_decode_validated_transaction_dto(dynamic raw);
 
   @protected
@@ -296,6 +300,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   ValidatedCrossCurrencyDepositDto
   sse_decode_validated_cross_currency_deposit_dto(SseDeserializer deserializer);
+
+  @protected
+  ValidatedCrossCurrencyTransactionDto
+  sse_decode_validated_cross_currency_transaction_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ValidatedTransactionDto sse_decode_validated_transaction_dto(
@@ -491,6 +501,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_validated_cross_currency_deposit_dto(
     ValidatedCrossCurrencyDepositDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_validated_cross_currency_transaction_dto(
+    ValidatedCrossCurrencyTransactionDto self,
     SseSerializer serializer,
   );
 

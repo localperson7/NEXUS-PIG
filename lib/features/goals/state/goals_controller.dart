@@ -408,11 +408,33 @@ class GoalsController extends ChangeNotifier {
     required ExchangeRateSnapshot rateSnapshot,
     String? rawNote,
     String? idempotencyKey,
+  }) => recordCrossCurrencyTransaction(
+    kind: TransactionKindDto.deposit,
+    goalId: goalId,
+    rawAmount: rawAmount,
+    originalCurrency: originalCurrency,
+    rateSnapshot: rateSnapshot,
+    rawNote: rawNote,
+    idempotencyKey: idempotencyKey,
+  );
+
+  /// Records a deposit or withdrawal entered in [originalCurrency] using the
+  /// confirmed [rateSnapshot]. Rust converts it once, and the ledger keeps the
+  /// original amount, the accounting amount and the exact rate snapshot.
+  Future<TransactionCommitResult> recordCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String goalId,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required ExchangeRateSnapshot rateSnapshot,
+    String? rawNote,
+    String? idempotencyKey,
   }) async {
     final txRepo = _requireTransactionsRepository();
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
 
-    final result = await txRepo.recordCrossCurrencyDeposit(
+    final result = await txRepo.recordCrossCurrencyTransaction(
+      kind: kind,
       goalId: goalId,
       rawAmount: rawAmount,
       originalCurrency: originalCurrency,

@@ -15,6 +15,7 @@ import 'package:nexus_pig/src/rust/api/savings.dart'
         ReversalPlanDto,
         TransactionKindDto,
         ValidatedCrossCurrencyDepositDto,
+        ValidatedCrossCurrencyTransactionDto,
         ValidatedTransactionDto;
 
 /// Typed validation or domain error produced by the savings calculation engine.
@@ -156,6 +157,23 @@ abstract class SavingsCalculationEngine {
     String? rawNote,
   });
 
+  /// Validates a deposit or withdrawal entered in [originalCurrency] against a
+  /// goal denominated in [goalCurrency]. The converted amount is the exact
+  /// accounting change; withdrawals above the balance are rejected.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  ValidatedCrossCurrencyTransactionDto validateCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required CurrencyDto goalCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    required int rateNumerator,
+    required int rateDenominator,
+    String? rawNote,
+  });
+
   String engineVersion();
 }
 
@@ -192,10 +210,7 @@ class RustSavingsEngine implements SavingsCalculationEngine {
     required CurrencyDto currency,
   }) {
     try {
-      return rust_api.computePortfolioSummary(
-        goals: goals,
-        currency: currency,
-      );
+      return rust_api.computePortfolioSummary(goals: goals, currency: currency);
     } catch (error) {
       throw _normalizeRustError(error);
     }
@@ -385,6 +400,35 @@ class RustSavingsEngine implements SavingsCalculationEngine {
   }) {
     try {
       return rust_api.validateCrossCurrencyDepositApi(
+        rawAmount: rawAmount,
+        originalCurrency: originalCurrency,
+        goalCurrency: goalCurrency,
+        currentSavedMinor: currentSavedMinor,
+        targetMinor: targetMinor,
+        rateNumerator: rateNumerator,
+        rateDenominator: rateDenominator,
+        rawNote: rawNote,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  ValidatedCrossCurrencyTransactionDto validateCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required CurrencyDto goalCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    required int rateNumerator,
+    required int rateDenominator,
+    String? rawNote,
+  }) {
+    try {
+      return rust_api.validateCrossCurrencyTransactionApi(
+        kind: kind,
         rawAmount: rawAmount,
         originalCurrency: originalCurrency,
         goalCurrency: goalCurrency,

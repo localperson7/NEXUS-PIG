@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/goals/domain/deadline_input.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
@@ -54,16 +56,17 @@ class GoalStudioScreen extends StatefulWidget {
 }
 
 class _GoalStudioScreenState extends State<GoalStudioScreen> {
-  static const List<String> _exampleNames = <String>[
-    'Google Pixel 11 Pro',
-    'Игровой ПК',
-    'Отпуск',
-    'Новые наушники',
-  ];
+  static const String _emptyNameError =
+      'Введите название цели, например: На отпуск';
+  static const String _invalidDateError =
+      'Неверная дата. Исправьте её или выберите дату в календаре либо готовых вариантах.';
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _amountController;
+  late final TextEditingController _deadlineController;
+  final GlobalKey<FormFieldState<String>> _deadlineFieldKey =
+      GlobalKey<FormFieldState<String>>();
   final FocusNode _nameFocusNode = FocusNode();
   final FocusNode _amountFocusNode = FocusNode();
 
@@ -93,6 +96,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
             ),
     );
     _selectedDeadline = existing?.deadline;
+    _deadlineController = TextEditingController(
+      text: existing?.deadline == null
+          ? ''
+          : DeadlineInput.format(existing!.deadline!),
+    );
     _makeFeatured = existing?.isFeatured ?? false;
 
     _amountController.addListener(_onAmountChanged);
@@ -103,6 +111,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     _amountController.removeListener(_onAmountChanged);
     _nameController.dispose();
     _amountController.dispose();
+    _deadlineController.dispose();
     _nameFocusNode.dispose();
     _amountFocusNode.dispose();
     super.dispose();
@@ -145,11 +154,66 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   }
 
   String? _validateName(String? value) {
+    if ((value ?? '').trim().isEmpty) return _emptyNameError;
     try {
       widget.controller.engine.validateGoalName(value ?? '');
       return null;
     } on GoalValidationException catch (error) {
       return error.message;
+    }
+  }
+
+  /// Empty means no deadline. Anything else must be a complete, real
+  /// `ДД.ММ.ГГГГ` date inside the allowed range.
+  String? _validateDeadlineText(String? value) {
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) return null;
+    final parsed = DeadlineInput.tryParse(raw);
+    if (parsed == null) return _invalidDateError;
+    // Editing may keep an unchanged past deadline, as GoalsController allows.
+    if (parsed == widget.existingGoal?.deadline) return null;
+    final today = widget.controller.currentCalendarDate;
+    if (parsed.isBefore(today)) {
+      return 'Дата уже прошла. Выберите сегодняшнюю или будущую дату.';
+    }
+    final maxDate = DateTime.utc(
+      today.year + GoalsController.maxDeadlineHorizonYears,
+      today.month,
+      today.day,
+    );
+    if (parsed.isAfter(maxDate)) {
+      return 'Дата не может быть позже чем через '
+          '${GoalsController.maxDeadlineHorizonYears} лет.';
+    }
+    return null;
+  }
+
+  void _onDeadlineTextChanged(String value) {
+    final raw = value.trim();
+    setState(() {
+      _selectedDeadline = raw.isEmpty ? null : DeadlineInput.tryParse(raw);
+      _submitError = null;
+    });
+    // Once an error is visible, recheck on every edit so it clears as soon as
+    // the date becomes valid.
+    if (_deadlineFieldKey.currentState?.hasError ?? false) {
+      _deadlineFieldKey.currentState!.validate();
+    }
+  }
+
+  void _setDeadline(DateTime? date) {
+    final text = date == null ? '' : DeadlineInput.format(date);
+    _deadlineController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    setState(() {
+      _selectedDeadline = date;
+      _submitError = null;
+    });
+    _deadlineFieldKey.currentState?.didChange(text);
+    if (_deadlineFieldKey.currentState?.hasError ?? false) {
+      _deadlineFieldKey.currentState!.validate();
     }
   }
 
@@ -254,20 +318,14 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     );
 
     if (!mounted || picked == null) return;
-    setState(() {
-      _selectedDeadline = SavingsGoal.normalizeDateOnly(picked);
-      _submitError = null;
-    });
+    _setDeadline(SavingsGoal.normalizeDateOnly(picked));
   }
 
   void _applyQuickDeadline({int months = 0, int years = 0}) {
     if (_isSubmitting) return;
     final now = widget.controller.currentCalendarDate;
     final target = DateTime(now.year + years, now.month + months, now.day);
-    setState(() {
-      _selectedDeadline = SavingsGoal.normalizeDateOnly(target);
-      _submitError = null;
-    });
+    _setDeadline(SavingsGoal.normalizeDateOnly(target));
   }
 
   Future<void> _submit() async {
@@ -284,6 +342,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     if (!isValid) {
       return;
     }
+    // The visible text is authoritative: a typed date is the date saved.
+    final deadlineText = _deadlineController.text.trim();
+    final deadline = deadlineText.isEmpty
+        ? null
+        : DeadlineInput.tryParse(deadlineText);
 
     setState(() => _isSubmitting = true);
 
@@ -294,7 +357,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
           rawName: _nameController.text,
           rawTargetAmount: _amountController.text,
           currency: _selectedCurrency,
-          deadline: _selectedDeadline,
+          deadline: deadline,
           sourceImagePath: _pickedImagePath,
           makeFeatured: _makeFeatured,
         );
@@ -306,7 +369,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
           rawName: _nameController.text,
           rawTargetAmount: _amountController.text,
           currency: _selectedCurrency,
-          deadline: _selectedDeadline,
+          deadline: deadline,
           newSourceImagePath: _pickedImagePath,
           removeImage: _removeExistingImage && _pickedImagePath == null,
           isFeatured: _makeFeatured || existing.isFeatured,
@@ -550,29 +613,9 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           onFieldSubmitted: (_) =>
                               _amountFocusNode.requestFocus(),
                           decoration: _inputDecoration(
-                            hintText: 'Например, Google Pixel 11 Pro',
+                            hintText: 'Введите название цели',
                           ),
                         ),
-                        if (!widget.isEditing) ...<Widget>[
-                          const SizedBox(height: NexusSpacing.sm),
-                          Wrap(
-                            spacing: NexusSpacing.sm,
-                            runSpacing: NexusSpacing.sm,
-                            children: _exampleNames.map((example) {
-                              return _QuickChip(
-                                label: example,
-                                onTap: () {
-                                  _nameController.text = example;
-                                  _nameController.selection =
-                                      TextSelection.collapsed(
-                                        offset: example.length,
-                                      );
-                                  setState(() => _submitError = null);
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        ],
                         const SizedBox(height: NexusSpacing.xxl),
 
                         // 3. Currency selector.
@@ -945,71 +988,54 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   }
 
   Widget _buildDeadlineControl() {
-    final hasDate = _selectedDeadline != null;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 52),
-      decoration: BoxDecoration(
-        color: NexusColors.surface,
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: NexusColors.hairline),
+    final hasText = _deadlineController.text.isNotEmpty;
+    final base = _inputDecoration(hintText: 'ДД.ММ.ГГГГ');
+    return TextFormField(
+      key: _deadlineFieldKey,
+      controller: _deadlineController,
+      enabled: !_isSubmitting,
+      keyboardType: TextInputType.datetime,
+      textInputAction: TextInputAction.done,
+      inputFormatters: const <TextInputFormatter>[DeadlineInputFormatter()],
+      autovalidateMode: AutovalidateMode.onUnfocus,
+      validator: _validateDeadlineText,
+      onChanged: _onDeadlineTextChanged,
+      style: NexusTypography.titleMedium.copyWith(
+        fontFeatures: NexusTypography.tabularFeatures,
       ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: InkWell(
-              onTap: _pickDeadline,
-              borderRadius: const BorderRadius.all(Radius.circular(12)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NexusSpacing.lg,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    const Icon(
-                      Icons.calendar_today_outlined,
-                      size: 17,
-                      color: NexusColors.textSecondary,
-                    ),
-                    const SizedBox(width: NexusSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        hasDate
-                            ? MoneyFormatter.formatDeadlineRu(
-                                _selectedDeadline!,
-                              )
-                            : 'Выбрать дату',
-                        style: hasDate
-                            ? NexusTypography.titleMedium
-                            : NexusTypography.bodyMedium.copyWith(
-                                color: NexusColors.textMuted,
-                              ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (hasDate)
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
+      decoration: base.copyWith(
+        helperText: 'Формат: ДД.ММ.ГГГГ',
+        errorMaxLines: 3,
+        helperStyle: NexusTypography.caption.copyWith(
+          color: NexusColors.textMuted,
+        ),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (hasText)
+              IconButton(
+                key: const ValueKey<String>('goal-deadline-clear'),
                 tooltip: 'Очистить дату',
-                onPressed: _isSubmitting
-                    ? null
-                    : () => setState(() => _selectedDeadline = null),
+                onPressed: _isSubmitting ? null : () => _setDeadline(null),
                 icon: const Icon(
                   Icons.close_rounded,
                   size: 18,
                   color: NexusColors.textMuted,
                 ),
               ),
+            IconButton(
+              key: const ValueKey<String>('goal-deadline-calendar'),
+              tooltip: 'Выбрать дату в календаре',
+              onPressed: _isSubmitting ? null : _pickDeadline,
+              icon: const Icon(
+                Icons.calendar_today_outlined,
+                size: 17,
+                color: NexusColors.textSecondary,
+              ),
             ),
-        ],
+            const SizedBox(width: NexusSpacing.xs),
+          ],
+        ),
       ),
     );
   }

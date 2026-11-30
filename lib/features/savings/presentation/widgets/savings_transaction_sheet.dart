@@ -19,7 +19,7 @@ import 'package:nexus_pig/src/rust/api/savings.dart'
         CurrencyDto,
         GoalProgressDto,
         TransactionKindDto,
-        ValidatedCrossCurrencyDepositDto,
+        ValidatedCrossCurrencyTransactionDto,
         ValidatedTransactionDto;
 
 /// Opens the Stage 04 Savings Transaction bottom sheet for recording a
@@ -151,7 +151,7 @@ class _SavingsTransactionSheetContentState
     }
   }
 
-  (ValidatedCrossCurrencyDepositDto?, String?) _evaluateCrossCurrencyLive(
+  (ValidatedCrossCurrencyTransactionDto?, String?) _evaluateCrossCurrencyLive(
     SavingsGoal goal,
     ExchangeRateSnapshot snapshot,
   ) {
@@ -160,16 +160,18 @@ class _SavingsTransactionSheetContentState
       return (null, null);
     }
     try {
-      final validated = widget.controller.engine.validateCrossCurrencyDeposit(
-        rawAmount: rawAmount,
-        originalCurrency: _contributionCurrency,
-        goalCurrency: goal.currency,
-        currentSavedMinor: goal.savedMinor,
-        targetMinor: goal.targetMinor,
-        rateNumerator: snapshot.rateNumerator,
-        rateDenominator: snapshot.rateDenominator,
-        rawNote: _noteController.text,
-      );
+      final validated = widget.controller.engine
+          .validateCrossCurrencyTransaction(
+            kind: _selectedKind,
+            rawAmount: rawAmount,
+            originalCurrency: _contributionCurrency,
+            goalCurrency: goal.currency,
+            currentSavedMinor: goal.savedMinor,
+            targetMinor: goal.targetMinor,
+            rateNumerator: snapshot.rateNumerator,
+            rateDenominator: snapshot.rateDenominator,
+            rawNote: _noteController.text,
+          );
       return (validated, null);
     } on GoalValidationException catch (error) {
       return (null, error.message);
@@ -208,7 +210,7 @@ class _SavingsTransactionSheetContentState
     }
 
     final isDeposit = _selectedKind == TransactionKindDto.deposit;
-    final isCrossCurrency = isDeposit && _contributionCurrency != goal.currency;
+    final isCrossCurrency = _contributionCurrency != goal.currency;
 
     ExchangeRateSnapshot? crossSnapshot;
     if (isCrossCurrency) {
@@ -229,7 +231,9 @@ class _SavingsTransactionSheetContentState
       );
       if (freshness == RateFreshness.stale && !_staleRateConfirmed) {
         setState(
-          () => _submitError = 'Подтвердите зачисление по устаревшему курсу.',
+          () => _submitError = isDeposit
+              ? 'Подтвердите зачисление по устаревшему курсу.'
+              : 'Подтвердите снятие по устаревшему курсу.',
         );
         return;
       }
@@ -261,7 +265,8 @@ class _SavingsTransactionSheetContentState
     try {
       final TransactionCommitResult result;
       if (isCrossCurrency) {
-        result = await widget.controller.recordCrossCurrencyDeposit(
+        result = await widget.controller.recordCrossCurrencyTransaction(
+          kind: _selectedKind,
           goalId: goal.id,
           rawAmount: rawAmount,
           originalCurrency: _contributionCurrency,
@@ -322,12 +327,11 @@ class _SavingsTransactionSheetContentState
 
         final progress = widget.controller.progressForGoal(goal);
         final isDeposit = _selectedKind == TransactionKindDto.deposit;
-        final activeCurrency = isDeposit ? _contributionCurrency : goal.currency;
+        final activeCurrency = _contributionCurrency;
         final activeCode = MoneyFormatter.currencyCode(activeCurrency);
         final goalCode = MoneyFormatter.currencyCode(goal.currency);
         final isDecimal = activeCurrency != CurrencyDto.uzs;
-        final isCrossCurrency =
-            isDeposit && _contributionCurrency != goal.currency;
+        final isCrossCurrency = _contributionCurrency != goal.currency;
         final isWithdrawalBlocked = !isDeposit && goal.savedMinor == 0;
 
         final ExchangeRateSnapshot? crossSnapshot = isCrossCurrency
@@ -344,7 +348,7 @@ class _SavingsTransactionSheetContentState
             : RateFreshness.fresh;
 
         ValidatedTransactionDto? sameLive;
-        ValidatedCrossCurrencyDepositDto? crossLive;
+        ValidatedCrossCurrencyTransactionDto? crossLive;
         String? liveError;
 
         if (isCrossCurrency) {
@@ -359,17 +363,20 @@ class _SavingsTransactionSheetContentState
           liveError = res.$2;
         }
 
-        final inlineError = _submitError ??
+        final inlineError =
+            _submitError ??
             (_hasAttemptedSubmit || _amountController.text.isNotEmpty
                 ? liveError
                 : null);
 
         final isCrossBlockedByMissingRate =
             isCrossCurrency && crossSnapshot == null;
-        final isCrossBlockedByStale = isCrossCurrency &&
+        final isCrossBlockedByStale =
+            isCrossCurrency &&
             crossFreshness == RateFreshness.stale &&
             !_staleRateConfirmed;
-        final isSubmitDisabled = _isSubmitting ||
+        final isSubmitDisabled =
+            _isSubmitting ||
             isWithdrawalBlocked ||
             isCrossBlockedByMissingRate ||
             isCrossBlockedByStale;
@@ -405,7 +412,9 @@ class _SavingsTransactionSheetContentState
                           width: 36,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: NexusColors.textMuted.withValues(alpha: 0.45),
+                            color: NexusColors.textMuted.withValues(
+                              alpha: 0.45,
+                            ),
                             borderRadius: NexusRadii.borderPill,
                           ),
                         ),
@@ -423,9 +432,6 @@ class _SavingsTransactionSheetContentState
                                 if (kind == _selectedKind) return;
                                 setState(() {
                                   _selectedKind = kind;
-                                  if (kind == TransactionKindDto.withdrawal) {
-                                    _contributionCurrency = goal.currency;
-                                  }
                                   _staleRateConfirmed = false;
                                   _pendingIdempotencyKey = null;
                                   _submitError = null;
@@ -602,33 +608,20 @@ class _SavingsTransactionSheetContentState
                             ),
                           ),
                           const SizedBox(width: NexusSpacing.sm),
-                          if (isDeposit)
-                            DisplayCurrencySelector(
-                              selectedCurrency: _contributionCurrency,
-                              goalCurrency: goal.currency,
-                              enabled: !_isSubmitting,
-                              onSelected: (currency) {
-                                if (currency == _contributionCurrency) return;
-                                setState(() {
-                                  _contributionCurrency = currency;
-                                  _staleRateConfirmed = false;
-                                  _pendingIdempotencyKey = null;
-                                  _submitError = null;
-                                });
-                              },
-                            )
-                          else
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  isDecimal ? 'До 2 знаков' : 'Целое число',
-                                  style: NexusTypography.monoMeta,
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ),
+                          DisplayCurrencySelector(
+                            selectedCurrency: _contributionCurrency,
+                            goalCurrency: goal.currency,
+                            enabled: !_isSubmitting,
+                            onSelected: (currency) {
+                              if (currency == _contributionCurrency) return;
+                              setState(() {
+                                _contributionCurrency = currency;
+                                _staleRateConfirmed = false;
+                                _pendingIdempotencyKey = null;
+                                _submitError = null;
+                              });
+                            },
+                          ),
                         ],
                       ),
                       const SizedBox(height: NexusSpacing.sm),
@@ -670,7 +663,7 @@ class _SavingsTransactionSheetContentState
                           child: Text(
                             isDeposit
                                 ? 'Валюта цели: $goalCode · Можно пополнить в UZS, USD или EUR'
-                                : 'Снятие выполняется в валюте цели ($goalCode)',
+                                : 'Валюта цели: $goalCode · Можно забрать в UZS, USD или EUR',
                             style: NexusTypography.monoMeta.copyWith(
                               fontSize: 11,
                             ),
@@ -695,7 +688,7 @@ class _SavingsTransactionSheetContentState
                             style: NexusTypography.bodySmall,
                           ),
                         )
-                      else
+                      else if (isDeposit || !isCrossCurrency)
                         _buildQuickChips(
                           goal: goal,
                           inputCurrency: activeCurrency,
@@ -723,7 +716,7 @@ class _SavingsTransactionSheetContentState
                             color: NexusColors.error,
                           ),
                         ),
-                      ] else if (crossLive != null) ...<Widget>[
+                      ] else if (crossLive != null && isDeposit) ...<Widget>[
                         const SizedBox(height: NexusSpacing.md),
                         FittedBox(
                           fit: BoxFit.scaleDown,
@@ -734,7 +727,9 @@ class _SavingsTransactionSheetContentState
                               goal.currency,
                             ),
                             style: NexusTypography.monoAccent.copyWith(
-                              color: crossLive.resultingProgress.isCompleted
+                              color: !isDeposit
+                                  ? NexusColors.textSecondary
+                                  : crossLive.resultingProgress.isCompleted
                                   ? NexusColors.brightAccent
                                   : NexusColors.primary,
                             ),
@@ -755,8 +750,8 @@ class _SavingsTransactionSheetContentState
                               color: !isDeposit
                                   ? NexusColors.textSecondary
                                   : sameLive.resultingProgress.isCompleted
-                                      ? NexusColors.brightAccent
-                                      : NexusColors.primary,
+                                  ? NexusColors.brightAccent
+                                  : NexusColors.primary,
                             ),
                             maxLines: 1,
                           ),
@@ -794,13 +789,12 @@ class _SavingsTransactionSheetContentState
                         focusNode: _noteFocusNode,
                         enabled: !_isSubmitting && !isWithdrawalBlocked,
                         maxLength: 120,
-                        buildCounter:
-                            (
-                              context, {
-                              required int currentLength,
-                              required bool isFocused,
-                              required int? maxLength,
-                            }) => null,
+                        buildCounter: (
+                          context, {
+                          required int currentLength,
+                          required bool isFocused,
+                          required int? maxLength,
+                        }) => null,
                         textInputAction: TextInputAction.done,
                         textCapitalization: TextCapitalization.sentences,
                         style: NexusTypography.bodyMedium.copyWith(
@@ -808,7 +802,9 @@ class _SavingsTransactionSheetContentState
                         ),
                         onFieldSubmitted: (_) => _submit(goal),
                         decoration: _inputDecoration(
-                          hintText: 'Например, зарплата или подарок',
+                          hintText: isDeposit
+                              ? 'Например, зарплата или подарок'
+                              : 'Например, покупка или расходы',
                           hasError: false,
                           isDeposit: isDeposit,
                         ),
@@ -887,10 +883,12 @@ class _SavingsTransactionSheetContentState
                                   )
                                 : Text(
                                     isCrossCurrency
-                                        ? 'Подтвердить и пополнить'
+                                        ? (isDeposit
+                                              ? 'Подтвердить и пополнить'
+                                              : 'Подтвердить и забрать')
                                         : isDeposit
-                                            ? 'Пополнить'
-                                            : 'Забрать из копилки',
+                                        ? 'Пополнить'
+                                        : 'Забрать из копилки',
                                   ),
                           ),
                         ),
@@ -910,8 +908,9 @@ class _SavingsTransactionSheetContentState
     required SavingsGoal goal,
     required ExchangeRateSnapshot? snapshot,
     required RateFreshness freshness,
-    required ValidatedCrossCurrencyDepositDto? validated,
+    required ValidatedCrossCurrencyTransactionDto? validated,
   }) {
+    final isDeposit = _selectedKind == TransactionKindDto.deposit;
     final contribCode = MoneyFormatter.currencyCode(_contributionCurrency);
     final goalCode = MoneyFormatter.currencyCode(goal.currency);
     final isRefreshing = widget.exchangeRateController.isRefreshing;
@@ -938,10 +937,7 @@ class _SavingsTransactionSheetContentState
                       ),
                     ),
                     SizedBox(width: NexusSpacing.sm),
-                    Text(
-                      'Загрузка курса...',
-                      style: NexusTypography.bodySmall,
-                    ),
+                    Text('Загрузка курса...', style: NexusTypography.bodySmall),
                   ],
                 )
               : Column(
@@ -965,8 +961,7 @@ class _SavingsTransactionSheetContentState
                     const SizedBox(height: NexusSpacing.sm),
                     ExchangeRateActionButton(
                       label: 'Обновить курс',
-                      onTap: () =>
-                          widget.exchangeRateController.refreshRates(),
+                      onTap: () => widget.exchangeRateController.refreshRates(),
                       isEmphasized: true,
                     ),
                   ],
@@ -991,13 +986,13 @@ class _SavingsTransactionSheetContentState
     final freshnessLabel = freshness == RateFreshness.fresh
         ? 'Актуально'
         : freshness == RateFreshness.cached
-            ? 'Кэш'
-            : 'Устарел';
+        ? 'Кэш'
+        : 'Устарел';
     final freshnessColor = freshness == RateFreshness.stale
         ? const Color(0xFFF59E0B)
         : freshness == RateFreshness.fresh
-            ? NexusColors.primary
-            : NexusColors.textSecondary;
+        ? NexusColors.primary
+        : NexusColors.textSecondary;
 
     return Container(
       padding: const EdgeInsets.all(NexusSpacing.md),
@@ -1010,18 +1005,35 @@ class _SavingsTransactionSheetContentState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _ConversionPreviewRow(
-            label: 'Вы вносите',
+            label: isDeposit ? 'Вы вносите' : 'Вы забираете',
             value: originalText,
             valueColor: NexusColors.textPrimary,
           ),
           const SizedBox(height: 6),
           _ConversionPreviewRow(
-            label: 'Зачислится в цель',
+            label: isDeposit ? 'Зачислится в цель' : 'Спишется с цели',
             value: convertedText,
-            valueColor: validated != null
+            valueColor: validated == null
+                ? NexusColors.textMuted
+                : isDeposit
                 ? NexusColors.primary
-                : NexusColors.textMuted,
+                : NexusColors.textPrimary,
           ),
+          if (!isDeposit) ...<Widget>[
+            const SizedBox(height: 6),
+            _ConversionPreviewRow(
+              label: 'Останется в копилке',
+              value: validated != null
+                  ? MoneyFormatter.formatAmount(
+                      validated.resultingSavedMinor,
+                      validated.goalCurrency,
+                    )
+                  : '—',
+              valueColor: validated != null
+                  ? NexusColors.textSecondary
+                  : NexusColors.textMuted,
+            ),
+          ],
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(),
@@ -1124,7 +1136,9 @@ class _SavingsTransactionSheetContentState
                     const SizedBox(width: NexusSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Подтверждаю зачисление по устаревшему курсу',
+                        isDeposit
+                            ? 'Подтверждаю зачисление по устаревшему курсу'
+                            : 'Подтверждаю снятие по устаревшему курсу',
                         style: NexusTypography.caption.copyWith(
                           fontSize: 12,
                           color: NexusColors.textPrimary,
@@ -1265,8 +1279,8 @@ class _SavingsTransactionSheetContentState
     final focusedColor = hasError
         ? NexusColors.error
         : isDeposit
-            ? NexusColors.primary
-            : const Color(0x52F2F4F3);
+        ? NexusColors.primary
+        : const Color(0x52F2F4F3);
 
     return InputDecoration(
       hintText: hintText,

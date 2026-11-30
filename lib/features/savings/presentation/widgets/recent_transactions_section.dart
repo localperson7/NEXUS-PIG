@@ -39,8 +39,11 @@ class RecentTransactionsSection extends StatelessWidget {
         tx.originalAmountMinor!,
         tx.originalCurrency!,
       );
+      final origin = tx.kind == TransactionKindDto.deposit
+          ? 'из $originalText'
+          : 'снято $originalText';
       bodyText =
-          'Будет отменена зафиксированная сумма $amountText (из $originalText по историческому курсу), независимо от текущего курса.';
+          'Будет отменена зафиксированная сумма $amountText ($origin по историческому курсу), независимо от текущего курса.';
     } else {
       bodyText =
           'Будет добавлена компенсирующая запись для $kindLabel на $amountText. Исходная запись сохранится в истории для точности учёта.';
@@ -59,10 +62,7 @@ class RecentTransactionsSection extends StatelessWidget {
             'Отменить операцию?',
             style: NexusTypography.headlineMedium,
           ),
-          content: Text(
-            bodyText,
-            style: NexusTypography.bodyMedium,
-          ),
+          content: Text(bodyText, style: NexusTypography.bodyMedium),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -206,7 +206,9 @@ class _TransactionRow extends StatelessWidget {
         transaction.originalAmountMinor!,
         transaction.originalCurrency!,
       );
-      parts.add('из $originalFormatted');
+      parts.add(
+        isDeposit ? 'из $originalFormatted' : 'снято $originalFormatted',
+      );
       final provider = transaction.rateProvider?.trim();
       if (provider != null && provider.isNotEmpty) {
         parts.add(provider);
@@ -233,8 +235,8 @@ class _TransactionRow extends StatelessWidget {
     final String? inlineTag = isReversed
         ? 'Отменено'
         : transaction.isReversal
-            ? 'Исправление'
-            : null;
+        ? 'Исправление'
+        : null;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(

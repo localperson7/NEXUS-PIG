@@ -12,7 +12,9 @@ use std::fmt;
 
 use crate::engine::currency::CurrencyCode;
 use crate::engine::progress::{calculate_goal_progress, GoalProgressSnapshot, SavingsError};
-use crate::engine::transactions::{validate_note, TransactionError, MAX_SAVED_MINOR};
+use crate::engine::transactions::{
+    validate_note, TransactionError, TransactionKind, MAX_SAVED_MINOR,
+};
 use crate::engine::validation::{parse_target_amount, ValidationError};
 
 /// Maximum number of fractional decimal digits accepted when parsing a decimal exchange rate.
@@ -29,7 +31,7 @@ pub enum ExchangeError {
     RateOverflow,
     /// Converted minor-unit value overflowed `u128` or exceeded [`MAX_SAVED_MINOR`].
     ConversionOverflow,
-    /// Cross-currency deposit converted to `0` minor units in the goal's currency.
+    /// Positive cross-currency amount converted to `0` minor units in the goal's currency.
     ConvertedAmountTooSmall,
     /// Supplied rate fraction is inconsistent with the currency pair (e.g., non-identity for same currency).
     CurrencyRateMismatch,
@@ -509,16 +511,57 @@ pub struct ValidatedCrossCurrencyDeposit {
     pub resulting_progress: GoalProgressSnapshot,
 }
 
+/// Validated cross-currency deposit or withdrawal ready to be persisted with an
+/// immutable conversion snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedCrossCurrencyTransaction {
+    /// Direction of the balance change.
+    pub kind: TransactionKind,
+    /// Original amount in `original_currency` minor units, as entered by the user.
+    pub original_amount_minor: i64,
+    /// Currency supplied by the user.
+    pub original_currency: CurrencyCode,
+    /// Converted accounting amount in `goal_currency` minor units (always positive).
+    pub converted_amount_minor: i64,
+    /// Goal's authoritative accounting currency.
+    pub goal_currency: CurrencyCode,
+    /// Reduced numerator of the applied rate snapshot.
+    pub rate_numerator: i64,
+    /// Reduced denominator of the applied rate snapshot.
+    pub rate_denominator: i64,
+    /// Human-readable display label of the applied rate snapshot.
+    pub rate_display: String,
+    /// Normalized optional note.
+    pub normalized_note: Option<String>,
+    /// Authoritative goal saved balance after applying the converted amount.
+    pub resulting_saved_minor: i64,
+    /// Authoritative goal progress snapshot after applying the converted amount.
+    pub resulting_progress: GoalProgressSnapshot,
+}
+
+impl From<ValidatedCrossCurrencyTransaction> for ValidatedCrossCurrencyDeposit {
+    fn from(value: ValidatedCrossCurrencyTransaction) -> Self {
+        Self {
+            original_amount_minor: value.original_amount_minor,
+            original_currency: value.original_currency,
+            converted_amount_minor: value.converted_amount_minor,
+            goal_currency: value.goal_currency,
+            rate_numerator: value.rate_numerator,
+            rate_denominator: value.rate_denominator,
+            rate_display: value.rate_display,
+            normalized_note: value.normalized_note,
+            resulting_saved_minor: value.resulting_saved_minor,
+            resulting_progress: value.resulting_progress,
+        }
+    }
+}
+
 /// Validates a deposit entered in `original_currency` against a goal denominated
-/// in `goal_currency`, converting via exact rational arithmetic and computing the
-/// resulting progress snapshot.
+/// in `goal_currency`. Equivalent to [`validate_cross_currency_transaction`] with
+/// [`TransactionKind::Deposit`].
 ///
 /// # Errors
-/// - [`ExchangeError::Savings`] if `current_saved_minor < 0` or `target_minor <= 0`.
-/// - [`ExchangeError::Validation`] if `raw_amount` is invalid for `original_currency`.
-/// - [`ExchangeError::Transaction`] if `raw_note` is invalid or resulting balance exceeds [`MAX_SAVED_MINOR`].
-/// - [`ExchangeError::NonPositiveRate`] / [`ExchangeError::ConversionOverflow`] for invalid or overflowing conversion.
-/// - [`ExchangeError::ConvertedAmountTooSmall`] if a positive deposit converts to `0` minor units in `goal_currency`.
+/// See [`validate_cross_currency_transaction`].
 #[allow(clippy::too_many_arguments)]
 pub fn validate_cross_currency_deposit(
     raw_amount: &str,
@@ -530,6 +573,49 @@ pub fn validate_cross_currency_deposit(
     rate_denominator: i64,
     raw_note: Option<&str>,
 ) -> Result<ValidatedCrossCurrencyDeposit, ExchangeError> {
+    validate_cross_currency_transaction(
+        TransactionKind::Deposit,
+        raw_amount,
+        original_currency,
+        goal_currency,
+        current_saved_minor,
+        target_minor,
+        rate_numerator,
+        rate_denominator,
+        raw_note,
+    )
+    .map(ValidatedCrossCurrencyDeposit::from)
+}
+
+/// Validates a deposit or withdrawal entered in `original_currency` against a
+/// goal denominated in `goal_currency`.
+///
+/// The original amount is converted once with exact rational arithmetic and the
+/// established half-up rounding to the goal's minor unit. The converted amount
+/// is the only value that changes the accounting balance, so later reversals
+/// never depend on a newer exchange rate.
+///
+/// # Errors
+/// - [`ExchangeError::Savings`] if `current_saved_minor < 0` or `target_minor <= 0`.
+/// - [`ExchangeError::Validation`] if `raw_amount` is invalid for `original_currency`.
+/// - [`ExchangeError::Transaction`] if `raw_note` is invalid, a deposit exceeds
+///   [`MAX_SAVED_MINOR`], or a withdrawal exceeds the available balance.
+/// - [`ExchangeError::NonPositiveRate`] / [`ExchangeError::CurrencyRateMismatch`] /
+///   [`ExchangeError::ConversionOverflow`] for an invalid or overflowing conversion.
+/// - [`ExchangeError::ConvertedAmountTooSmall`] if a positive amount converts to
+///   `0` minor units in `goal_currency`.
+#[allow(clippy::too_many_arguments)]
+pub fn validate_cross_currency_transaction(
+    kind: TransactionKind,
+    raw_amount: &str,
+    original_currency: CurrencyCode,
+    goal_currency: CurrencyCode,
+    current_saved_minor: i64,
+    target_minor: i64,
+    rate_numerator: i64,
+    rate_denominator: i64,
+    raw_note: Option<&str>,
+) -> Result<ValidatedCrossCurrencyTransaction, ExchangeError> {
     if current_saved_minor < 0 {
         return Err(ExchangeError::Savings(SavingsError::NegativeSavedAmount));
     }
@@ -558,19 +644,35 @@ pub fn validate_cross_currency_deposit(
         (rate, converted)
     };
 
-    let next_balance = i128::from(current_saved_minor) + i128::from(converted_amount_minor);
-    if next_balance > i128::from(MAX_SAVED_MINOR) {
-        return Err(ExchangeError::Transaction(
-            TransactionError::BalanceOverflow,
-        ));
-    }
-    let resulting_saved_minor = i64::try_from(next_balance)
-        .map_err(|_| ExchangeError::Transaction(TransactionError::BalanceOverflow))?;
+    let resulting_saved_minor = match kind {
+        TransactionKind::Deposit => {
+            let next = i128::from(current_saved_minor) + i128::from(converted_amount_minor);
+            if next > i128::from(MAX_SAVED_MINOR) {
+                return Err(ExchangeError::Transaction(
+                    TransactionError::BalanceOverflow,
+                ));
+            }
+            i64::try_from(next)
+                .map_err(|_| ExchangeError::Transaction(TransactionError::BalanceOverflow))?
+        }
+        TransactionKind::Withdrawal => {
+            if converted_amount_minor > current_saved_minor {
+                return Err(ExchangeError::Transaction(
+                    TransactionError::InsufficientBalance {
+                        available_minor: current_saved_minor,
+                        requested_minor: converted_amount_minor,
+                    },
+                ));
+            }
+            current_saved_minor - converted_amount_minor
+        }
+    };
 
     let resulting_progress =
         calculate_goal_progress(resulting_saved_minor, target_minor, goal_currency)?;
 
-    Ok(ValidatedCrossCurrencyDeposit {
+    Ok(ValidatedCrossCurrencyTransaction {
+        kind,
         original_amount_minor: parsed.minor_units,
         original_currency,
         converted_amount_minor,
@@ -588,14 +690,14 @@ pub fn validate_cross_currency_deposit(
 mod tests {
     use super::{
         build_cbu_rate_pair, convert_goal_display, convert_minor_units, format_rate_display,
-        parse_decimal_rate_to_rational, validate_cross_currency_deposit, ExchangeError,
-        RationalRate,
+        parse_decimal_rate_to_rational, validate_cross_currency_deposit,
+        validate_cross_currency_transaction, ExchangeError, RationalRate,
     };
     use crate::engine::currency::CurrencyCode;
     use crate::engine::progress::MAX_CLAMPED_PROGRESS_BPS;
     use crate::engine::transactions::{
-        plan_transaction_reversal, replay_goal_ledger, LedgerEntry, TransactionKind,
-        MAX_SAVED_MINOR,
+        plan_transaction_reversal, replay_goal_ledger, LedgerEntry, TransactionError,
+        TransactionKind, MAX_SAVED_MINOR,
     };
 
     const CBU_USD_UZS: &str = "12017.70";
@@ -961,5 +1063,250 @@ mod tests {
                 .expect("replay after reversal");
         assert_eq!(replayed.saved_minor, 0);
         assert_eq!(replayed.remaining_minor, 17_000_000);
+    }
+
+    fn withdraw(
+        raw_amount: &str,
+        original: CurrencyCode,
+        goal: CurrencyCode,
+        saved_minor: i64,
+    ) -> Result<super::ValidatedCrossCurrencyTransaction, ExchangeError> {
+        let rate = build_cbu_rate_pair(CBU_USD_UZS, CBU_EUR_UZS, original, goal)
+            .unwrap_or_else(|_| RationalRate::identity(goal));
+        validate_cross_currency_transaction(
+            TransactionKind::Withdrawal,
+            raw_amount,
+            original,
+            goal,
+            saved_minor,
+            50_000_000,
+            rate.numerator,
+            rate.denominator,
+            Some("  покупка  "),
+        )
+    }
+
+    #[test]
+    fn cross_currency_withdrawals_convert_every_supported_direction_exactly() {
+        // UZS goal, USD withdrawal: 10.00 USD x 12_017.70 = 120_177 UZS.
+        let usd = withdraw("10.00", CurrencyCode::Usd, CurrencyCode::Uzs, 1_000_000).unwrap();
+        assert_eq!(usd.kind, TransactionKind::Withdrawal);
+        assert_eq!(usd.original_amount_minor, 1_000);
+        assert_eq!(usd.converted_amount_minor, 120_177);
+        assert_eq!(usd.resulting_saved_minor, 879_823);
+        assert_eq!(usd.normalized_note.as_deref(), Some("покупка"));
+        assert_eq!((usd.rate_numerator, usd.rate_denominator), (120_177, 10));
+
+        // UZS goal, EUR withdrawal: 1.00 EUR = 13_179.81 UZS, half-up to 13_180.
+        let eur = withdraw("1.00", CurrencyCode::Eur, CurrencyCode::Uzs, 1_000_000).unwrap();
+        assert_eq!(eur.converted_amount_minor, 13_180);
+        assert_eq!(eur.resulting_saved_minor, 986_820);
+
+        // USD goal, UZS withdrawal: 120_177 UZS = exactly 10.00 USD.
+        let uzs = withdraw("120177", CurrencyCode::Uzs, CurrencyCode::Usd, 5_000).unwrap();
+        assert_eq!(uzs.converted_amount_minor, 1_000);
+        assert_eq!(uzs.resulting_saved_minor, 4_000);
+
+        // EUR goal, USD withdrawal: 10.00 USD = 9.1182... EUR, half-up to 9.12.
+        let cross = withdraw("10.00", CurrencyCode::Usd, CurrencyCode::Eur, 5_000).unwrap();
+        assert_eq!(cross.converted_amount_minor, 912);
+        assert_eq!(cross.resulting_saved_minor, 4_088);
+        assert_eq!(cross.goal_currency, CurrencyCode::Eur);
+    }
+
+    #[test]
+    fn same_currency_withdrawal_uses_identity_and_ignores_supplied_rate() {
+        let result = validate_cross_currency_transaction(
+            TransactionKind::Withdrawal,
+            "250.50",
+            CurrencyCode::Usd,
+            CurrencyCode::Usd,
+            100_000,
+            200_000,
+            0,
+            0,
+            None,
+        )
+        .unwrap();
+        assert_eq!(result.converted_amount_minor, 25_050);
+        assert_eq!(result.resulting_saved_minor, 74_950);
+        assert_eq!((result.rate_numerator, result.rate_denominator), (1, 1));
+    }
+
+    #[test]
+    fn withdrawals_cannot_exceed_the_accounting_balance() {
+        assert_eq!(
+            withdraw("10.00", CurrencyCode::Usd, CurrencyCode::Uzs, 120_176),
+            Err(ExchangeError::Transaction(
+                TransactionError::InsufficientBalance {
+                    available_minor: 120_176,
+                    requested_minor: 120_177,
+                }
+            ))
+        );
+        let whole = withdraw("10.00", CurrencyCode::Usd, CurrencyCode::Uzs, 120_177).unwrap();
+        assert_eq!(whole.resulting_saved_minor, 0);
+        assert!(matches!(
+            withdraw("1", CurrencyCode::Uzs, CurrencyCode::Uzs, 0),
+            Err(ExchangeError::Transaction(
+                TransactionError::InsufficientBalance { .. }
+            ))
+        ));
+    }
+
+    #[test]
+    fn withdrawal_rejects_invalid_rates_and_amounts() {
+        for (numerator, denominator) in [(0, 10), (10, 0), (-5, 1), (1, -5)] {
+            assert_eq!(
+                validate_cross_currency_transaction(
+                    TransactionKind::Withdrawal,
+                    "1.00",
+                    CurrencyCode::Usd,
+                    CurrencyCode::Uzs,
+                    1_000_000,
+                    2_000_000,
+                    numerator,
+                    denominator,
+                    None,
+                ),
+                Err(ExchangeError::NonPositiveRate)
+            );
+        }
+        for raw in ["", "0", "-1.00", "1.001", "abc"] {
+            assert!(matches!(
+                withdraw(raw, CurrencyCode::Usd, CurrencyCode::Uzs, 1_000_000),
+                Err(ExchangeError::Validation(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn withdrawal_rounding_boundary_never_deducts_zero() {
+        // 1 USD = 12_000 UZS, so 1 UZS = 1/120 of a cent.
+        let rate = |kind, raw: &str| {
+            validate_cross_currency_transaction(
+                kind,
+                raw,
+                CurrencyCode::Uzs,
+                CurrencyCode::Usd,
+                10_000,
+                20_000,
+                1,
+                12_000,
+                None,
+            )
+        };
+        assert_eq!(
+            rate(TransactionKind::Withdrawal, "59"),
+            Err(ExchangeError::ConvertedAmountTooSmall)
+        );
+        assert_eq!(
+            rate(TransactionKind::Withdrawal, "60")
+                .unwrap()
+                .converted_amount_minor,
+            1
+        );
+        assert_eq!(
+            rate(TransactionKind::Deposit, "59"),
+            Err(ExchangeError::ConvertedAmountTooSmall)
+        );
+        assert_eq!(
+            withdraw("1", CurrencyCode::Uzs, CurrencyCode::Usd, 5_000),
+            Err(ExchangeError::ConvertedAmountTooSmall)
+        );
+    }
+
+    #[test]
+    fn withdrawal_conversion_overflow_is_reported_not_wrapped() {
+        assert_eq!(
+            validate_cross_currency_transaction(
+                TransactionKind::Withdrawal,
+                "1000000000000",
+                CurrencyCode::Usd,
+                CurrencyCode::Uzs,
+                MAX_SAVED_MINOR,
+                MAX_SAVED_MINOR,
+                i64::MAX,
+                1,
+                None,
+            ),
+            Err(ExchangeError::ConversionOverflow)
+        );
+    }
+
+    #[test]
+    fn deposit_wrapper_matches_the_generic_deposit_path() {
+        let rate = build_cbu_rate_pair(
+            CBU_USD_UZS,
+            CBU_EUR_UZS,
+            CurrencyCode::Usd,
+            CurrencyCode::Uzs,
+        )
+        .unwrap();
+        let args = ("12.34", 1_000, 2_000_000, rate.numerator, rate.denominator);
+        let deposit = validate_cross_currency_deposit(
+            args.0,
+            CurrencyCode::Usd,
+            CurrencyCode::Uzs,
+            args.1,
+            args.2,
+            args.3,
+            args.4,
+            None,
+        )
+        .unwrap();
+        let generic = validate_cross_currency_transaction(
+            TransactionKind::Deposit,
+            args.0,
+            CurrencyCode::Usd,
+            CurrencyCode::Uzs,
+            args.1,
+            args.2,
+            args.3,
+            args.4,
+            None,
+        )
+        .unwrap();
+        assert_eq!(generic.kind, TransactionKind::Deposit);
+        assert_eq!(super::ValidatedCrossCurrencyDeposit::from(generic), deposit);
+        assert_eq!(deposit.resulting_saved_minor, 1_000 + 148_298);
+    }
+
+    #[test]
+    fn cross_currency_withdrawal_reversal_restores_the_recorded_amount_after_rate_changes() {
+        let withdrawal =
+            withdraw("10.00", CurrencyCode::Usd, CurrencyCode::Uzs, 1_000_000).unwrap();
+        let ledger = vec![
+            LedgerEntry {
+                id: "tx-in".to_string(),
+                goal_id: "goal".to_string(),
+                kind: TransactionKind::Deposit,
+                amount_minor: 1_000_000,
+                currency: CurrencyCode::Uzs,
+                reversed_transaction_id: None,
+            },
+            LedgerEntry {
+                id: "tx-fx-out".to_string(),
+                goal_id: "goal".to_string(),
+                kind: TransactionKind::Withdrawal,
+                amount_minor: withdrawal.converted_amount_minor,
+                currency: CurrencyCode::Uzs,
+                reversed_transaction_id: None,
+            },
+        ];
+        // A much higher rate later must not influence the reversal.
+        let _later = build_cbu_rate_pair(
+            "15000.00",
+            CBU_EUR_UZS,
+            CurrencyCode::Usd,
+            CurrencyCode::Uzs,
+        )
+        .unwrap();
+        let reversal =
+            plan_transaction_reversal("goal", 50_000_000, CurrencyCode::Uzs, &ledger, "tx-fx-out")
+                .unwrap();
+        assert_eq!(reversal.reversal_kind, TransactionKind::Deposit);
+        assert_eq!(reversal.amount_minor, 120_177);
+        assert_eq!(reversal.resulting_saved_minor, 1_000_000);
     }
 }

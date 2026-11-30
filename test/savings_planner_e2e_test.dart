@@ -204,7 +204,7 @@ void main() {
     );
     await tester.enterText(fields.at(0), 'Резерв');
     await tester.enterText(fields.at(1), '1000');
-    await _tap(tester, find.text('Выбрать дату'));
+    await _tap(tester, _key('goal-deadline-calendar'));
     await _selectPickerDay(tester, '27');
     await _tap(
       tester,

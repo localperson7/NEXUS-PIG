@@ -75,6 +75,25 @@ abstract class TransactionsRepository {
     DateTime? timestamp,
   });
 
+  /// Atomically validates and converts a deposit or withdrawal entered in
+  /// [originalCurrency] via Rust using the locked [rateSnapshot]. Persists the
+  /// converted accounting amount, the original amount and currency, and the
+  /// exact rate snapshot. Withdrawals above the balance are rejected inside the
+  /// same transaction.
+  ///
+  /// Repeated calls with the same [idempotencyKey] return `wasDuplicate: true`.
+  Future<TransactionCommitResult> recordCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String goalId,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required ExchangeRateSnapshot rateSnapshot,
+    String? rawNote,
+    required String idempotencyKey,
+    required SavingsCalculationEngine engine,
+    DateTime? timestamp,
+  });
+
   /// Atomically plans via Rust and appends a compensating reversal entry for
   /// [targetTransactionId], updating the goal's `saved_minor` projection.
   ///

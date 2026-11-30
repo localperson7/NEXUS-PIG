@@ -167,6 +167,29 @@ class SqliteTransactionsRepository implements TransactionsRepository {
     required String idempotencyKey,
     required SavingsCalculationEngine engine,
     DateTime? timestamp,
+  }) => recordCrossCurrencyTransaction(
+    kind: TransactionKindDto.deposit,
+    goalId: goalId,
+    rawAmount: rawAmount,
+    originalCurrency: originalCurrency,
+    rateSnapshot: rateSnapshot,
+    rawNote: rawNote,
+    idempotencyKey: idempotencyKey,
+    engine: engine,
+    timestamp: timestamp,
+  );
+
+  @override
+  Future<TransactionCommitResult> recordCrossCurrencyTransaction({
+    required TransactionKindDto kind,
+    required String goalId,
+    required String rawAmount,
+    required CurrencyDto originalCurrency,
+    required ExchangeRateSnapshot rateSnapshot,
+    String? rawNote,
+    required String idempotencyKey,
+    required SavingsCalculationEngine engine,
+    DateTime? timestamp,
   }) async {
     final normalizedKey = _requireIdempotencyKey(idempotencyKey);
 
@@ -205,7 +228,8 @@ class SqliteTransactionsRepository implements TransactionsRepository {
       );
 
       // 4. Validate and convert via Rust exact rational math.
-      final validated = engine.validateCrossCurrencyDeposit(
+      final validated = engine.validateCrossCurrencyTransaction(
+        kind: kind,
         rawAmount: rawAmount,
         originalCurrency: originalCurrency,
         goalCurrency: goal.currency,
@@ -222,7 +246,7 @@ class SqliteTransactionsRepository implements TransactionsRepository {
       final newTransaction = SavingsTransaction(
         id: SavingsGoal.generateId(),
         goalId: goal.id,
-        kind: TransactionKindDto.deposit,
+        kind: kind,
         amountMinor: validated.convertedAmountMinor,
         currency: goal.currency,
         note: validated.normalizedNote,

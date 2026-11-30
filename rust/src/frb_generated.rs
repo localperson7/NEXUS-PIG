@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -531950273;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -687741190;
 
 // Section: executor
 
@@ -570,6 +570,56 @@ fn wire__crate__api__savings__validate_cross_currency_deposit_api_impl(
             deserializer.end();
             transform_result_sse::<_, String>((move || {
                 let output_ok = crate::api::savings::validate_cross_currency_deposit_api(
+                    api_raw_amount,
+                    api_original_currency,
+                    api_goal_currency,
+                    api_current_saved_minor,
+                    api_target_minor,
+                    api_rate_numerator,
+                    api_rate_denominator,
+                    api_raw_note,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__savings__validate_cross_currency_transaction_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "validate_cross_currency_transaction_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_kind = <crate::api::savings::TransactionKindDto>::sse_decode(&mut deserializer);
+            let api_raw_amount = <String>::sse_decode(&mut deserializer);
+            let api_original_currency =
+                <crate::api::savings::CurrencyDto>::sse_decode(&mut deserializer);
+            let api_goal_currency =
+                <crate::api::savings::CurrencyDto>::sse_decode(&mut deserializer);
+            let api_current_saved_minor = <i64>::sse_decode(&mut deserializer);
+            let api_target_minor = <i64>::sse_decode(&mut deserializer);
+            let api_rate_numerator = <i64>::sse_decode(&mut deserializer);
+            let api_rate_denominator = <i64>::sse_decode(&mut deserializer);
+            let api_raw_note = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::savings::validate_cross_currency_transaction_api(
+                    api_kind,
                     api_raw_amount,
                     api_original_currency,
                     api_goal_currency,
@@ -1198,6 +1248,37 @@ impl SseDecode for crate::api::savings::ValidatedCrossCurrencyDepositDto {
     }
 }
 
+impl SseDecode for crate::api::savings::ValidatedCrossCurrencyTransactionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::savings::TransactionKindDto>::sse_decode(deserializer);
+        let mut var_originalAmountMinor = <i64>::sse_decode(deserializer);
+        let mut var_originalCurrency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_convertedAmountMinor = <i64>::sse_decode(deserializer);
+        let mut var_goalCurrency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_rateNumerator = <i64>::sse_decode(deserializer);
+        let mut var_rateDenominator = <i64>::sse_decode(deserializer);
+        let mut var_rateDisplay = <String>::sse_decode(deserializer);
+        let mut var_normalizedNote = <Option<String>>::sse_decode(deserializer);
+        let mut var_resultingSavedMinor = <i64>::sse_decode(deserializer);
+        let mut var_resultingProgress =
+            <crate::api::savings::GoalProgressDto>::sse_decode(deserializer);
+        return crate::api::savings::ValidatedCrossCurrencyTransactionDto {
+            kind: var_kind,
+            original_amount_minor: var_originalAmountMinor,
+            original_currency: var_originalCurrency,
+            converted_amount_minor: var_convertedAmountMinor,
+            goal_currency: var_goalCurrency,
+            rate_numerator: var_rateNumerator,
+            rate_denominator: var_rateDenominator,
+            rate_display: var_rateDisplay,
+            normalized_note: var_normalizedNote,
+            resulting_saved_minor: var_resultingSavedMinor,
+            resulting_progress: var_resultingProgress,
+        };
+    }
+}
+
 impl SseDecode for crate::api::savings::ValidatedTransactionDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1273,8 +1354,13 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        16 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__savings__validate_cross_currency_transaction_api_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        17 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1770,6 +1856,36 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::ValidatedCrossCurren
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::savings::ValidatedCrossCurrencyTransactionDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.original_amount_minor.into_into_dart().into_dart(),
+            self.original_currency.into_into_dart().into_dart(),
+            self.converted_amount_minor.into_into_dart().into_dart(),
+            self.goal_currency.into_into_dart().into_dart(),
+            self.rate_numerator.into_into_dart().into_dart(),
+            self.rate_denominator.into_into_dart().into_dart(),
+            self.rate_display.into_into_dart().into_dart(),
+            self.normalized_note.into_into_dart().into_dart(),
+            self.resulting_saved_minor.into_into_dart().into_dart(),
+            self.resulting_progress.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::savings::ValidatedCrossCurrencyTransactionDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::ValidatedCrossCurrencyTransactionDto>
+    for crate::api::savings::ValidatedCrossCurrencyTransactionDto
+{
+    fn into_into_dart(self) -> crate::api::savings::ValidatedCrossCurrencyTransactionDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::savings::ValidatedTransactionDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2179,6 +2295,23 @@ impl SseEncode for () {
 impl SseEncode for crate::api::savings::ValidatedCrossCurrencyDepositDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.original_amount_minor, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.original_currency, serializer);
+        <i64>::sse_encode(self.converted_amount_minor, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.goal_currency, serializer);
+        <i64>::sse_encode(self.rate_numerator, serializer);
+        <i64>::sse_encode(self.rate_denominator, serializer);
+        <String>::sse_encode(self.rate_display, serializer);
+        <Option<String>>::sse_encode(self.normalized_note, serializer);
+        <i64>::sse_encode(self.resulting_saved_minor, serializer);
+        <crate::api::savings::GoalProgressDto>::sse_encode(self.resulting_progress, serializer);
+    }
+}
+
+impl SseEncode for crate::api::savings::ValidatedCrossCurrencyTransactionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::savings::TransactionKindDto>::sse_encode(self.kind, serializer);
         <i64>::sse_encode(self.original_amount_minor, serializer);
         <crate::api::savings::CurrencyDto>::sse_encode(self.original_currency, serializer);
         <i64>::sse_encode(self.converted_amount_minor, serializer);

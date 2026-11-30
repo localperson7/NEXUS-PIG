@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Computes exact progress for a single savings goal.
 ///
@@ -219,6 +219,36 @@ ValidatedCrossCurrencyDepositDto validateCrossCurrencyDepositApi({
   required PlatformInt64 rateDenominator,
   String? rawNote,
 }) => RustLib.instance.api.crateApiSavingsValidateCrossCurrencyDepositApi(
+  rawAmount: rawAmount,
+  originalCurrency: originalCurrency,
+  goalCurrency: goalCurrency,
+  currentSavedMinor: currentSavedMinor,
+  targetMinor: targetMinor,
+  rateNumerator: rateNumerator,
+  rateDenominator: rateDenominator,
+  rawNote: rawNote,
+);
+
+/// Validates a deposit or withdrawal entered in `original_currency` against a
+/// goal denominated in `goal_currency`. The returned converted amount is the
+/// exact accounting change to persist.
+///
+/// # Errors
+/// Returns a localized Russian error message if the amount, note or rate is
+/// invalid, a positive amount converts to zero, a deposit overflows the balance
+/// limit, or a withdrawal exceeds the available balance.
+ValidatedCrossCurrencyTransactionDto validateCrossCurrencyTransactionApi({
+  required TransactionKindDto kind,
+  required String rawAmount,
+  required CurrencyDto originalCurrency,
+  required CurrencyDto goalCurrency,
+  required PlatformInt64 currentSavedMinor,
+  required PlatformInt64 targetMinor,
+  required PlatformInt64 rateNumerator,
+  required PlatformInt64 rateDenominator,
+  String? rawNote,
+}) => RustLib.instance.api.crateApiSavingsValidateCrossCurrencyTransactionApi(
+  kind: kind,
   rawAmount: rawAmount,
   originalCurrency: originalCurrency,
   goalCurrency: goalCurrency,
@@ -755,6 +785,87 @@ class ValidatedCrossCurrencyDepositDto {
       identical(this, other) ||
       other is ValidatedCrossCurrencyDepositDto &&
           runtimeType == other.runtimeType &&
+          originalAmountMinor == other.originalAmountMinor &&
+          originalCurrency == other.originalCurrency &&
+          convertedAmountMinor == other.convertedAmountMinor &&
+          goalCurrency == other.goalCurrency &&
+          rateNumerator == other.rateNumerator &&
+          rateDenominator == other.rateDenominator &&
+          rateDisplay == other.rateDisplay &&
+          normalizedNote == other.normalizedNote &&
+          resultingSavedMinor == other.resultingSavedMinor &&
+          resultingProgress == other.resultingProgress;
+}
+
+/// Validated cross-currency deposit or withdrawal with its immutable conversion snapshot.
+class ValidatedCrossCurrencyTransactionDto {
+  /// Direction of the balance change.
+  final TransactionKindDto kind;
+
+  /// Original amount in `original_currency` minor units.
+  final PlatformInt64 originalAmountMinor;
+
+  /// Currency supplied by the user.
+  final CurrencyDto originalCurrency;
+
+  /// Converted accounting amount in `goal_currency` minor units.
+  final PlatformInt64 convertedAmountMinor;
+
+  /// Goal's authoritative accounting currency.
+  final CurrencyDto goalCurrency;
+
+  /// Reduced numerator of the applied rate snapshot.
+  final PlatformInt64 rateNumerator;
+
+  /// Reduced denominator of the applied rate snapshot.
+  final PlatformInt64 rateDenominator;
+
+  /// Human-readable display label of the applied rate snapshot.
+  final String rateDisplay;
+
+  /// Normalized optional note.
+  final String? normalizedNote;
+
+  /// Resulting saved minor units in `goal_currency`.
+  final PlatformInt64 resultingSavedMinor;
+
+  /// Resulting goal progress snapshot in `goal_currency`.
+  final GoalProgressDto resultingProgress;
+
+  const ValidatedCrossCurrencyTransactionDto({
+    required this.kind,
+    required this.originalAmountMinor,
+    required this.originalCurrency,
+    required this.convertedAmountMinor,
+    required this.goalCurrency,
+    required this.rateNumerator,
+    required this.rateDenominator,
+    required this.rateDisplay,
+    this.normalizedNote,
+    required this.resultingSavedMinor,
+    required this.resultingProgress,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      originalAmountMinor.hashCode ^
+      originalCurrency.hashCode ^
+      convertedAmountMinor.hashCode ^
+      goalCurrency.hashCode ^
+      rateNumerator.hashCode ^
+      rateDenominator.hashCode ^
+      rateDisplay.hashCode ^
+      normalizedNote.hashCode ^
+      resultingSavedMinor.hashCode ^
+      resultingProgress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ValidatedCrossCurrencyTransactionDto &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
           originalAmountMinor == other.originalAmountMinor &&
           originalCurrency == other.originalCurrency &&
           convertedAmountMinor == other.convertedAmountMinor &&
