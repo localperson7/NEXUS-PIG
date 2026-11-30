@@ -119,6 +119,32 @@ abstract final class MoneyFormatter {
     return '${deadline.day} $month ${deadline.year}';
   }
 
+  /// Formats a transaction timestamp in local time (`30 ноя, 19:15`).
+  static String formatTransactionDateTimeRu(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    final month = _ruMonthsShort[(local.month - 1).clamp(0, 11)];
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.day} $month, $hour:$minute';
+  }
+
+  /// Russian pluralization for transaction count (`0 записей`, `1 запись`, `2 записи`, `5 записей`).
+  static String formatTransactionCountRu(int count) {
+    final absCount = count < 0 ? -count : count;
+    final mod100 = absCount % 100;
+    final mod10 = absCount % 10;
+    if (mod100 >= 11 && mod100 <= 14) {
+      return '$count записей';
+    }
+    if (mod10 == 1) {
+      return '$count запись';
+    }
+    if (mod10 >= 2 && mod10 <= 4) {
+      return '$count записи';
+    }
+    return '$count записей';
+  }
+
   /// Pre-fills the target amount input when editing an existing goal.
   ///
   /// - `17000000` UZS -> `'17 000 000'`

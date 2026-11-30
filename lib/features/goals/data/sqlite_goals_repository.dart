@@ -258,6 +258,8 @@ class SqliteGoalsRepository implements GoalsRepository {
     };
   }
 
+  static SavingsGoal goalFromRow(Map<String, Object?> row) => _fromRow(row);
+
   static SavingsGoal _fromRow(Map<String, Object?> row) {
     return SavingsGoal(
       id: row['id'] as String,

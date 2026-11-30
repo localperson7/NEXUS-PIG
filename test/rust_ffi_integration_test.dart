@@ -234,11 +234,17 @@ void main() {
         await tester.tap(find.text('Добавить деньги'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Добавление пополнений'), findsOneWidget);
+        expect(
+          find.text('Пополнение доступно для ваших целей'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Понятно'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Добавление пополнений'), findsNothing);
+        expect(
+          find.text('Пополнение доступно для ваших целей'),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );

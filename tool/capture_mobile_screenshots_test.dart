@@ -8,16 +8,16 @@ import 'package:nexus_pig/app/nexus_pig_app.dart';
 import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/goals/data/local_goal_image_store.dart';
 import 'package:nexus_pig/features/goals/data/sqlite_goals_repository.dart';
-import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
+import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 import 'package:path/path.dart' as p;
 
 const String _stage = String.fromEnvironment(
   'SCREENSHOT_STAGE',
-  defaultValue: 'stage02_iter1',
+  defaultValue: 'stage03_iter1',
 );
 
 Future<void> _loadFonts() async {
@@ -55,34 +55,53 @@ Future<void> _loadFonts() async {
 }
 
 Future<({Directory dir, GoalsController controller, GoalsDatabase db})>
-_createFreshController({bool seedGoals = false}) async {
-  final dir = await Directory.systemTemp.createTemp('nexus_pig_shot_');
+_createSeededEnv({required List<(bool isDeposit, String amount, String? note)> txs}) async {
+  final dir = await Directory.systemTemp.createTemp('nexus_pig_s3_shot_');
   final db = await GoalsDatabase.open(
     customPath: p.join(dir.path, 'goals.db'),
   );
-  final repo = SqliteGoalsRepository(db);
+  final goalsRepo = SqliteGoalsRepository(db);
+  final txRepo = SqliteTransactionsRepository(db);
   final imageStore = LocalGoalImageStore(baseDirectory: dir);
   final controller = GoalsController(
-    repository: repo,
+    repository: goalsRepo,
+    transactionsRepository: txRepo,
     imageStore: imageStore,
     engine: const RustSavingsEngine(),
   );
   await controller.load();
 
-  if (seedGoals) {
-    await controller.createGoal(
-      rawName: 'Google Pixel 11 Pro',
-      rawTargetAmount: '17 000 000',
-      currency: CurrencyDto.uzs,
-      deadline: DateTime.utc(2027, 6, 15),
-      makeFeatured: true,
-    );
-    await controller.createGoal(
-      rawName: 'Игровой ПК',
-      rawTargetAmount: '2 400.00',
-      currency: CurrencyDto.usd,
-      deadline: DateTime.utc(2027, 11, 1),
-    );
+  final pixel = await controller.createGoal(
+    rawName: 'Google Pixel 11 Pro',
+    rawTargetAmount: '17 000 000',
+    currency: CurrencyDto.uzs,
+    deadline: DateTime.utc(2027, 6, 15),
+    makeFeatured: true,
+  );
+  await controller.createGoal(
+    rawName: 'Игровой ПК',
+    rawTargetAmount: '2 400.00',
+    currency: CurrencyDto.usd,
+    deadline: DateTime.utc(2027, 11, 1),
+  );
+
+  for (var i = 0; i < txs.length; i++) {
+    final (isDeposit, amount, note) = txs[i];
+    if (isDeposit) {
+      await controller.recordDeposit(
+        goalId: pixel.id,
+        rawAmount: amount,
+        rawNote: note,
+        idempotencyKey: 'seed-tx-$i',
+      );
+    } else {
+      await controller.recordWithdrawal(
+        goalId: pixel.id,
+        rawAmount: amount,
+        rawNote: note,
+        idempotencyKey: 'seed-tx-$i',
+      );
+    }
   }
 
   return (dir: dir, controller: controller, db: db);
@@ -96,42 +115,41 @@ void main() {
     await Directory('docs/screenshots/$_stage').create(recursive: true);
   });
 
-  testWidgets('capture Stage 02 Empty Home 390x844', (tester) async {
-    const dpr = 2.0;
-    tester.view.devicePixelRatio = dpr;
-    tester.view.physicalSize = const Size(390 * dpr, 844 * dpr);
-    addTearDown(tester.view.reset);
+  // 1. Piggy bank progression levels at 390x844 (0%, 35%, 100%, 115% overfunded)
+  final levels = <(String, List<(bool, String, String?)>)>[
+    ('level_00_390x844', const <(bool, String, String?)>[]),
+    (
+      'level_35_390x844',
+      const <(bool, String, String?)>[
+        (true, '4 500 000', 'Отложил с зарплаты'),
+        (true, '2 000 000', 'Фриланс-проект'),
+        (false, '550 000', 'Срочная покупка'),
+      ],
+    ),
+    (
+      'level_100_390x844',
+      const <(bool, String, String?)>[
+        (true, '10 000 000', 'Основной взнос'),
+        (true, '7 000 000', 'Финальное пополнение'),
+      ],
+    ),
+    (
+      'level_115_overfunded_390x844',
+      const <(bool, String, String?)>[
+        (true, '17 000 000', 'На смартфон'),
+        (true, '2 550 000', 'На чехол и зарядку'),
+      ],
+    ),
+  ];
 
-    final env = await tester.runAsync(() => _createFreshController());
-    addTearDown(() async {
-      await tester.runAsync(() async {
-        env!.controller.dispose();
-        await env.db.close();
-        await env.dir.delete(recursive: true);
-      });
-    });
-
-    await tester.pumpWidget(NexusPigApp(controller: env!.controller));
-    await tester.pumpAndSettle(const Duration(milliseconds: 1200));
-
-    await expectLater(
-      find.byType(NexusPigApp),
-      matchesGoldenFile('../docs/screenshots/$_stage/home_empty_390x844.png'),
-    );
-  });
-
-  for (final (label, size) in <(String, Size)>[
-    ('360x800', const Size(360, 800)),
-    ('390x844', const Size(390, 844)),
-    ('430x932', const Size(430, 932)),
-  ]) {
-    testWidgets('capture Stage 02 Goal Studio $label', (tester) async {
+  for (final (name, txs) in levels) {
+    testWidgets('capture $name', (tester) async {
       const dpr = 2.0;
       tester.view.devicePixelRatio = dpr;
-      tester.view.physicalSize = Size(size.width * dpr, size.height * dpr);
+      tester.view.physicalSize = const Size(390 * dpr, 844 * dpr);
       addTearDown(tester.view.reset);
 
-      final env = await tester.runAsync(() => _createFreshController());
+      final env = await tester.runAsync(() => _createSeededEnv(txs: txs));
       addTearDown(() async {
         await tester.runAsync(() async {
           env!.controller.dispose();
@@ -143,39 +161,46 @@ void main() {
       await tester.pumpWidget(NexusPigApp(controller: env!.controller));
       await tester.pumpAndSettle(const Duration(milliseconds: 1200));
 
-      // Tap primary "Создать цель" CTA on Empty Home to open Goal Studio.
-      await tester.tap(find.text('Создать цель').first);
-      await tester.pumpAndSettle(const Duration(milliseconds: 600));
-      expect(find.byType(GoalStudioScreen), findsOneWidget);
-
-      // Type a realistic goal name and target so the live Rust preview is visible.
-      final textFields = find.byType(TextFormField);
-      await tester.enterText(textFields.at(0), 'Google Pixel 11 Pro');
-      await tester.enterText(textFields.at(1), '17 000 000');
-      await tester.pumpAndSettle();
-
       await expectLater(
         find.byType(NexusPigApp),
-        matchesGoldenFile('../docs/screenshots/$_stage/goal_studio_$label.png'),
+        matchesGoldenFile('../docs/screenshots/$_stage/$name.png'),
       );
+
+      // For 35% state, also scroll down to capture the Recent Transactions preview!
+      if (name == 'level_35_390x844') {
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -340),
+        );
+        await tester.pumpAndSettle(const Duration(milliseconds: 600));
+        await expectLater(
+          find.byType(NexusPigApp),
+          matchesGoldenFile(
+            '../docs/screenshots/$_stage/recent_transactions_390x844.png',
+          ),
+        );
+      }
     });
   }
 
+  // 2. Deposit & Withdrawal Bottom Sheets at 360x800, 390x844, 430x932
   for (final (label, size) in <(String, Size)>[
     ('360x800', const Size(360, 800)),
     ('390x844', const Size(390, 844)),
     ('430x932', const Size(430, 932)),
   ]) {
-    testWidgets('capture Stage 02 Populated Home & Goals $label', (
-      tester,
-    ) async {
+    testWidgets('capture Deposit Sheet $label', (tester) async {
       const dpr = 2.0;
       tester.view.devicePixelRatio = dpr;
       tester.view.physicalSize = Size(size.width * dpr, size.height * dpr);
       addTearDown(tester.view.reset);
 
       final env = await tester.runAsync(
-        () => _createFreshController(seedGoals: true),
+        () => _createSeededEnv(
+          txs: const <(bool, String, String?)>[
+            (true, '4 250 000', 'Стартовый взнос'),
+          ],
+        ),
       );
       addTearDown(() async {
         await tester.runAsync(() async {
@@ -188,20 +213,30 @@ void main() {
       await tester.pumpWidget(NexusPigApp(controller: env!.controller));
       await tester.pumpAndSettle(const Duration(milliseconds: 1200));
 
+      await tester.tap(find.text('Добавить деньги'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 600));
+
+      await tester.enterText(find.byType(TextFormField).first, '500 000');
+      await tester.pumpAndSettle();
+
       await expectLater(
         find.byType(NexusPigApp),
         matchesGoldenFile(
-          '../docs/screenshots/$_stage/home_populated_$label.png',
+          '../docs/screenshots/$_stage/deposit_sheet_$label.png',
         ),
       );
 
       if (label == '390x844') {
-        await tester.tap(find.text('Цели').last);
-        await tester.pumpAndSettle(const Duration(milliseconds: 800));
+        await tester.tap(find.text('Забрать').first);
+        await tester.pumpAndSettle(const Duration(milliseconds: 400));
+        await tester.enterText(find.byType(TextFormField).first, '250 000');
+        await tester.pumpAndSettle();
 
         await expectLater(
           find.byType(NexusPigApp),
-          matchesGoldenFile('../docs/screenshots/$_stage/goals_list_390x844.png'),
+          matchesGoldenFile(
+            '../docs/screenshots/$_stage/withdraw_sheet_390x844.png',
+          ),
         );
       }
     });

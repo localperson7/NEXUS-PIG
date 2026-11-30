@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Computes exact progress for a single savings goal.
 ///
@@ -79,6 +79,68 @@ NewGoalValidationDto validateAndPreviewNewGoal({
   rawName: rawName,
   rawTargetAmount: rawTargetAmount,
   currency: currency,
+);
+
+/// Validates a candidate deposit or withdrawal and computes the resulting balance
+/// and goal progress snapshot.
+///
+/// # Errors
+/// Returns a localized Russian error message on invalid inputs, currency mismatch,
+/// insufficient balance, or overflow.
+ValidatedTransactionDto validateTransactionApi({
+  required String rawAmount,
+  required TransactionKindDto kind,
+  required CurrencyDto goalCurrency,
+  required CurrencyDto requestedCurrency,
+  required PlatformInt64 currentSavedMinor,
+  required PlatformInt64 targetMinor,
+  String? rawNote,
+}) => RustLib.instance.api.crateApiSavingsValidateTransactionApi(
+  rawAmount: rawAmount,
+  kind: kind,
+  goalCurrency: goalCurrency,
+  requestedCurrency: requestedCurrency,
+  currentSavedMinor: currentSavedMinor,
+  targetMinor: targetMinor,
+  rawNote: rawNote,
+);
+
+/// Replays a goal's chronological (oldest-first) ledger entries to compute the
+/// authoritative [`GoalProgressDto`].
+///
+/// # Errors
+/// Returns a localized Russian error message if any ledger entry is invalid,
+/// inconsistent, or drives the balance out of bounds.
+GoalProgressDto replayGoalLedgerApi({
+  required String goalId,
+  required PlatformInt64 targetMinor,
+  required CurrencyDto goalCurrency,
+  required List<LedgerEntryDto> entries,
+}) => RustLib.instance.api.crateApiSavingsReplayGoalLedgerApi(
+  goalId: goalId,
+  targetMinor: targetMinor,
+  goalCurrency: goalCurrency,
+  entries: entries,
+);
+
+/// Plans a compensating reversal entry for `target_transaction_id` against a goal's
+/// chronological ledger history.
+///
+/// # Errors
+/// Returns a localized Russian error message if the target is missing, already
+/// reversed, is itself a reversal, or would violate balance constraints.
+ReversalPlanDto planTransactionReversalApi({
+  required String goalId,
+  required PlatformInt64 targetMinor,
+  required CurrencyDto goalCurrency,
+  required List<LedgerEntryDto> entries,
+  required String targetTransactionId,
+}) => RustLib.instance.api.crateApiSavingsPlanTransactionReversalApi(
+  goalId: goalId,
+  targetMinor: targetMinor,
+  goalCurrency: goalCurrency,
+  entries: entries,
+  targetTransactionId: targetTransactionId,
 );
 
 /// Returns the semantic version of the Rust calculation engine crate.
@@ -235,6 +297,57 @@ class GoalProgressDto {
           isOverfunded == other.isOverfunded;
 }
 
+/// FFI-friendly immutable ledger entry for replaying a goal's transaction history.
+class LedgerEntryDto {
+  /// Unique transaction identifier.
+  final String id;
+
+  /// Owning goal identifier.
+  final String goalId;
+
+  /// Transaction direction (`Deposit` or `Withdrawal`).
+  final TransactionKindDto kind;
+
+  /// Positive amount in integer minor units.
+  final PlatformInt64 amountMinor;
+
+  /// Currency of `amount_minor`.
+  final CurrencyDto currency;
+
+  /// Optional ID of the original transaction reversed by this entry.
+  final String? reversedTransactionId;
+
+  const LedgerEntryDto({
+    required this.id,
+    required this.goalId,
+    required this.kind,
+    required this.amountMinor,
+    required this.currency,
+    this.reversedTransactionId,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      goalId.hashCode ^
+      kind.hashCode ^
+      amountMinor.hashCode ^
+      currency.hashCode ^
+      reversedTransactionId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LedgerEntryDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          goalId == other.goalId &&
+          kind == other.kind &&
+          amountMinor == other.amountMinor &&
+          currency == other.currency &&
+          reversedTransactionId == other.reversedTransactionId;
+}
+
 /// FFI-friendly result of validating and previewing a new goal in Goal Studio.
 class NewGoalValidationDto {
   /// Trimmed and validated goal name.
@@ -335,4 +448,115 @@ class PortfolioSummaryDto {
           totalOverfundedMinor == other.totalOverfundedMinor &&
           clampedProgressBps == other.clampedProgressBps &&
           rawProgressBps == other.rawProgressBps;
+}
+
+/// FFI-friendly compensating reversal plan for an existing ledger entry.
+class ReversalPlanDto {
+  /// Direction of the compensating entry (opposite of the original entry).
+  final TransactionKindDto reversalKind;
+
+  /// Exact minor-unit amount of the original entry.
+  final PlatformInt64 amountMinor;
+
+  /// Goal currency.
+  final CurrencyDto currency;
+
+  /// ID of the original entry being reversed.
+  final String targetTransactionId;
+
+  /// Resulting saved minor units after appending the reversal entry.
+  final PlatformInt64 resultingSavedMinor;
+
+  /// Resulting goal progress snapshot after appending the reversal entry.
+  final GoalProgressDto resultingProgress;
+
+  const ReversalPlanDto({
+    required this.reversalKind,
+    required this.amountMinor,
+    required this.currency,
+    required this.targetTransactionId,
+    required this.resultingSavedMinor,
+    required this.resultingProgress,
+  });
+
+  @override
+  int get hashCode =>
+      reversalKind.hashCode ^
+      amountMinor.hashCode ^
+      currency.hashCode ^
+      targetTransactionId.hashCode ^
+      resultingSavedMinor.hashCode ^
+      resultingProgress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReversalPlanDto &&
+          runtimeType == other.runtimeType &&
+          reversalKind == other.reversalKind &&
+          amountMinor == other.amountMinor &&
+          currency == other.currency &&
+          targetTransactionId == other.targetTransactionId &&
+          resultingSavedMinor == other.resultingSavedMinor &&
+          resultingProgress == other.resultingProgress;
+}
+
+/// FFI-friendly direction of a savings ledger transaction.
+enum TransactionKindDto {
+  /// Adds funds to the goal balance.
+  deposit,
+
+  /// Removes funds from the goal balance.
+  withdrawal,
+}
+
+/// FFI-friendly result of validating a candidate deposit or withdrawal.
+class ValidatedTransactionDto {
+  /// Validated transaction direction.
+  final TransactionKindDto kind;
+
+  /// Parsed positive amount in integer minor units.
+  final PlatformInt64 amountMinor;
+
+  /// Transaction currency.
+  final CurrencyDto currency;
+
+  /// Normalized optional note.
+  final String? normalizedNote;
+
+  /// Resulting saved minor units after applying this transaction.
+  final PlatformInt64 resultingSavedMinor;
+
+  /// Resulting goal progress snapshot.
+  final GoalProgressDto resultingProgress;
+
+  const ValidatedTransactionDto({
+    required this.kind,
+    required this.amountMinor,
+    required this.currency,
+    this.normalizedNote,
+    required this.resultingSavedMinor,
+    required this.resultingProgress,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      amountMinor.hashCode ^
+      currency.hashCode ^
+      normalizedNote.hashCode ^
+      resultingSavedMinor.hashCode ^
+      resultingProgress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ValidatedTransactionDto &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          amountMinor == other.amountMinor &&
+          currency == other.currency &&
+          normalizedNote == other.normalizedNote &&
+          resultingSavedMinor == other.resultingSavedMinor &&
+          resultingProgress == other.resultingProgress;
 }

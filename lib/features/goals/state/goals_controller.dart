@@ -3,24 +3,38 @@ import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
+import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
+import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
-    show CurrencyDto, GoalInputDto, GoalProgressDto, PortfolioSummaryDto;
+    show
+        CurrencyDto,
+        GoalInputDto,
+        GoalProgressDto,
+        PortfolioSummaryDto,
+        TransactionKindDto;
 
-/// Local-first state controller coordinating goals persistence, managed images,
-/// and Rust-backed savings validation & calculations.
+/// Local-first state controller coordinating goals persistence, auditable
+/// transaction ledger, managed images, and Rust-backed savings calculations.
 class GoalsController extends ChangeNotifier {
   GoalsController({
     required this.repository,
     required this.imageStore,
     required this.engine,
+    this.transactionsRepository,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   /// Maximum allowed deadline horizon in years from today.
   static const int maxDeadlineHorizonYears = 25;
 
+  /// Number of recent transactions cached per goal for quick UI inspection.
+  static const int recentTransactionsCacheLimit = 20;
+
   /// Local persistence repository for savings goals.
   final GoalsRepository repository;
+
+  /// Optional Stage 03 append-only transaction ledger repository.
+  final TransactionsRepository? transactionsRepository;
 
   /// App-managed image store for resolving readable goal cover files.
   final GoalImageStore imageStore;
@@ -33,6 +47,10 @@ class GoalsController extends ChangeNotifier {
   bool _isLoading = false;
   String? _loadError;
   List<SavingsGoal> _goals = const <SavingsGoal>[];
+  final Map<String, List<SavingsTransaction>> _recentByGoal =
+      <String, List<SavingsTransaction>>{};
+  final Map<String, Set<String>> _reversedIdsByGoal = <String, Set<String>>{};
+  final Set<String> _goalsWithTransactions = <String>{};
   bool _isDemoPreviewActive = false;
   bool _disposed = false;
 
@@ -125,18 +143,45 @@ class GoalsController extends ChangeNotifier {
     );
   }
 
-  /// Loads all persisted goals from local SQLite storage.
+  /// Returns cached recent transactions for [goalId], ordered newest first.
+  List<SavingsTransaction> recentTransactionsForGoal(String goalId) {
+    final cached = _recentByGoal[goalId];
+    if (cached == null || cached.isEmpty) {
+      return const <SavingsTransaction>[];
+    }
+    return List<SavingsTransaction>.unmodifiable(cached);
+  }
+
+  /// Returns `true` if [transactionId] for [goalId] has already been reversed.
+  bool isTransactionReversed(String goalId, String transactionId) {
+    return _reversedIdsByGoal[goalId]?.contains(transactionId) ?? false;
+  }
+
+  /// Returns `true` if [goalId] has at least one ledger entry.
+  bool hasTransactionsForGoal(String goalId) {
+    return _goalsWithTransactions.contains(goalId);
+  }
+
+  /// Reconciles goal balances from the ledger (when configured) and loads all
+  /// persisted goals and recent transactions from local SQLite storage.
   Future<void> load() async {
     _isLoading = true;
     _loadError = null;
     _notifySafely();
 
     try {
+      final txRepo = transactionsRepository;
+      if (txRepo != null) {
+        await txRepo.reconcileGoalBalances(engine);
+      }
+
       final loaded = await repository.listGoals();
       _goals = loaded;
       if (_goals.isNotEmpty) {
         _isDemoPreviewActive = false;
       }
+
+      await _refreshAllTransactionsCaches();
     } catch (error) {
       _loadError = 'Не удалось загрузить сохранённые цели: $error';
     } finally {
@@ -170,17 +215,15 @@ class GoalsController extends ChangeNotifier {
     // 3. Import image into app-managed storage if provided.
     String? importedImageRef;
     if (sourceImagePath != null && sourceImagePath.trim().isNotEmpty) {
-      importedImageRef = await imageStore.importFromSourcePath(
-        sourceImagePath,
-      );
+      importedImageRef = await imageStore.importFromSourcePath(sourceImagePath);
     }
 
     final now = _clock();
     final newGoal = SavingsGoal(
-      id: generateGoalId(),
+      id: SavingsGoal.generateId(),
       name: preview.normalizedName,
       targetMinor: preview.targetMinor,
-      savedMinor: 0, // Stage 02 invariant: zero invented contributions.
+      savedMinor: 0, // New goals always start with zero invented savings.
       currency: preview.currency,
       deadline: normalizedDeadline,
       imagePath: importedImageRef,
@@ -202,6 +245,9 @@ class GoalsController extends ChangeNotifier {
 
     // 5. Reload authoritative ordered list and exit demo preview.
     _goals = await repository.listGoals();
+    _recentByGoal[persisted.id] = const <SavingsTransaction>[];
+    _reversedIdsByGoal[persisted.id] = <String>{};
+    _goalsWithTransactions.remove(persisted.id);
     _isDemoPreviewActive = false;
     _loadError = null;
     _notifySafely();
@@ -209,8 +255,8 @@ class GoalsController extends ChangeNotifier {
     return persisted;
   }
 
-  /// Validates updates via Rust, safely handles keep/replace/remove image
-  /// lifecycle, and updates the goal atomically in SQLite.
+  /// Validates updates via Rust, protects ledger currency consistency, safely
+  /// handles keep/replace/remove image lifecycle, and updates the goal in SQLite.
   Future<SavingsGoal> updateGoal({
     required SavingsGoal existing,
     required String rawName,
@@ -221,6 +267,25 @@ class GoalsController extends ChangeNotifier {
     bool removeImage = false,
     bool? isFeatured,
   }) async {
+    // 0. Block currency changes on goals that already have ledger entries.
+    if (currency != existing.currency) {
+      var hasEntries =
+          existing.savedMinor > 0 || hasTransactionsForGoal(existing.id);
+      if (!hasEntries && transactionsRepository != null) {
+        final recent = await transactionsRepository!.listRecentForGoal(
+          existing.id,
+          limit: 1,
+        );
+        hasEntries = recent.isNotEmpty;
+      }
+      if (hasEntries) {
+        throw const GoalValidationException(
+          'Нельзя изменить валюту цели с операциями. '
+          'Конвертация валют появится на Этапе 04',
+        );
+      }
+    }
+
     // 1. Validate name and target amount strictly through Rust.
     final normalizedName = engine.validateGoalName(rawName);
     final targetMinor = engine.parseTargetAmount(rawTargetAmount, currency);
@@ -291,8 +356,75 @@ class GoalsController extends ChangeNotifier {
     return persisted;
   }
 
-  /// Deletes the goal matching [id] from SQLite, promotes the next featured
-  /// goal if needed, and removes its managed image if unreferenced.
+  /// Records a deposit into [goalId] through the Rust-validated append-only
+  /// transaction ledger.
+  Future<TransactionCommitResult> recordDeposit({
+    required String goalId,
+    required String rawAmount,
+    CurrencyDto? requestedCurrency,
+    String? rawNote,
+    String? idempotencyKey,
+  }) {
+    return _recordLedgerTransaction(
+      goalId: goalId,
+      kind: TransactionKindDto.deposit,
+      rawAmount: rawAmount,
+      requestedCurrency: requestedCurrency,
+      rawNote: rawNote,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  /// Records a withdrawal from [goalId] through the Rust-validated append-only
+  /// transaction ledger.
+  Future<TransactionCommitResult> recordWithdrawal({
+    required String goalId,
+    required String rawAmount,
+    CurrencyDto? requestedCurrency,
+    String? rawNote,
+    String? idempotencyKey,
+  }) {
+    return _recordLedgerTransaction(
+      goalId: goalId,
+      kind: TransactionKindDto.withdrawal,
+      rawAmount: rawAmount,
+      requestedCurrency: requestedCurrency,
+      rawNote: rawNote,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  /// Appends an auditable compensating reversal for [targetTransactionId] in
+  /// [goalId].
+  Future<TransactionCommitResult> reverseTransaction({
+    required String goalId,
+    required String targetTransactionId,
+    String? rawNote,
+    String? idempotencyKey,
+  }) async {
+    final txRepo = _requireTransactionsRepository();
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+
+    final result = await txRepo.reverseTransaction(
+      goalId: goalId,
+      targetTransactionId: targetTransactionId,
+      rawNote: rawNote,
+      idempotencyKey: effectiveKey,
+      engine: engine,
+      timestamp: _clock(),
+    );
+
+    _goals = await repository.listGoals();
+    await _refreshTransactionsCacheForGoal(goalId);
+    _loadError = null;
+    _notifySafely();
+
+    return result;
+  }
+
+  /// Deletes the goal matching [id] from SQLite (cascading its ledger rows),
+  /// promotes the next featured goal if needed, and removes its managed image
+  /// if unreferenced.
   Future<void> deleteGoal(String id) async {
     final existing = await repository.getGoalById(id);
     final oldImageRef = existing?.imagePath;
@@ -305,6 +437,10 @@ class GoalsController extends ChangeNotifier {
         await _safeDeleteImage(oldImageRef);
       }
     }
+
+    _recentByGoal.remove(id);
+    _reversedIdsByGoal.remove(id);
+    _goalsWithTransactions.remove(id);
 
     _goals = await repository.listGoals();
     if (_goals.isNotEmpty) {
@@ -333,6 +469,121 @@ class GoalsController extends ChangeNotifier {
     }
     _isDemoPreviewActive = nextValue;
     _notifySafely();
+  }
+
+  Future<TransactionCommitResult> _recordLedgerTransaction({
+    required String goalId,
+    required TransactionKindDto kind,
+    required String rawAmount,
+    required CurrencyDto? requestedCurrency,
+    required String? rawNote,
+    required String? idempotencyKey,
+  }) async {
+    final txRepo = _requireTransactionsRepository();
+    final effectiveCurrency =
+        requestedCurrency ?? await _resolveGoalCurrency(goalId);
+    final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+
+    final result = await txRepo.recordTransaction(
+      goalId: goalId,
+      kind: kind,
+      rawAmount: rawAmount,
+      requestedCurrency: effectiveCurrency,
+      rawNote: rawNote,
+      idempotencyKey: effectiveKey,
+      engine: engine,
+      timestamp: _clock(),
+    );
+
+    _goals = await repository.listGoals();
+    await _refreshTransactionsCacheForGoal(goalId);
+    _isDemoPreviewActive = false;
+    _loadError = null;
+    _notifySafely();
+
+    return result;
+  }
+
+  TransactionsRepository _requireTransactionsRepository() {
+    final txRepo = transactionsRepository;
+    if (txRepo == null) {
+      throw StateError(
+        'Репозиторий операций не подключён к GoalsController.',
+      );
+    }
+    return txRepo;
+  }
+
+  Future<CurrencyDto> _resolveGoalCurrency(String goalId) async {
+    for (final goal in _goals) {
+      if (goal.id == goalId) {
+        return goal.currency;
+      }
+    }
+    final persisted = await repository.getGoalById(goalId);
+    if (persisted == null) {
+      throw StateError('Цель с идентификатором "$goalId" не найдена.');
+    }
+    return persisted.currency;
+  }
+
+  static String _resolveIdempotencyKey(String? idempotencyKey) {
+    if (idempotencyKey == null || idempotencyKey.trim().isEmpty) {
+      return SavingsGoal.generateId();
+    }
+    return idempotencyKey.trim();
+  }
+
+  Future<void> _refreshAllTransactionsCaches() async {
+    _recentByGoal.clear();
+    _reversedIdsByGoal.clear();
+    _goalsWithTransactions.clear();
+
+    if (transactionsRepository == null) {
+      return;
+    }
+
+    for (final goal in _goals) {
+      await _refreshTransactionsCacheForGoal(goal.id);
+    }
+  }
+
+  Future<void> _refreshTransactionsCacheForGoal(String goalId) async {
+    final txRepo = transactionsRepository;
+    if (txRepo == null) {
+      return;
+    }
+
+    final recent = await txRepo.listRecentForGoal(
+      goalId,
+      limit: recentTransactionsCacheLimit,
+    );
+    _recentByGoal[goalId] = recent;
+
+    if (recent.isEmpty) {
+      _reversedIdsByGoal[goalId] = <String>{};
+      _goalsWithTransactions.remove(goalId);
+      return;
+    }
+
+    _goalsWithTransactions.add(goalId);
+
+    final reversedIds = <String>{};
+    if (recent.length < recentTransactionsCacheLimit) {
+      for (final tx in recent) {
+        if (tx.reversedTransactionId != null) {
+          reversedIds.add(tx.reversedTransactionId!);
+        }
+      }
+    } else {
+      final fullLedger = await txRepo.listChronologicalForGoal(goalId);
+      for (final tx in fullLedger) {
+        if (tx.reversedTransactionId != null) {
+          reversedIds.add(tx.reversedTransactionId!);
+        }
+      }
+    }
+    _reversedIdsByGoal[goalId] = reversedIds;
   }
 
   DateTime? _validateAndNormalizeDeadline(DateTime? deadline) {

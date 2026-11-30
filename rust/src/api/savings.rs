@@ -1,8 +1,10 @@
 //! Synchronous `flutter_rust_bridge` API for savings progress calculations.
 
 use crate::engine::{
-    calculate_goal_progress, calculate_portfolio_summary, parse_target_amount, validate_goal_name,
-    CurrencyCode, GoalInput, GoalProgressSnapshot, PortfolioSummarySnapshot,
+    calculate_goal_progress, calculate_portfolio_summary, parse_target_amount,
+    plan_transaction_reversal, replay_goal_ledger, validate_goal_name, validate_transaction,
+    CurrencyCode, GoalInput, GoalProgressSnapshot, LedgerEntry, PortfolioSummarySnapshot,
+    ReversalPlan, TransactionKind, ValidatedTransaction,
 };
 
 const DEMO_FEATURED_SAVED_MINOR: i64 = 4_250_000;
@@ -267,6 +269,197 @@ pub fn validate_and_preview_new_goal(
     })
 }
 
+/// FFI-friendly direction of a savings ledger transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransactionKindDto {
+    /// Adds funds to the goal balance.
+    Deposit,
+    /// Removes funds from the goal balance.
+    Withdrawal,
+}
+
+impl From<TransactionKindDto> for TransactionKind {
+    fn from(value: TransactionKindDto) -> Self {
+        match value {
+            TransactionKindDto::Deposit => Self::Deposit,
+            TransactionKindDto::Withdrawal => Self::Withdrawal,
+        }
+    }
+}
+
+impl From<TransactionKind> for TransactionKindDto {
+    fn from(value: TransactionKind) -> Self {
+        match value {
+            TransactionKind::Deposit => Self::Deposit,
+            TransactionKind::Withdrawal => Self::Withdrawal,
+        }
+    }
+}
+
+/// FFI-friendly immutable ledger entry for replaying a goal's transaction history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LedgerEntryDto {
+    /// Unique transaction identifier.
+    pub id: String,
+    /// Owning goal identifier.
+    pub goal_id: String,
+    /// Transaction direction (`Deposit` or `Withdrawal`).
+    pub kind: TransactionKindDto,
+    /// Positive amount in integer minor units.
+    pub amount_minor: i64,
+    /// Currency of `amount_minor`.
+    pub currency: CurrencyDto,
+    /// Optional ID of the original transaction reversed by this entry.
+    pub reversed_transaction_id: Option<String>,
+}
+
+impl From<LedgerEntryDto> for LedgerEntry {
+    fn from(value: LedgerEntryDto) -> Self {
+        Self {
+            id: value.id,
+            goal_id: value.goal_id,
+            kind: value.kind.into(),
+            amount_minor: value.amount_minor,
+            currency: value.currency.into(),
+            reversed_transaction_id: value.reversed_transaction_id,
+        }
+    }
+}
+
+/// FFI-friendly result of validating a candidate deposit or withdrawal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedTransactionDto {
+    /// Validated transaction direction.
+    pub kind: TransactionKindDto,
+    /// Parsed positive amount in integer minor units.
+    pub amount_minor: i64,
+    /// Transaction currency.
+    pub currency: CurrencyDto,
+    /// Normalized optional note.
+    pub normalized_note: Option<String>,
+    /// Resulting saved minor units after applying this transaction.
+    pub resulting_saved_minor: i64,
+    /// Resulting goal progress snapshot.
+    pub resulting_progress: GoalProgressDto,
+}
+
+impl From<ValidatedTransaction> for ValidatedTransactionDto {
+    fn from(value: ValidatedTransaction) -> Self {
+        Self {
+            kind: value.kind.into(),
+            amount_minor: value.amount_minor,
+            currency: value.currency.into(),
+            normalized_note: value.normalized_note,
+            resulting_saved_minor: value.resulting_saved_minor,
+            resulting_progress: GoalProgressDto::from(value.resulting_progress),
+        }
+    }
+}
+
+/// FFI-friendly compensating reversal plan for an existing ledger entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReversalPlanDto {
+    /// Direction of the compensating entry (opposite of the original entry).
+    pub reversal_kind: TransactionKindDto,
+    /// Exact minor-unit amount of the original entry.
+    pub amount_minor: i64,
+    /// Goal currency.
+    pub currency: CurrencyDto,
+    /// ID of the original entry being reversed.
+    pub target_transaction_id: String,
+    /// Resulting saved minor units after appending the reversal entry.
+    pub resulting_saved_minor: i64,
+    /// Resulting goal progress snapshot after appending the reversal entry.
+    pub resulting_progress: GoalProgressDto,
+}
+
+impl From<ReversalPlan> for ReversalPlanDto {
+    fn from(value: ReversalPlan) -> Self {
+        Self {
+            reversal_kind: value.reversal_kind.into(),
+            amount_minor: value.amount_minor,
+            currency: value.currency.into(),
+            target_transaction_id: value.target_transaction_id,
+            resulting_saved_minor: value.resulting_saved_minor,
+            resulting_progress: GoalProgressDto::from(value.resulting_progress),
+        }
+    }
+}
+
+/// Validates a candidate deposit or withdrawal and computes the resulting balance
+/// and goal progress snapshot.
+///
+/// # Errors
+/// Returns a localized Russian error message on invalid inputs, currency mismatch,
+/// insufficient balance, or overflow.
+#[flutter_rust_bridge::frb(sync)]
+pub fn validate_transaction_api(
+    raw_amount: String,
+    kind: TransactionKindDto,
+    goal_currency: CurrencyDto,
+    requested_currency: CurrencyDto,
+    current_saved_minor: i64,
+    target_minor: i64,
+    raw_note: Option<String>,
+) -> Result<ValidatedTransactionDto, String> {
+    validate_transaction(
+        &raw_amount,
+        kind.into(),
+        goal_currency.into(),
+        requested_currency.into(),
+        current_saved_minor,
+        target_minor,
+        raw_note.as_deref(),
+    )
+    .map(ValidatedTransactionDto::from)
+    .map_err(|err| err.to_string())
+}
+
+/// Replays a goal's chronological (oldest-first) ledger entries to compute the
+/// authoritative [`GoalProgressDto`].
+///
+/// # Errors
+/// Returns a localized Russian error message if any ledger entry is invalid,
+/// inconsistent, or drives the balance out of bounds.
+#[flutter_rust_bridge::frb(sync)]
+pub fn replay_goal_ledger_api(
+    goal_id: String,
+    target_minor: i64,
+    goal_currency: CurrencyDto,
+    entries: Vec<LedgerEntryDto>,
+) -> Result<GoalProgressDto, String> {
+    let ledger: Vec<LedgerEntry> = entries.into_iter().map(LedgerEntry::from).collect();
+    replay_goal_ledger(&goal_id, target_minor, goal_currency.into(), &ledger)
+        .map(GoalProgressDto::from)
+        .map_err(|err| err.to_string())
+}
+
+/// Plans a compensating reversal entry for `target_transaction_id` against a goal's
+/// chronological ledger history.
+///
+/// # Errors
+/// Returns a localized Russian error message if the target is missing, already
+/// reversed, is itself a reversal, or would violate balance constraints.
+#[flutter_rust_bridge::frb(sync)]
+pub fn plan_transaction_reversal_api(
+    goal_id: String,
+    target_minor: i64,
+    goal_currency: CurrencyDto,
+    entries: Vec<LedgerEntryDto>,
+    target_transaction_id: String,
+) -> Result<ReversalPlanDto, String> {
+    let ledger: Vec<LedgerEntry> = entries.into_iter().map(LedgerEntry::from).collect();
+    plan_transaction_reversal(
+        &goal_id,
+        target_minor,
+        goal_currency.into(),
+        &ledger,
+        &target_transaction_id,
+    )
+    .map(ReversalPlanDto::from)
+    .map_err(|err| err.to_string())
+}
+
 /// Returns the semantic version of the Rust calculation engine crate.
 #[flutter_rust_bridge::frb(sync)]
 #[must_use]
@@ -279,7 +472,9 @@ mod tests {
     use super::{
         compute_goal_progress, compute_portfolio_summary, currency_metadata,
         demo_featured_goal_progress, engine_version, parse_target_amount_api,
-        validate_and_preview_new_goal, validate_goal_name_api, CurrencyDto, GoalInputDto,
+        plan_transaction_reversal_api, replay_goal_ledger_api, validate_and_preview_new_goal,
+        validate_goal_name_api, validate_transaction_api, CurrencyDto, GoalInputDto,
+        LedgerEntryDto, TransactionKindDto,
     };
 
     #[test]
@@ -399,5 +594,79 @@ mod tests {
             CurrencyDto::Usd,
         );
         assert!(bad_amount.is_err());
+    }
+
+    #[test]
+    fn stage_03_transaction_ledger_and_reversal_apis_round_trip() {
+        let deposit = validate_transaction_api(
+            "4 250 000".to_string(),
+            TransactionKindDto::Deposit,
+            CurrencyDto::Uzs,
+            CurrencyDto::Uzs,
+            0,
+            17_000_000,
+            Some("  Первый взнос  ".to_string()),
+        )
+        .expect("valid deposit should succeed");
+        assert_eq!(deposit.kind, TransactionKindDto::Deposit);
+        assert_eq!(deposit.amount_minor, 4_250_000);
+        assert_eq!(deposit.normalized_note, Some("Первый взнос".to_string()));
+        assert_eq!(deposit.resulting_saved_minor, 4_250_000);
+        assert_eq!(deposit.resulting_progress.raw_progress_bps, 2_500);
+
+        let mismatch_err = validate_transaction_api(
+            "100.00".to_string(),
+            TransactionKindDto::Deposit,
+            CurrencyDto::Uzs,
+            CurrencyDto::Usd,
+            0,
+            17_000_000,
+            None,
+        )
+        .expect_err("currency mismatch must fail");
+        assert!(mismatch_err.contains("Этапе 04"));
+
+        let entries = vec![
+            LedgerEntryDto {
+                id: "tx-1".to_string(),
+                goal_id: "goal-pixel".to_string(),
+                kind: TransactionKindDto::Deposit,
+                amount_minor: 4_250_000,
+                currency: CurrencyDto::Uzs,
+                reversed_transaction_id: None,
+            },
+            LedgerEntryDto {
+                id: "tx-2".to_string(),
+                goal_id: "goal-pixel".to_string(),
+                kind: TransactionKindDto::Withdrawal,
+                amount_minor: 250_000,
+                currency: CurrencyDto::Uzs,
+                reversed_transaction_id: None,
+            },
+        ];
+
+        let replayed = replay_goal_ledger_api(
+            "goal-pixel".to_string(),
+            17_000_000,
+            CurrencyDto::Uzs,
+            entries.clone(),
+        )
+        .expect("ledger replay should succeed");
+        assert_eq!(replayed.saved_minor, 4_000_000);
+        assert_eq!(replayed.remaining_minor, 13_000_000);
+
+        let reversal = plan_transaction_reversal_api(
+            "goal-pixel".to_string(),
+            17_000_000,
+            CurrencyDto::Uzs,
+            entries,
+            "tx-2".to_string(),
+        )
+        .expect("reversing withdrawal should succeed");
+        assert_eq!(reversal.reversal_kind, TransactionKindDto::Deposit);
+        assert_eq!(reversal.amount_minor, 250_000);
+        assert_eq!(reversal.target_transaction_id, "tx-2");
+        assert_eq!(reversal.resulting_saved_minor, 4_250_000);
+        assert_eq!(reversal.resulting_progress.raw_progress_bps, 2_500);
     }
 }

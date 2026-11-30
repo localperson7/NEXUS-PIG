@@ -188,4 +188,22 @@ void main() {
       );
     });
   });
+
+  group('MoneyFormatter.formatTransactionDateTimeRu', () {
+    test('formats local date and time with concise Russian month names', () {
+      final dt = DateTime(2026, 11, 30, 19, 5);
+      expect(MoneyFormatter.formatTransactionDateTimeRu(dt), '30 ноя, 19:05');
+    });
+  });
+
+  group('MoneyFormatter.formatTransactionCountRu', () {
+    test('applies Russian pluralization for transaction counts', () {
+      expect(MoneyFormatter.formatTransactionCountRu(0), '0 записей');
+      expect(MoneyFormatter.formatTransactionCountRu(1), '1 запись');
+      expect(MoneyFormatter.formatTransactionCountRu(2), '2 записи');
+      expect(MoneyFormatter.formatTransactionCountRu(5), '5 записей');
+      expect(MoneyFormatter.formatTransactionCountRu(11), '11 записей');
+      expect(MoneyFormatter.formatTransactionCountRu(21), '21 запись');
+    });
+  });
 }

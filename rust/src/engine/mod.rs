@@ -3,6 +3,7 @@
 pub mod currency;
 pub mod money;
 pub mod progress;
+pub mod transactions;
 pub mod validation;
 
 pub use currency::CurrencyCode;
@@ -10,6 +11,11 @@ pub use money::MoneyAmount;
 pub use progress::{
     calculate_goal_progress, calculate_portfolio_summary, GoalInput, GoalProgressSnapshot,
     PortfolioSummarySnapshot, SavingsError, BASIS_POINTS_SCALE, MAX_CLAMPED_PROGRESS_BPS,
+};
+pub use transactions::{
+    plan_transaction_reversal, replay_goal_ledger, validate_note, validate_transaction,
+    LedgerEntry, ReversalPlan, TransactionError, TransactionKind, ValidatedTransaction,
+    MAX_SAVED_MINOR, MAX_TRANSACTION_NOTE_CHARS,
 };
 pub use validation::{
     parse_target_amount, validate_goal_name, ValidationError, MAX_GOAL_NAME_CHARS, MAX_TARGET_MINOR,

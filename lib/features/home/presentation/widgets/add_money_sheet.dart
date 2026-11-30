@@ -4,10 +4,13 @@ import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
-/// Opens the honest Stage 01 bottom sheet for the "Добавить деньги" action.
-Future<void> showAddMoneySheet(BuildContext context) {
+/// Opens an honest notice sheet when the user taps "Добавить деньги" inside
+/// isolated Demo Preview mode (which never writes demo transactions to SQLite).
+///
+/// Returns `true` if the user chooses to create their own real goal.
+Future<bool?> showAddMoneySheet(BuildContext context) {
   final duration = NexusMotion.resolve(context, NexusMotion.sheetOpen);
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: NexusColors.elevatedSurface,
@@ -16,12 +19,12 @@ Future<void> showAddMoneySheet(BuildContext context) {
       duration: duration,
       reverseDuration: duration,
     ),
-    builder: (sheetContext) => const _AddMoneySheetContent(),
+    builder: (sheetContext) => const _DemoAddMoneySheetContent(),
   );
 }
 
-class _AddMoneySheetContent extends StatelessWidget {
-  const _AddMoneySheetContent();
+class _DemoAddMoneySheetContent extends StatelessWidget {
+  const _DemoAddMoneySheetContent();
 
   @override
   Widget build(BuildContext context) {
@@ -51,17 +54,17 @@ class _AddMoneySheetContent extends StatelessWidget {
             ),
             const SizedBox(height: NexusSpacing.xl),
             const Text(
-              'Этап 03 · Скоро',
+              'Демо-режим · Без сохранения',
               style: NexusTypography.monoAccent,
             ),
             const SizedBox(height: NexusSpacing.sm),
             const Text(
-              'Добавление пополнений',
+              'Пополнение доступно для ваших целей',
               style: NexusTypography.headlineMedium,
             ),
             const SizedBox(height: NexusSpacing.sm),
             const Text(
-              'Запись пополнений и обновление прогресса целей запланированы на Этап 03. Сейчас вы можете создавать и хранить цели локально (Этап 02), а все расчёты выполняются в Rust.',
+              'Демо-пример не записывает операции в базу данных. Создайте свою цель, чтобы пополнять копилку, отслеживать прогресс и видеть историю операций.',
               style: NexusTypography.bodyMedium,
             ),
             const SizedBox(height: NexusSpacing.lg),
@@ -110,9 +113,20 @@ class _AddMoneySheetContent extends StatelessWidget {
                     ),
                     elevation: 0,
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Понятно'),
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Создать свою цель'),
                 ),
+              ),
+            ),
+            const SizedBox(height: NexusSpacing.sm),
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  foregroundColor: NexusColors.textSecondary,
+                ),
+                child: const Text('Понятно'),
               ),
             ),
           ],

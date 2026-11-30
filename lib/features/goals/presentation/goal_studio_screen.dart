@@ -129,6 +129,13 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     return false;
   }
 
+  bool get _isCurrencyLocked {
+    final existing = widget.existingGoal;
+    if (existing == null) return false;
+    return existing.savedMinor > 0 ||
+        widget.controller.hasTransactionsForGoal(existing.id);
+  }
+
   bool get _shouldShowFeaturedToggle {
     final existing = widget.existingGoal;
     if (existing == null) {
@@ -595,7 +602,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         const SizedBox(height: NexusSpacing.sm),
                         _CurrencySegmentedControl(
                           selected: _selectedCurrency,
-                          enabled: !_isSubmitting,
+                          enabled: !_isSubmitting && !_isCurrencyLocked,
                           onChanged: (currency) {
                             setState(() {
                               _selectedCurrency = currency;
@@ -606,6 +613,15 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                             }
                           },
                         ),
+                        if (_isCurrencyLocked) ...<Widget>[
+                          const SizedBox(height: NexusSpacing.xs),
+                          Text(
+                            'Валюту цели с операциями нельзя изменить · Этап 04',
+                            style: NexusTypography.monoMeta.copyWith(
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: NexusSpacing.xxl),
 
                         // 4. Target Amount field.

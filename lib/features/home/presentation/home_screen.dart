@@ -9,19 +9,21 @@ import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/data/demo_savings_repository.dart';
+import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/domain/savings_models.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/add_money_sheet.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/featured_goal_card.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/home_header.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/piggy_bank_visualizer.dart';
+import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
+import 'package:nexus_pig/features/savings/presentation/widgets/animated_amount_text.dart';
+import 'package:nexus_pig/features/savings/presentation/widgets/recent_transactions_section.dart';
+import 'package:nexus_pig/features/savings/presentation/widgets/savings_transaction_sheet.dart';
+import 'package:nexus_pig/src/rust/api/savings.dart' show TransactionKindDto;
 
-/// Stage 02 Home Screen backed by local-first [GoalsController] and Rust math.
-///
-/// Renders:
-/// - Empty State (0 goals, demo preview off)
-/// - Explicit isolated Demo Preview (0 goals, demo preview on)
-/// - Real Savings Hero + Featured Goal card (1+ persisted user goals)
-class HomeScreen extends StatelessWidget {
+/// Stage 03 Home Screen backed by local-first [GoalsController], append-only
+/// savings transaction ledger, and Rust calculation engine.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.controller,
@@ -37,6 +39,13 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onOpenGoalsTab;
   final ValueChanged<String> onShowMessage;
 
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _depositAnimationToken = 0;
+
   Future<void> _openGoalStudio(
     BuildContext context, {
     SavingsGoal? existingGoal,
@@ -44,19 +53,80 @@ class HomeScreen extends StatelessWidget {
     final result = await Navigator.of(context).push<GoalStudioResult>(
       NexusMotion.slideUpRoute<GoalStudioResult>(
         (_) => GoalStudioScreen(
-          controller: controller,
-          imagePicker: imagePicker,
+          controller: widget.controller,
+          imagePicker: widget.imagePicker,
           existingGoal: existingGoal,
         ),
       ),
     );
     if (result == null) return;
     if (result.wasDeleted) {
-      onShowMessage('Цель удалена.');
+      widget.onShowMessage('Цель удалена.');
     } else if (result.wasCreated && result.savedGoal != null) {
-      onShowMessage('Цель «${result.savedGoal!.name}» создана.');
+      widget.onShowMessage('Цель «${result.savedGoal!.name}» создана.');
     } else if (result.savedGoal != null) {
-      onShowMessage('Изменения сохранены.');
+      widget.onShowMessage('Изменения сохранены.');
+    }
+  }
+
+  Future<void> _openTransactionSheet(
+    BuildContext context, {
+    required SavingsGoal goal,
+    required TransactionKindDto kind,
+  }) async {
+    final result = await showSavingsTransactionSheet(
+      context: context,
+      controller: widget.controller,
+      initialGoalId: goal.id,
+      initialKind: kind,
+    );
+    if (result == null || !mounted) return;
+
+    final tx = result.transaction;
+    final formatted = MoneyFormatter.formatAmount(tx.amountMinor, tx.currency);
+    final isFeatured = widget.controller.featuredGoal?.id == tx.goalId;
+
+    if (tx.kind == TransactionKindDto.deposit) {
+      if (isFeatured && !result.wasDuplicate) {
+        setState(() => _depositAnimationToken++);
+      }
+      widget.onShowMessage(
+        result.progress.isCompleted
+            ? 'Пополнено на $formatted · цель достигнута!'
+            : 'Пополнено на $formatted.',
+      );
+    } else {
+      widget.onShowMessage('Снято $formatted из копилки.');
+    }
+  }
+
+  Future<void> _handleReverseTransaction(SavingsTransaction tx) async {
+    try {
+      final result = await widget.controller.reverseTransaction(
+        goalId: tx.goalId,
+        targetTransactionId: tx.id,
+        idempotencyKey: 'reverse:${tx.id}',
+      );
+      if (!mounted) return;
+      if (result.wasDuplicate) return;
+      final formatted = MoneyFormatter.formatAmount(
+        result.transaction.amountMinor,
+        result.transaction.currency,
+      );
+      widget.onShowMessage('Операция отменена ($formatted).');
+    } on GoalValidationException catch (error) {
+      if (!mounted) return;
+      widget.onShowMessage(error.message);
+    } catch (_) {
+      if (!mounted) return;
+      widget.onShowMessage('Не удалось отменить операцию.');
+    }
+  }
+
+  Future<void> _handleDemoAddMoney(BuildContext context) async {
+    final wantsCreate = await showAddMoneySheet(context);
+    if (wantsCreate == true && context.mounted) {
+      await _openGoalStudio(context);
     }
   }
 
@@ -69,9 +139,9 @@ class HomeScreen extends StatelessWidget {
     final piggyHeight = screenWidth < 380 ? 184.0 : 204.0;
 
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) {
-        if (controller.isLoading && !controller.hasGoals) {
+        if (widget.controller.isLoading && !widget.controller.hasGoals) {
           return SafeArea(
             bottom: false,
             child: Padding(
@@ -87,7 +157,7 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      HomeHeader(onSettingsTap: onSettingsTap),
+                      HomeHeader(onSettingsTap: widget.onSettingsTap),
                       const Expanded(
                         child: Center(
                           child: CircularProgressIndicator(
@@ -117,9 +187,9 @@ class HomeScreen extends StatelessWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
-                child: controller.hasGoals
+                child: widget.controller.hasGoals
                     ? _buildRealGoalsHome(context, piggyHeight)
-                    : controller.isDemoPreviewActive
+                    : widget.controller.isDemoPreviewActive
                         ? _buildDemoPreviewHome(context, piggyHeight)
                         : _buildEmptyStateHome(context, piggyHeight),
               ),
@@ -137,7 +207,7 @@ class HomeScreen extends StatelessWidget {
         StaggeredEntrance(
           index: 0,
           duration: NexusMotion.pageEntrance,
-          child: HomeHeader(onSettingsTap: onSettingsTap),
+          child: HomeHeader(onSettingsTap: widget.onSettingsTap),
         ),
         const SizedBox(height: NexusSpacing.xxl),
         StaggeredEntrance(
@@ -216,7 +286,7 @@ class HomeScreen extends StatelessWidget {
           index: 4,
           child: Center(
             child: TextButton(
-              onPressed: () => controller.setDemoPreview(true),
+              onPressed: () => widget.controller.setDemoPreview(true),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -244,7 +314,7 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildDemoPreviewHome(BuildContext context, double piggyHeight) {
-    final demo = DemoSavingsRepository(controller.engine).loadDashboard();
+    final demo = DemoSavingsRepository(widget.controller.engine).loadDashboard();
     final summary = demo.summary;
     final savedNumber = MoneyFormatter.formatNumberOnly(
       summary.totalSavedMinor,
@@ -265,7 +335,7 @@ class HomeScreen extends StatelessWidget {
         StaggeredEntrance(
           index: 0,
           duration: NexusMotion.pageEntrance,
-          child: HomeHeader(onSettingsTap: onSettingsTap),
+          child: HomeHeader(onSettingsTap: widget.onSettingsTap),
         ),
         const SizedBox(height: NexusSpacing.md),
 
@@ -312,7 +382,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => controller.setDemoPreview(false),
+                    onPressed: () => widget.controller.setDemoPreview(false),
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 36),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -339,7 +409,11 @@ class HomeScreen extends StatelessWidget {
         _buildSavingsHeroHeader(
           topLeftLabel: 'Всего накоплено',
           topRightMeta: 'Демо · $currencyCode',
-          savedNumber: savedNumber,
+          amountChild: Text(
+            savedNumber,
+            style: NexusTypography.displayAmount,
+            maxLines: 1,
+          ),
           currencyCode: currencyCode,
           subtitle: '$activeGoalsLabel · из $totalTargetFormatted',
         ),
@@ -357,7 +431,7 @@ class HomeScreen extends StatelessWidget {
             height: 50,
             child: FilledButton.icon(
               style: _primaryCtaStyle,
-              onPressed: () => showAddMoneySheet(context),
+              onPressed: () => _handleDemoAddMoney(context),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Добавить деньги'),
             ),
@@ -377,14 +451,13 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildRealGoalsHome(BuildContext context, double piggyHeight) {
-    final featured = controller.featuredGoal!;
-    final featuredProgress = controller.progressForGoal(featured);
-    final goalCount = controller.goals.length;
-
-    final savedNumber = MoneyFormatter.formatNumberOnly(
-      featuredProgress.savedMinor,
-      featuredProgress.currency,
+    final featured = widget.controller.featuredGoal!;
+    final featuredProgress = widget.controller.progressForGoal(featured);
+    final goalCount = widget.controller.goals.length;
+    final recentTransactions = widget.controller.recentTransactionsForGoal(
+      featured.id,
     );
+
     final currencyCode = MoneyFormatter.currencyCode(featuredProgress.currency);
     final targetFormatted = MoneyFormatter.formatAmount(
       featuredProgress.targetMinor,
@@ -392,10 +465,18 @@ class HomeScreen extends StatelessWidget {
     );
 
     final String heroSubtitle;
-    if (goalCount == 1) {
+    if (featuredProgress.isOverfunded) {
+      final extraFormatted = MoneyFormatter.formatAmount(
+        featuredProgress.overfundedMinor,
+        featuredProgress.currency,
+      );
+      heroSubtitle = 'Цель достигнута · сверх цели +$extraFormatted';
+    } else if (featuredProgress.isCompleted) {
+      heroSubtitle = 'Цель достигнута · из $targetFormatted';
+    } else if (goalCount == 1) {
       heroSubtitle =
           '${MoneyFormatter.formatActiveGoalCountRu(1)} · из $targetFormatted';
-    } else if (controller.hasMixedCurrencies) {
+    } else if (widget.controller.hasMixedCurrencies) {
       heroSubtitle =
           'Главная цель · всего ${MoneyFormatter.formatGoalCountRu(goalCount)} · разные валюты';
     } else {
@@ -420,7 +501,7 @@ class HomeScreen extends StatelessWidget {
           index: 0,
           duration: NexusMotion.pageEntrance,
           child: HomeHeader(
-            onSettingsTap: onSettingsTap,
+            onSettingsTap: widget.onSettingsTap,
             onAddGoalTap: () => _openGoalStudio(context),
           ),
         ),
@@ -429,11 +510,18 @@ class HomeScreen extends StatelessWidget {
         StaggeredEntrance(
           index: 1,
           child: _buildSavingsHeroHeader(
-            topLeftLabel: goalCount == 1 ? 'Всего накоплено' : 'По главной цели',
+            topLeftLabel: goalCount == 1
+                ? 'Всего накоплено'
+                : 'По главной цели',
             topRightMeta: currencyCode,
-            savedNumber: savedNumber,
+            amountChild: AnimatedAmountText(
+              minorUnits: featuredProgress.savedMinor,
+              currency: featuredProgress.currency,
+              style: NexusTypography.displayAmount,
+            ),
             currencyCode: currencyCode,
             subtitle: heroSubtitle,
+            highlightSubtitle: featuredProgress.isCompleted,
           ),
         ),
         const SizedBox(height: NexusSpacing.lg),
@@ -442,24 +530,57 @@ class HomeScreen extends StatelessWidget {
           index: 2,
           child: PiggyBankVisualizer(
             clampedProgressBps: featuredProgress.clampedProgressBps,
+            rawProgressBps: featuredProgress.rawProgressBps.toInt(),
+            isCompleted: featuredProgress.isCompleted,
+            isOverfunded: featuredProgress.isOverfunded,
+            depositAnimationToken: _depositAnimationToken,
             height: piggyHeight,
           ),
         ),
-        const SizedBox(height: NexusSpacing.xl),
+        SizedBox(
+          height: featured.savedMinor > 0 ? NexusSpacing.md : NexusSpacing.xl,
+        ),
 
         StaggeredEntrance(
           index: 3,
-          child: PressableScale(
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton.icon(
-                style: _primaryCtaStyle,
-                onPressed: () => showAddMoneySheet(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Добавить деньги'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              PressableScale(
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton.icon(
+                    style: _primaryCtaStyle,
+                    onPressed: () => _openTransactionSheet(
+                      context,
+                      goal: featured,
+                      kind: TransactionKindDto.deposit,
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Добавить деньги'),
+                  ),
+                ),
               ),
-            ),
+              if (featured.savedMinor > 0) ...<Widget>[
+                const SizedBox(height: NexusSpacing.sm),
+                PressableScale(
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton(
+                      style: _secondaryCtaStyle,
+                      onPressed: () => _openTransactionSheet(
+                        context,
+                        goal: featured,
+                        kind: TransactionKindDto.withdrawal,
+                      ),
+                      child: const Text('Забрать из копилки'),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: NexusSpacing.xxxl),
@@ -469,17 +590,28 @@ class HomeScreen extends StatelessWidget {
           child: FeaturedGoalCard(
             goal: featuredViewModel,
             goalCount: goalCount,
-            engineVersion: controller.engine.engineVersion(),
+            engineVersion: widget.controller.engine.engineVersion(),
             managedImageRef: featured.imagePath,
-            imageStore: controller.imageStore,
+            imageStore: widget.controller.imageStore,
             deadline: featured.deadline,
             onEditTap: () => _openGoalStudio(context, existingGoal: featured),
-            onSeeAllTap: onOpenGoalsTab,
+            onSeeAllTap: widget.onOpenGoalsTab,
+          ),
+        ),
+        const SizedBox(height: NexusSpacing.xxl),
+
+        StaggeredEntrance(
+          index: 5,
+          child: RecentTransactionsSection(
+            transactions: recentTransactions,
+            isTransactionReversed: (txId) =>
+                widget.controller.isTransactionReversed(featured.id, txId),
+            onReverseTransaction: _handleReverseTransaction,
           ),
         ),
         const SizedBox(height: NexusSpacing.xl),
 
-        StaggeredEntrance(index: 5, child: _buildLocalFirstFooter()),
+        StaggeredEntrance(index: 6, child: _buildLocalFirstFooter()),
       ],
     );
   }
@@ -487,9 +619,10 @@ class HomeScreen extends StatelessWidget {
   Widget _buildSavingsHeroHeader({
     required String topLeftLabel,
     required String topRightMeta,
-    required String savedNumber,
+    required Widget amountChild,
     required String currencyCode,
     required String subtitle,
+    bool highlightSubtitle = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,11 +663,7 @@ class HomeScreen extends StatelessWidget {
               textBaseline: TextBaseline.alphabetic,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(
-                  savedNumber,
-                  style: NexusTypography.displayAmount,
-                  maxLines: 1,
-                ),
+                amountChild,
                 const SizedBox(width: NexusSpacing.sm),
                 Text(
                   currencyCode,
@@ -551,7 +680,11 @@ class HomeScreen extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             subtitle,
-            style: NexusTypography.bodySmall,
+            style: highlightSubtitle
+                ? NexusTypography.numericSmall.copyWith(
+                    color: NexusColors.primary,
+                  )
+                : NexusTypography.bodySmall,
             maxLines: 1,
           ),
         ),
@@ -598,5 +731,20 @@ class HomeScreen extends StatelessWidget {
       fontWeight: FontWeight.w600,
     ),
     elevation: 0,
+  );
+
+  static final ButtonStyle _secondaryCtaStyle = OutlinedButton.styleFrom(
+    backgroundColor: NexusColors.surface,
+    foregroundColor: NexusColors.textPrimary,
+    minimumSize: const Size(double.infinity, 44),
+    side: const BorderSide(color: NexusColors.hairline),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+    ),
+    textStyle: const TextStyle(
+      fontFamily: NexusTypography.sansFamily,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    ),
   );
 }

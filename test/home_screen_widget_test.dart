@@ -147,6 +147,120 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
   }
 
   @override
+  ValidatedTransactionDto validateTransaction({
+    required String rawAmount,
+    required TransactionKindDto kind,
+    required CurrencyDto goalCurrency,
+    required CurrencyDto requestedCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    String? rawNote,
+  }) {
+    if (goalCurrency != requestedCurrency) {
+      throw const GoalValidationException(
+        'Операции в другой валюте появятся на Этапе 04',
+      );
+    }
+    final amountMinor = parseTargetAmount(rawAmount, goalCurrency);
+    final resultingSaved = kind == TransactionKindDto.deposit
+        ? currentSavedMinor + amountMinor
+        : currentSavedMinor - amountMinor;
+    if (resultingSaved < 0) {
+      throw const GoalValidationException('Нельзя забрать больше накопленного');
+    }
+    final normalizedNote = rawNote?.trim();
+    return ValidatedTransactionDto(
+      kind: kind,
+      amountMinor: amountMinor,
+      currency: goalCurrency,
+      normalizedNote: (normalizedNote == null || normalizedNote.isEmpty)
+          ? null
+          : normalizedNote,
+      resultingSavedMinor: resultingSaved,
+      resultingProgress: computeGoalProgress(
+        savedMinor: resultingSaved,
+        targetMinor: targetMinor,
+        currency: goalCurrency,
+      ),
+    );
+  }
+
+  @override
+  GoalProgressDto replayGoalLedger({
+    required String goalId,
+    required int targetMinor,
+    required CurrencyDto goalCurrency,
+    required List<LedgerEntryDto> entries,
+  }) {
+    var saved = 0;
+    for (final entry in entries) {
+      if (entry.kind == TransactionKindDto.deposit) {
+        saved += entry.amountMinor;
+      } else {
+        saved -= entry.amountMinor;
+      }
+      if (saved < 0) {
+        throw const GoalValidationException('Нельзя забрать больше накопленного');
+      }
+    }
+    return computeGoalProgress(
+      savedMinor: saved,
+      targetMinor: targetMinor,
+      currency: goalCurrency,
+    );
+  }
+
+  @override
+  ReversalPlanDto planTransactionReversal({
+    required String goalId,
+    required int targetMinor,
+    required CurrencyDto goalCurrency,
+    required List<LedgerEntryDto> entries,
+    required String targetTransactionId,
+  }) {
+    final target = entries.firstWhere(
+      (e) => e.id == targetTransactionId,
+      orElse: () =>
+          throw const GoalValidationException('Операция для отмены не найдена'),
+    );
+    if (target.reversedTransactionId != null) {
+      throw const GoalValidationException(
+        'Корректирующую запись нельзя отменить повторно',
+      );
+    }
+    if (entries.any((e) => e.reversedTransactionId == targetTransactionId)) {
+      throw const GoalValidationException('Эта операция уже была отменена');
+    }
+    final current = replayGoalLedger(
+      goalId: goalId,
+      targetMinor: targetMinor,
+      goalCurrency: goalCurrency,
+      entries: entries,
+    );
+    final reversalKind = target.kind == TransactionKindDto.deposit
+        ? TransactionKindDto.withdrawal
+        : TransactionKindDto.deposit;
+    final resultingSaved = reversalKind == TransactionKindDto.deposit
+        ? current.savedMinor + target.amountMinor
+        : current.savedMinor - target.amountMinor;
+    if (resultingSaved < 0) {
+      throw const GoalValidationException('Нельзя забрать больше накопленного');
+    }
+    return ReversalPlanDto(
+      reversalKind: reversalKind,
+      amountMinor: target.amountMinor,
+      currency: goalCurrency,
+      targetTransactionId: targetTransactionId,
+      resultingSavedMinor: resultingSaved,
+      resultingProgress: computeGoalProgress(
+        savedMinor: resultingSaved,
+        targetMinor: targetMinor,
+        currency: goalCurrency,
+      ),
+    );
+  }
+
+  @override
   String engineVersion() => '0.1.0';
 }
 
@@ -207,11 +321,15 @@ void main() {
         expect(find.text('12 750 000 UZS'), findsOneWidget);
         expect(find.text('25%'), findsNWidgets(2));
 
-        // Добавить деньги opens honest Stage 03 sheet.
+        // Добавить деньги in Demo Preview opens honest demo-mode sheet.
         await tester.ensureVisible(find.text('Добавить деньги'));
         await tester.tap(find.text('Добавить деньги'));
         await tester.pumpAndSettle();
-        expect(find.text('Этап 03 · Скоро'), findsOneWidget);
+        expect(find.text('Демо-режим · Без сохранения'), findsOneWidget);
+        expect(
+          find.text('Пополнение доступно для ваших целей'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Понятно'));
         await tester.pumpAndSettle();
 

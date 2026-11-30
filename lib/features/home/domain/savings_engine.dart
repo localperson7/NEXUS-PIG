@@ -7,8 +7,12 @@ import 'package:nexus_pig/src/rust/api/savings.dart'
         CurrencyMetadataDto,
         GoalInputDto,
         GoalProgressDto,
+        LedgerEntryDto,
         NewGoalValidationDto,
-        PortfolioSummaryDto;
+        PortfolioSummaryDto,
+        ReversalPlanDto,
+        TransactionKindDto,
+        ValidatedTransactionDto;
 
 /// Typed validation or domain error produced by the savings calculation engine.
 ///
@@ -59,6 +63,43 @@ abstract class SavingsCalculationEngine {
     required String rawName,
     required String rawTargetAmount,
     required CurrencyDto currency,
+  });
+
+  /// Validates a candidate deposit or withdrawal and computes the resulting
+  /// balance and goal progress snapshot via Rust.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  ValidatedTransactionDto validateTransaction({
+    required String rawAmount,
+    required TransactionKindDto kind,
+    required CurrencyDto goalCurrency,
+    required CurrencyDto requestedCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    String? rawNote,
+  });
+
+  /// Replays a goal's chronological (oldest-first) ledger entries to compute
+  /// the authoritative [GoalProgressDto] via Rust.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  GoalProgressDto replayGoalLedger({
+    required String goalId,
+    required int targetMinor,
+    required CurrencyDto goalCurrency,
+    required List<LedgerEntryDto> entries,
+  });
+
+  /// Plans an append-only compensating reversal for [targetTransactionId]
+  /// against a goal's chronological ledger via Rust.
+  ///
+  /// Throws [GoalValidationException] with a clean Russian message on failure.
+  ReversalPlanDto planTransactionReversal({
+    required String goalId,
+    required int targetMinor,
+    required CurrencyDto goalCurrency,
+    required List<LedgerEntryDto> entries,
+    required String targetTransactionId,
   });
 
   String engineVersion();
@@ -143,6 +184,71 @@ class RustSavingsEngine implements SavingsCalculationEngine {
         rawName: rawName,
         rawTargetAmount: rawTargetAmount,
         currency: currency,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  ValidatedTransactionDto validateTransaction({
+    required String rawAmount,
+    required TransactionKindDto kind,
+    required CurrencyDto goalCurrency,
+    required CurrencyDto requestedCurrency,
+    required int currentSavedMinor,
+    required int targetMinor,
+    String? rawNote,
+  }) {
+    try {
+      return rust_api.validateTransactionApi(
+        rawAmount: rawAmount,
+        kind: kind,
+        goalCurrency: goalCurrency,
+        requestedCurrency: requestedCurrency,
+        currentSavedMinor: currentSavedMinor,
+        targetMinor: targetMinor,
+        rawNote: rawNote,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  GoalProgressDto replayGoalLedger({
+    required String goalId,
+    required int targetMinor,
+    required CurrencyDto goalCurrency,
+    required List<LedgerEntryDto> entries,
+  }) {
+    try {
+      return rust_api.replayGoalLedgerApi(
+        goalId: goalId,
+        targetMinor: targetMinor,
+        goalCurrency: goalCurrency,
+        entries: entries,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
+  ReversalPlanDto planTransactionReversal({
+    required String goalId,
+    required int targetMinor,
+    required CurrencyDto goalCurrency,
+    required List<LedgerEntryDto> entries,
+    required String targetTransactionId,
+  }) {
+    try {
+      return rust_api.planTransactionReversalApi(
+        goalId: goalId,
+        targetMinor: targetMinor,
+        goalCurrency: goalCurrency,
+        entries: entries,
+        targetTransactionId: targetTransactionId,
       );
     } catch (error) {
       throw _normalizeRustError(error);

@@ -46,7 +46,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  LedgerEntryDto dco_decode_ledger_entry_dto(dynamic raw);
+
+  @protected
   List<GoalInputDto> dco_decode_list_goal_input_dto(dynamic raw);
+
+  @protected
+  List<LedgerEntryDto> dco_decode_list_ledger_entry_dto(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -55,7 +61,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NewGoalValidationDto dco_decode_new_goal_validation_dto(dynamic raw);
 
   @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
   PortfolioSummaryDto dco_decode_portfolio_summary_dto(dynamic raw);
+
+  @protected
+  ReversalPlanDto dco_decode_reversal_plan_dto(dynamic raw);
+
+  @protected
+  TransactionKindDto dco_decode_transaction_kind_dto(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -68,6 +83,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  ValidatedTransactionDto dco_decode_validated_transaction_dto(dynamic raw);
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
@@ -96,7 +114,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  LedgerEntryDto sse_decode_ledger_entry_dto(SseDeserializer deserializer);
+
+  @protected
   List<GoalInputDto> sse_decode_list_goal_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LedgerEntryDto> sse_decode_list_ledger_entry_dto(
     SseDeserializer deserializer,
   );
 
@@ -109,7 +135,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
   PortfolioSummaryDto sse_decode_portfolio_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReversalPlanDto sse_decode_reversal_plan_dto(SseDeserializer deserializer);
+
+  @protected
+  TransactionKindDto sse_decode_transaction_kind_dto(
     SseDeserializer deserializer,
   );
 
@@ -124,6 +161,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  ValidatedTransactionDto sse_decode_validated_transaction_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
@@ -156,8 +198,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_ledger_entry_dto(
+    LedgerEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_goal_input_dto(
     List<GoalInputDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ledger_entry_dto(
+    List<LedgerEntryDto> self,
     SseSerializer serializer,
   );
 
@@ -174,8 +228,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_portfolio_summary_dto(
     PortfolioSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reversal_plan_dto(
+    ReversalPlanDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transaction_kind_dto(
+    TransactionKindDto self,
     SseSerializer serializer,
   );
 
@@ -190,6 +259,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_validated_transaction_dto(
+    ValidatedTransactionDto self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

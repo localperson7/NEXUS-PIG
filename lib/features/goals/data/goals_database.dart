@@ -5,7 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// Local-first SQLite database manager for NEXUS PIG goals.
+/// Local-first SQLite database manager for NEXUS PIG goals and transactions.
 ///
 /// ## Schema Version 1 (Stage 02)
 /// Stores user savings goals strictly on the local device (`goals` table):
@@ -16,33 +16,55 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// - `image_ref` stores an app-managed image filename resolved by
 ///   `LocalGoalImageStore`.
 ///
-/// ## Future Migration Strategy
-/// - Every schema bump increments [schemaVersion] and adds a dedicated step in
-///   [_onUpgrade] executed incrementally (`oldVersion + 1 .. newVersion`).
-/// - Migrations MUST preserve all existing user rows (additive `ALTER TABLE`,
-///   new tables such as Stage 03 `contributions` ledger, or table-copy
-///   migrations). Tables are NEVER dropped on upgrade.
+/// ## Schema Version 2 (Stage 03)
+/// Adds the append-only auditable `transactions` ledger linked via
+/// `goal_id REFERENCES goals(id) ON DELETE CASCADE`, with:
+/// - `idx_transactions_goal_created` for fast newest-first / chronological reads
+/// - `idx_transactions_unique_reversal` partial unique index preventing
+///   duplicate reversals at the database layer
+/// - `idempotency_key UNIQUE` preventing double-submit duplicate entries.
+///
+/// ## Migration Strategy
+/// - Every schema bump increments [schemaVersion] and registers a dedicated
+///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
+/// - Migrations MUST preserve all existing user rows (`goals` is never dropped
+///   or altered destructively on upgrade).
 /// - Schema downgrades are explicitly rejected by [_onDowngrade] so older app
 ///   binaries can never silently wipe newer user databases.
 class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
 
-  /// Table name for savings goals.
+  /// Table name for savings goals (introduced in v1).
   static const String goalsTable = 'goals';
 
-  /// Composite index for featured-first + recency-ordered queries.
+  /// Composite index for featured-first + recency-ordered goal queries.
   static const String featuredUpdatedIndex = 'idx_goals_featured_updated';
+
+  /// Table name for the append-only savings transaction ledger (introduced in v2).
+  static const String transactionsTable = 'transactions';
+
+  /// Index for fast per-goal transaction queries in newest/chronological order.
+  static const String transactionsGoalCreatedIndex =
+      'idx_transactions_goal_created';
+
+  /// Partial unique index ensuring each original transaction can be reversed
+  /// at most once.
+  static const String transactionsUniqueReversalIndex =
+      'idx_transactions_unique_reversal';
 
   static bool _ffiInitialized = false;
 
   /// Underlying sqflite database handle.
   final Database database;
+
+  /// Explicit alias to [database] for repositories sharing this connection.
+  Database get rawDatabase => database;
 
   /// Filesystem path (or `:memory:`) where this database was opened.
   final String path;
@@ -122,6 +144,11 @@ class GoalsDatabase {
   }
 
   static Future<void> _onCreate(Database db, int version) async {
+    await _createGoalsSchemaV1(db);
+    await _createTransactionsSchemaV2(db);
+  }
+
+  static Future<void> _createGoalsSchemaV1(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE $goalsTable (
         id TEXT PRIMARY KEY NOT NULL,
@@ -143,12 +170,45 @@ class GoalsDatabase {
     ''');
   }
 
-  /// Registry of incremental schema migration steps keyed by target version.
+  /// Creates the Stage 03 append-only `transactions` ledger and indexes.
   ///
-  /// Future stages register additive migrations here (for example,
-  /// `2: _migrateV1ToV2` for the Stage 03 contributions ledger).
+  /// Safe for both fresh installs (`onCreate`) and live upgrades from v1
+  /// (`onUpgrade`) without touching existing rows in `goals`.
+  static Future<void> _createTransactionsSchemaV2(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $transactionsTable (
+        id TEXT PRIMARY KEY NOT NULL,
+        goal_id TEXT NOT NULL REFERENCES $goalsTable(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK(kind IN ('deposit', 'withdrawal')),
+        amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
+        currency TEXT NOT NULL CHECK(currency IN ('UZS', 'USD', 'EUR')),
+        note TEXT,
+        created_at_ms INTEGER NOT NULL,
+        reversed_transaction_id TEXT REFERENCES $transactionsTable(id),
+        idempotency_key TEXT UNIQUE
+      );
+    ''');
+
+    // Note: SQLite implicitly appends `rowid` to every B-tree index; naming
+    // `rowid` explicitly in CREATE INDEX is disallowed by SQLite syntax, while
+    // queries can still `ORDER BY created_at_ms DESC, rowid DESC`.
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $transactionsGoalCreatedIndex
+      ON $transactionsTable (goal_id, created_at_ms DESC);
+    ''');
+
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS $transactionsUniqueReversalIndex
+      ON $transactionsTable (reversed_transaction_id)
+      WHERE reversed_transaction_id IS NOT NULL;
+    ''');
+  }
+
+  /// Registry of incremental schema migration steps keyed by target version.
   static final Map<int, Future<void> Function(Database db)> _migrations =
-      <int, Future<void> Function(Database db)>{};
+      <int, Future<void> Function(Database db)>{
+        2: _createTransactionsSchemaV2,
+      };
 
   /// Incremental, non-destructive schema migration dispatcher.
   ///

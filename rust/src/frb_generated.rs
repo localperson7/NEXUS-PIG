@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1051427383;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1794997110;
 
 // Section: executor
 
@@ -235,6 +235,88 @@ fn wire__crate__api__savings__parse_target_amount_api_impl(
         },
     )
 }
+fn wire__crate__api__savings__plan_transaction_reversal_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plan_transaction_reversal_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_goal_id = <String>::sse_decode(&mut deserializer);
+            let api_target_minor = <i64>::sse_decode(&mut deserializer);
+            let api_goal_currency =
+                <crate::api::savings::CurrencyDto>::sse_decode(&mut deserializer);
+            let api_entries =
+                <Vec<crate::api::savings::LedgerEntryDto>>::sse_decode(&mut deserializer);
+            let api_target_transaction_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::savings::plan_transaction_reversal_api(
+                    api_goal_id,
+                    api_target_minor,
+                    api_goal_currency,
+                    api_entries,
+                    api_target_transaction_id,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__savings__replay_goal_ledger_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "replay_goal_ledger_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_goal_id = <String>::sse_decode(&mut deserializer);
+            let api_target_minor = <i64>::sse_decode(&mut deserializer);
+            let api_goal_currency =
+                <crate::api::savings::CurrencyDto>::sse_decode(&mut deserializer);
+            let api_entries =
+                <Vec<crate::api::savings::LedgerEntryDto>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::savings::replay_goal_ledger_api(
+                    api_goal_id,
+                    api_target_minor,
+                    api_goal_currency,
+                    api_entries,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__savings__validate_and_preview_new_goal_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -296,6 +378,52 @@ fn wire__crate__api__savings__validate_goal_name_api_impl(
             deserializer.end();
             transform_result_sse::<_, String>((move || {
                 let output_ok = crate::api::savings::validate_goal_name_api(api_raw_name)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__savings__validate_transaction_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "validate_transaction_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_raw_amount = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::savings::TransactionKindDto>::sse_decode(&mut deserializer);
+            let api_goal_currency =
+                <crate::api::savings::CurrencyDto>::sse_decode(&mut deserializer);
+            let api_requested_currency =
+                <crate::api::savings::CurrencyDto>::sse_decode(&mut deserializer);
+            let api_current_saved_minor = <i64>::sse_decode(&mut deserializer);
+            let api_target_minor = <i64>::sse_decode(&mut deserializer);
+            let api_raw_note = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::savings::validate_transaction_api(
+                    api_raw_amount,
+                    api_kind,
+                    api_goal_currency,
+                    api_requested_currency,
+                    api_current_saved_minor,
+                    api_target_minor,
+                    api_raw_note,
+                )?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -402,6 +530,26 @@ impl SseDecode for i64 {
     }
 }
 
+impl SseDecode for crate::api::savings::LedgerEntryDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_goalId = <String>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::savings::TransactionKindDto>::sse_decode(deserializer);
+        let mut var_amountMinor = <i64>::sse_decode(deserializer);
+        let mut var_currency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_reversedTransactionId = <Option<String>>::sse_decode(deserializer);
+        return crate::api::savings::LedgerEntryDto {
+            id: var_id,
+            goal_id: var_goalId,
+            kind: var_kind,
+            amount_minor: var_amountMinor,
+            currency: var_currency,
+            reversed_transaction_id: var_reversedTransactionId,
+        };
+    }
+}
+
 impl SseDecode for Vec<crate::api::savings::GoalInputDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -409,6 +557,20 @@ impl SseDecode for Vec<crate::api::savings::GoalInputDto> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::savings::GoalInputDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::savings::LedgerEntryDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::savings::LedgerEntryDto>::sse_decode(
                 deserializer,
             ));
         }
@@ -445,6 +607,17 @@ impl SseDecode for crate::api::savings::NewGoalValidationDto {
     }
 }
 
+impl SseDecode for Option<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::savings::PortfolioSummaryDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -465,6 +638,40 @@ impl SseDecode for crate::api::savings::PortfolioSummaryDto {
             total_overfunded_minor: var_totalOverfundedMinor,
             clamped_progress_bps: var_clampedProgressBps,
             raw_progress_bps: var_rawProgressBps,
+        };
+    }
+}
+
+impl SseDecode for crate::api::savings::ReversalPlanDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_reversalKind =
+            <crate::api::savings::TransactionKindDto>::sse_decode(deserializer);
+        let mut var_amountMinor = <i64>::sse_decode(deserializer);
+        let mut var_currency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_targetTransactionId = <String>::sse_decode(deserializer);
+        let mut var_resultingSavedMinor = <i64>::sse_decode(deserializer);
+        let mut var_resultingProgress =
+            <crate::api::savings::GoalProgressDto>::sse_decode(deserializer);
+        return crate::api::savings::ReversalPlanDto {
+            reversal_kind: var_reversalKind,
+            amount_minor: var_amountMinor,
+            currency: var_currency,
+            target_transaction_id: var_targetTransactionId,
+            resulting_saved_minor: var_resultingSavedMinor,
+            resulting_progress: var_resultingProgress,
+        };
+    }
+}
+
+impl SseDecode for crate::api::savings::TransactionKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::savings::TransactionKindDto::Deposit,
+            1 => crate::api::savings::TransactionKindDto::Withdrawal,
+            _ => unreachable!("Invalid variant for TransactionKindDto: {}", inner),
         };
     }
 }
@@ -493,6 +700,27 @@ impl SseDecode for u8 {
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
+}
+
+impl SseDecode for crate::api::savings::ValidatedTransactionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::savings::TransactionKindDto>::sse_decode(deserializer);
+        let mut var_amountMinor = <i64>::sse_decode(deserializer);
+        let mut var_currency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_normalizedNote = <Option<String>>::sse_decode(deserializer);
+        let mut var_resultingSavedMinor = <i64>::sse_decode(deserializer);
+        let mut var_resultingProgress =
+            <crate::api::savings::GoalProgressDto>::sse_decode(deserializer);
+        return crate::api::savings::ValidatedTransactionDto {
+            kind: var_kind,
+            amount_minor: var_amountMinor,
+            currency: var_currency,
+            normalized_note: var_normalizedNote,
+            resulting_saved_minor: var_resultingSavedMinor,
+            resulting_progress: var_resultingProgress,
+        };
+    }
 }
 
 fn pde_ffi_dispatcher_primary_impl(
@@ -524,12 +752,19 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         5 => wire__crate__api__savings__engine_version_impl(ptr, rust_vec_len, data_len),
         6 => wire__crate__api__savings__parse_target_amount_api_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__savings__validate_and_preview_new_goal_impl(
+        7 => wire__crate__api__savings__plan_transaction_reversal_api_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        8 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__savings__replay_goal_ledger_api_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__savings__validate_and_preview_new_goal_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        10 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -632,6 +867,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::GoalProgressDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::savings::LedgerEntryDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.goal_id.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.amount_minor.into_into_dart().into_dart(),
+            self.currency.into_into_dart().into_dart(),
+            self.reversed_transaction_id.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::savings::LedgerEntryDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::LedgerEntryDto>
+    for crate::api::savings::LedgerEntryDto
+{
+    fn into_into_dart(self) -> crate::api::savings::LedgerEntryDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::savings::NewGoalValidationDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -678,6 +938,77 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::PortfolioSummaryDto>
     for crate::api::savings::PortfolioSummaryDto
 {
     fn into_into_dart(self) -> crate::api::savings::PortfolioSummaryDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::savings::ReversalPlanDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.reversal_kind.into_into_dart().into_dart(),
+            self.amount_minor.into_into_dart().into_dart(),
+            self.currency.into_into_dart().into_dart(),
+            self.target_transaction_id.into_into_dart().into_dart(),
+            self.resulting_saved_minor.into_into_dart().into_dart(),
+            self.resulting_progress.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::savings::ReversalPlanDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::ReversalPlanDto>
+    for crate::api::savings::ReversalPlanDto
+{
+    fn into_into_dart(self) -> crate::api::savings::ReversalPlanDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::savings::TransactionKindDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Deposit => 0.into_dart(),
+            Self::Withdrawal => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::savings::TransactionKindDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::TransactionKindDto>
+    for crate::api::savings::TransactionKindDto
+{
+    fn into_into_dart(self) -> crate::api::savings::TransactionKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::savings::ValidatedTransactionDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.amount_minor.into_into_dart().into_dart(),
+            self.currency.into_into_dart().into_dart(),
+            self.normalized_note.into_into_dart().into_dart(),
+            self.resulting_saved_minor.into_into_dart().into_dart(),
+            self.resulting_progress.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::savings::ValidatedTransactionDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::ValidatedTransactionDto>
+    for crate::api::savings::ValidatedTransactionDto
+{
+    fn into_into_dart(self) -> crate::api::savings::ValidatedTransactionDto {
         self
     }
 }
@@ -761,12 +1092,34 @@ impl SseEncode for i64 {
     }
 }
 
+impl SseEncode for crate::api::savings::LedgerEntryDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.goal_id, serializer);
+        <crate::api::savings::TransactionKindDto>::sse_encode(self.kind, serializer);
+        <i64>::sse_encode(self.amount_minor, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.currency, serializer);
+        <Option<String>>::sse_encode(self.reversed_transaction_id, serializer);
+    }
+}
+
 impl SseEncode for Vec<crate::api::savings::GoalInputDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::savings::GoalInputDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::savings::LedgerEntryDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::savings::LedgerEntryDto>::sse_encode(item, serializer);
         }
     }
 }
@@ -791,6 +1144,16 @@ impl SseEncode for crate::api::savings::NewGoalValidationDto {
     }
 }
 
+impl SseEncode for Option<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::savings::PortfolioSummaryDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -802,6 +1165,34 @@ impl SseEncode for crate::api::savings::PortfolioSummaryDto {
         <i64>::sse_encode(self.total_overfunded_minor, serializer);
         <u32>::sse_encode(self.clamped_progress_bps, serializer);
         <u64>::sse_encode(self.raw_progress_bps, serializer);
+    }
+}
+
+impl SseEncode for crate::api::savings::ReversalPlanDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::savings::TransactionKindDto>::sse_encode(self.reversal_kind, serializer);
+        <i64>::sse_encode(self.amount_minor, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.currency, serializer);
+        <String>::sse_encode(self.target_transaction_id, serializer);
+        <i64>::sse_encode(self.resulting_saved_minor, serializer);
+        <crate::api::savings::GoalProgressDto>::sse_encode(self.resulting_progress, serializer);
+    }
+}
+
+impl SseEncode for crate::api::savings::TransactionKindDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::savings::TransactionKindDto::Deposit => 0,
+                crate::api::savings::TransactionKindDto::Withdrawal => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -829,6 +1220,18 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::savings::ValidatedTransactionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::savings::TransactionKindDto>::sse_encode(self.kind, serializer);
+        <i64>::sse_encode(self.amount_minor, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.currency, serializer);
+        <Option<String>>::sse_encode(self.normalized_note, serializer);
+        <i64>::sse_encode(self.resulting_saved_minor, serializer);
+        <crate::api::savings::GoalProgressDto>::sse_encode(self.resulting_progress, serializer);
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]

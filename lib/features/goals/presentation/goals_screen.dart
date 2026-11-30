@@ -350,8 +350,13 @@ class _GoalListCard extends StatelessWidget {
     final progress = controller.progressForGoal(goal);
     final progressRatio =
         (progress.clampedProgressBps.clamp(0, 10000)) / 10000.0;
-    final progressLabel = MoneyFormatter.formatProgressBps(
-      progress.clampedProgressBps,
+    final displayBps = progress.isOverfunded
+        ? progress.rawProgressBps.toInt()
+        : progress.clampedProgressBps;
+    final progressLabel = MoneyFormatter.formatProgressBps(displayBps);
+    final savedText = MoneyFormatter.formatAmount(
+      progress.savedMinor,
+      progress.currency,
     );
     final targetText = MoneyFormatter.formatAmount(
       progress.targetMinor,
@@ -361,7 +366,27 @@ class _GoalListCard extends StatelessWidget {
       progress.remainingMinor,
       progress.currency,
     );
+    final overfundedText = MoneyFormatter.formatAmount(
+      progress.overfundedMinor,
+      progress.currency,
+    );
     final fillDuration = NexusMotion.resolve(context, NexusMotion.piggyFill);
+
+    final String statusSummaryText;
+    final Color statusSummaryColor;
+    if (progress.isOverfunded) {
+      statusSummaryText = 'Накоплено $savedText · сверх цели +$overfundedText';
+      statusSummaryColor = NexusColors.primary;
+    } else if (progress.isCompleted) {
+      statusSummaryText = 'Накоплено $savedText · цель достигнута';
+      statusSummaryColor = NexusColors.primary;
+    } else if (progress.savedMinor > 0) {
+      statusSummaryText = 'Накоплено $savedText · осталось $remainingText';
+      statusSummaryColor = NexusColors.textSecondary;
+    } else {
+      statusSummaryText = 'Осталось $remainingText';
+      statusSummaryColor = NexusColors.textSecondary;
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -490,10 +515,10 @@ class _GoalListCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Осталось $remainingText',
+                    statusSummaryText,
                     style: NexusTypography.caption.copyWith(
                       fontSize: 12,
-                      color: NexusColors.textSecondary,
+                      color: statusSummaryColor,
                       fontFeatures: NexusTypography.tabularFeatures,
                     ),
                     maxLines: 1,

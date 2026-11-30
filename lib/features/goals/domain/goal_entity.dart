@@ -109,6 +109,9 @@ class SavingsGoal {
   /// Last modification timestamp.
   final DateTime updatedAt;
 
+  /// Generates a stable RFC 4122 version 4 UUID using [Random.secure].
+  static String generateId() => generateGoalId();
+
   /// Normalizes any [DateTime] to a date-only UTC instance (`YYYY-MM-DD 00:00:00Z`).
   static DateTime normalizeDateOnly(DateTime date) {
     return DateTime.utc(date.year, date.month, date.day);

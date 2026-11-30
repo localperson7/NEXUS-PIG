@@ -8,9 +8,9 @@ import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/goal_artwork_slot.dart';
 import 'package:nexus_pig/features/home/domain/savings_models.dart';
 
-/// Refined graphite Featured Goal section supporting both persisted user goals
-/// (with local photo or default illustration, deadline, and edit affordance)
-/// and explicit Stage 01 demo preview mode.
+/// Refined graphite Featured Goal section supporting persisted user goals
+/// (normal, completed 100%, and overfunded >100%) as well as isolated demo
+/// preview mode.
 class FeaturedGoalCard extends StatelessWidget {
   const FeaturedGoalCard({
     super.key,
@@ -38,9 +38,10 @@ class FeaturedGoalCard extends StatelessWidget {
     final progress = goal.progress;
     final progressRatio =
         (progress.clampedProgressBps.clamp(0, 10000)) / 10000.0;
-    final progressLabel = MoneyFormatter.formatProgressBps(
-      progress.clampedProgressBps,
-    );
+    final displayBps = progress.isOverfunded
+        ? progress.rawProgressBps.toInt()
+        : progress.clampedProgressBps;
+    final progressLabel = MoneyFormatter.formatProgressBps(displayBps);
     final targetText = MoneyFormatter.formatAmount(
       progress.targetMinor,
       progress.currency,
@@ -49,8 +50,29 @@ class FeaturedGoalCard extends StatelessWidget {
       progress.remainingMinor,
       progress.currency,
     );
+    final overfundedText = MoneyFormatter.formatAmount(
+      progress.overfundedMinor,
+      progress.currency,
+    );
     final goalCountLabel = MoneyFormatter.formatGoalCountRu(goalCount);
     final fillDuration = NexusMotion.resolve(context, NexusMotion.piggyFill);
+
+    final String leftMetricLabel;
+    final String leftMetricValue;
+    final Color leftMetricColor;
+    if (progress.isOverfunded) {
+      leftMetricLabel = 'Сверх цели';
+      leftMetricValue = '+$overfundedText';
+      leftMetricColor = NexusColors.primary;
+    } else if (progress.isCompleted) {
+      leftMetricLabel = 'Статус';
+      leftMetricValue = 'Цель достигнута';
+      leftMetricColor = NexusColors.primary;
+    } else {
+      leftMetricLabel = 'Осталось';
+      leftMetricValue = remainingText;
+      leftMetricColor = NexusColors.textPrimary;
+    }
 
     final Widget rightMetaWidget;
     if (goal.isDemo) {
@@ -207,14 +229,16 @@ class FeaturedGoalCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text('Осталось', style: NexusTypography.caption),
+                    Text(leftMetricLabel, style: NexusTypography.caption),
                     const SizedBox(height: 2),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        remainingText,
-                        style: NexusTypography.numericSmall,
+                        leftMetricValue,
+                        style: NexusTypography.numericSmall.copyWith(
+                          color: leftMetricColor,
+                        ),
                         maxLines: 1,
                       ),
                     ),

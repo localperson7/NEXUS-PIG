@@ -9,16 +9,26 @@ import 'package:nexus_pig/core/theme/nexus_typography.dart';
 /// Sculptural 2.5D anodized-titanium geometric piggy-bank visualizer placed
 /// directly on the OLED canvas without a surrounding card box.
 ///
-/// Liquid fill height and synchronized right-side level readout are strictly
-/// driven by [clampedProgressBps] (0..10_000) returned by the Rust engine.
+/// Liquid fill height animates smoothly in both directions (deposit &
+/// withdrawal), supports a restrained geometric coin-entry effect on committed
+/// deposits, a single completion contour pulse at 100%, and displays raw
+/// percentage when overfunded (>100%) while clamping physical fill at 100%.
 class PiggyBankVisualizer extends StatefulWidget {
   const PiggyBankVisualizer({
     super.key,
     required this.clampedProgressBps,
+    this.rawProgressBps,
+    this.isCompleted = false,
+    this.isOverfunded = false,
+    this.depositAnimationToken = 0,
     this.height = 204,
   });
 
   final int clampedProgressBps;
+  final int? rawProgressBps;
+  final bool isCompleted;
+  final bool isOverfunded;
+  final int depositAnimationToken;
   final double height;
 
   @override
@@ -26,21 +36,45 @@ class PiggyBankVisualizer extends StatefulWidget {
 }
 
 class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _curvedProgress;
+    with TickerProviderStateMixin {
+  static const Duration _transitionDuration = Duration(milliseconds: 850);
+  static const Duration _coinDuration = Duration(milliseconds: 380);
+  static const Duration _completionPulseDuration = Duration(milliseconds: 650);
+
+  late final AnimationController _fillController;
+  late final Animation<double> _curvedFill;
+  late final AnimationController _coinController;
+  late final AnimationController _completionController;
+
+  double _fromRatio = 0.0;
+  double _toRatio = 0.0;
   bool _initialized = false;
+
+  double get _targetRatio =>
+      (widget.clampedProgressBps.clamp(0, 10000)) / 10000.0;
+
+  double get _currentAnimatedRatio =>
+      _fromRatio + (_toRatio - _fromRatio) * _curvedFill.value;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _toRatio = _targetRatio;
+    _fillController = AnimationController(
       vsync: this,
       duration: NexusMotion.piggyFill,
     );
-    _curvedProgress = CurvedAnimation(
-      parent: _controller,
+    _curvedFill = CurvedAnimation(
+      parent: _fillController,
       curve: NexusMotion.curve,
+    );
+    _coinController = AnimationController(
+      vsync: this,
+      duration: _coinDuration,
+    );
+    _completionController = AnimationController(
+      vsync: this,
+      duration: _completionPulseDuration,
     );
   }
 
@@ -52,43 +86,73 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
 
     final duration = NexusMotion.resolve(context, NexusMotion.piggyFill);
     if (duration == Duration.zero) {
-      _controller.value = 1;
+      _fromRatio = _toRatio;
+      _fillController.value = 1.0;
     } else {
-      _controller.duration = duration;
-      _controller.forward();
+      _fillController.duration = duration;
+      _fillController.forward();
     }
   }
 
   @override
   void didUpdateWidget(covariant PiggyBankVisualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    // 1. Bidirectional liquid fill transition.
     if (oldWidget.clampedProgressBps != widget.clampedProgressBps) {
-      final duration = NexusMotion.resolve(context, NexusMotion.piggyFill);
-      if (duration == Duration.zero) {
-        _controller.value = 1;
+      final nextTarget = _targetRatio;
+      if (reducedMotion) {
+        _fromRatio = nextTarget;
+        _toRatio = nextTarget;
+        _fillController.value = 1.0;
       } else {
-        _controller
-          ..duration = duration
-          ..forward(from: 0);
+        _fromRatio = _currentAnimatedRatio;
+        _toRatio = nextTarget;
+        _fillController
+          ..duration = _transitionDuration
+          ..forward(from: 0.0);
       }
+    }
+
+    // 2. Restrained geometric coin-entry animation on committed deposit.
+    if (widget.depositAnimationToken != oldWidget.depositAnimationToken &&
+        widget.depositAnimationToken > oldWidget.depositAnimationToken) {
+      if (!reducedMotion) {
+        _coinController
+          ..duration = _coinDuration
+          ..forward(from: 0.0);
+      }
+    }
+
+    // 3. Single restrained completion contour pulse when entering completed state.
+    if (widget.isCompleted && !oldWidget.isCompleted && !reducedMotion) {
+      _completionController
+        ..duration = _completionPulseDuration
+        ..forward(from: 0.0);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _fillController.dispose();
+    _coinController.dispose();
+    _completionController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final targetRatio = (widget.clampedProgressBps.clamp(0, 10000)) / 10000.0;
-    final formattedPercent = MoneyFormatter.formatProgressBps(
-      widget.clampedProgressBps,
-    );
+    final displayBps = widget.isOverfunded && widget.rawProgressBps != null
+        ? widget.rawProgressBps!
+        : widget.clampedProgressBps;
+    final formattedPercent = MoneyFormatter.formatProgressBps(displayBps);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
-      label: 'Визуализация копилки: заполнено $formattedPercent',
+      label: widget.isCompleted
+          ? 'Визуализация копилки: цель достигнута, $formattedPercent'
+          : 'Визуализация копилки: заполнено $formattedPercent',
       child: RepaintBoundary(
         child: SizedBox(
           height: widget.height,
@@ -100,11 +164,40 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
               final layout = _PiggyLayout.compute(Size(width, height));
 
               return AnimatedBuilder(
-                animation: _curvedProgress,
+                animation: Listenable.merge(<Listenable>[
+                  _fillController,
+                  _coinController,
+                  _completionController,
+                ]),
                 builder: (context, _) {
-                  final animatedRatio = targetRatio * _curvedProgress.value;
-                  final wavePhase = _controller.value * math.pi * 2.2;
-                  final waveDamping = 1.0 - (_curvedProgress.value * 0.72);
+                  final animatedRatio = reducedMotion
+                      ? _targetRatio
+                      : _currentAnimatedRatio;
+                  final waveActive = !reducedMotion &&
+                      (_fillController.isAnimating ||
+                          _coinController.isAnimating);
+                  final wavePhase =
+                      (_fillController.value + _coinController.value) *
+                          math.pi *
+                          2.2;
+                  final fillDamping = 1.0 - (_curvedFill.value * 0.72);
+                  final coinRipple = _coinController.isAnimating
+                      ? math.sin(_coinController.value * math.pi) * 1.4
+                      : 0.0;
+                  final waveAmplitude = reducedMotion
+                      ? 0.0
+                      : (waveActive ? (2.2 * fillDamping + coinRipple) : 0.0);
+
+                  final coinProgress = (!reducedMotion &&
+                          _coinController.isAnimating)
+                      ? Curves.easeInCubic.transform(_coinController.value)
+                      : null;
+
+                  final completionPulse = (!reducedMotion &&
+                          _completionController.isAnimating)
+                      ? math.sin(_completionController.value * math.pi)
+                      : 0.0;
+
                   final fillYCanvas = layout.fillYInCanvas(animatedRatio);
                   final labelTop = (fillYCanvas - 8).clamp(8.0, height - 22.0);
                   final tickEndX = layout.tickEndXInCanvas;
@@ -118,18 +211,27 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                             layout: layout,
                             fillRatio: animatedRatio,
                             wavePhase: wavePhase,
-                            waveAmplitude: 2.4 * waveDamping,
+                            waveAmplitude: waveAmplitude,
+                            coinProgress: coinProgress,
+                            completionPulse: completionPulse,
+                            isCompleted: widget.isCompleted,
                           ),
                         ),
                       ),
                       // Signature live level readout aligned with the meniscus.
                       Positioned(
                         left: tickEndX + 7,
+                        right: 0,
                         top: labelTop,
-                        child: Text(
-                          formattedPercent,
-                          style: NexusTypography.monoAccent.copyWith(
-                            color: NexusColors.brightAccent,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formattedPercent,
+                            maxLines: 1,
+                            style: NexusTypography.monoAccent.copyWith(
+                              color: NexusColors.brightAccent,
+                            ),
                           ),
                         ),
                       ),
@@ -189,12 +291,18 @@ class _SculptedPiggyPainter extends CustomPainter {
     required this.fillRatio,
     required this.wavePhase,
     required this.waveAmplitude,
+    required this.coinProgress,
+    required this.completionPulse,
+    required this.isCompleted,
   });
 
   final _PiggyLayout layout;
   final double fillRatio;
   final double wavePhase;
   final double waveAmplitude;
+  final double? coinProgress;
+  final double completionPulse;
+  final bool isCompleted;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -388,15 +496,31 @@ class _SculptedPiggyPainter extends CustomPainter {
 
     canvas.restore();
 
-    // 5. Crisp 1.2px metallic hairline contour around silhouette.
+    // 5. Crisp 1.2px metallic hairline contour (+ tasteful single completion pulse).
     canvas.drawPath(
       bodyPath,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
         ..strokeJoin = StrokeJoin.round
-        ..color = Colors.white.withValues(alpha: 0.16),
+        ..color = isCompleted
+            ? NexusColors.primary.withValues(alpha: 0.42)
+            : Colors.white.withValues(alpha: 0.16),
     );
+
+    if (completionPulse > 0.01) {
+      canvas.drawPath(
+        bodyPath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..strokeJoin = StrokeJoin.round
+          ..color = NexusColors.brightAccent.withValues(
+            alpha: 0.48 * completionPulse,
+          )
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+    }
 
     // 6. Specular top studio highlight along the dorsal back and angled ear.
     final topSpecular = Path()
@@ -428,6 +552,44 @@ class _SculptedPiggyPainter extends CustomPainter {
         ..strokeWidth = 1.05
         ..color = Colors.white.withValues(alpha: 0.25),
     );
+
+    // 7b. Restrained geometric titanium-and-emerald coin dropping into top slot.
+    if (coinProgress != null) {
+      final t = coinProgress!;
+      final coinCenterY = -4.0 + (26.0 * t);
+      final coinOpacity = t < 0.72
+          ? 1.0
+          : ((1.0 - t) / 0.28).clamp(0.0, 1.0);
+      if (coinOpacity > 0.01) {
+        canvas.save();
+        // Clip cleanly at the slot lip so the coin visibly enters the slot.
+        canvas.clipRect(const Rect.fromLTRB(100, -16, 176, 26));
+        const cx = 137.0;
+        const r = 8.5;
+        canvas.drawCircle(
+          Offset(cx, coinCenterY),
+          r,
+          Paint()..color = const Color(0xFF232727).withValues(alpha: coinOpacity),
+        );
+        canvas.drawCircle(
+          Offset(cx, coinCenterY),
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4
+            ..color = NexusColors.primary.withValues(alpha: coinOpacity),
+        );
+        canvas.drawCircle(
+          Offset(cx, coinCenterY),
+          3.2,
+          Paint()
+            ..color = NexusColors.brightAccent.withValues(
+              alpha: 0.85 * coinOpacity,
+            ),
+        );
+        canvas.restore();
+      }
+    }
 
     // 8. Angular geometric tail on the left.
     final tailPath = Path()
@@ -471,7 +633,7 @@ class _SculptedPiggyPainter extends CustomPainter {
     );
     canvas.drawCircle(
       Offset(_PiggyLayout.tickStartX, fillY),
-      2.2,
+      isCompleted ? 2.8 : 2.2,
       Paint()..color = NexusColors.brightAccent,
     );
 
@@ -479,30 +641,28 @@ class _SculptedPiggyPainter extends CustomPainter {
   }
 
   Path _buildPiggyBodyPath() {
-    // Fuller, lower-slung faceted torso (y = 32..144) with short sleek feet
-    // (y = 144..156) so 25% fill visibly occupies the lower quarter of the torso.
     return Path()
-      ..moveTo(74, 32) // Top-left shoulder
-      ..lineTo(174, 32) // Dorsal back before ear
-      ..lineTo(194, 12) // Angled geometric ear tip
-      ..lineTo(207, 36) // Ear front base
-      ..lineTo(223, 52) // Forehead bevel
-      ..lineTo(224, 72) // Upper snout junction
-      ..lineTo(243, 76) // Snout top edge
-      ..lineTo(243, 102) // Snout bottom edge
-      ..lineTo(224, 106) // Lower snout junction
-      ..lineTo(216, 128) // Jaw bevel
-      ..lineTo(198, 141) // Front chest to short foot
-      ..lineTo(198, 156) // Front foot outer
-      ..lineTo(173, 156) // Front foot sole
-      ..lineTo(169, 144) // Front foot inner
-      ..lineTo(111, 144) // Lower torso belly
-      ..lineTo(107, 156) // Back foot inner
-      ..lineTo(82, 156) // Back foot sole
-      ..lineTo(82, 141) // Back foot outer
-      ..lineTo(62, 126) // Rear lower bevel
-      ..lineTo(50, 98) // Rear flank
-      ..lineTo(50, 58) // Upper rear flank
+      ..moveTo(74, 32)
+      ..lineTo(174, 32)
+      ..lineTo(194, 12)
+      ..lineTo(207, 36)
+      ..lineTo(223, 52)
+      ..lineTo(224, 72)
+      ..lineTo(243, 76)
+      ..lineTo(243, 102)
+      ..lineTo(224, 106)
+      ..lineTo(216, 128)
+      ..lineTo(198, 141)
+      ..lineTo(198, 156)
+      ..lineTo(173, 156)
+      ..lineTo(169, 144)
+      ..lineTo(111, 144)
+      ..lineTo(107, 156)
+      ..lineTo(82, 156)
+      ..lineTo(82, 141)
+      ..lineTo(62, 126)
+      ..lineTo(50, 98)
+      ..lineTo(50, 58)
       ..close();
   }
 
@@ -511,6 +671,9 @@ class _SculptedPiggyPainter extends CustomPainter {
     return oldDelegate.fillRatio != fillRatio ||
         oldDelegate.wavePhase != wavePhase ||
         oldDelegate.waveAmplitude != waveAmplitude ||
+        oldDelegate.coinProgress != coinProgress ||
+        oldDelegate.completionPulse != completionPulse ||
+        oldDelegate.isCompleted != isCompleted ||
         oldDelegate.layout.scale != layout.scale;
   }
 }

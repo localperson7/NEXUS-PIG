@@ -13,6 +13,10 @@ import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
+import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
+import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
+import 'package:nexus_pig/src/rust/api/savings.dart'
+    show CurrencyDto, TransactionKindDto;
 
 /// Root Flutter application widget for NEXUS PIG.
 class NexusPigApp extends StatefulWidget {
@@ -46,8 +50,11 @@ class _NexusPigAppState extends State<NexusPigApp> {
   void initState() {
     super.initState();
     if (widget.controller == null) {
+      final repo = _InMemoryGoalsRepository();
+      final txRepo = _InMemoryTransactionsRepository(repo);
       _ownedController = GoalsController(
-        repository: _InMemoryGoalsRepository(),
+        repository: repo,
+        transactionsRepository: txRepo,
         imageStore: const _NoopGoalImageStore(),
         engine: widget.engine ?? const RustSavingsEngine(),
       );
@@ -84,7 +91,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
   }
 }
 
-/// Top-level Stage 02 shell coordinating the "Главная" and "Цели" tabs.
+/// Top-level Stage 03 shell coordinating the "Главная" and "Цели" tabs.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -232,6 +239,179 @@ class _InMemoryGoalsRepository implements GoalsRepository {
 
   @override
   Future<void> close() async {}
+}
+
+class _InMemoryTransactionsRepository implements TransactionsRepository {
+  _InMemoryTransactionsRepository(this._goalsRepo);
+
+  final _InMemoryGoalsRepository _goalsRepo;
+  final List<SavingsTransaction> _entries = <SavingsTransaction>[];
+
+  @override
+  Future<List<SavingsTransaction>> listRecentForGoal(
+    String goalId, {
+    int limit = 20,
+  }) async {
+    final matching = _entries
+        .where((e) => e.goalId == goalId)
+        .toList(growable: false)
+        .reversed
+        .take(limit)
+        .toList(growable: false);
+    return List<SavingsTransaction>.unmodifiable(matching);
+  }
+
+  @override
+  Future<List<SavingsTransaction>> listChronologicalForGoal(
+    String goalId,
+  ) async {
+    return List<SavingsTransaction>.unmodifiable(
+      _entries.where((e) => e.goalId == goalId),
+    );
+  }
+
+  @override
+  Future<TransactionCommitResult> recordTransaction({
+    required String goalId,
+    required TransactionKindDto kind,
+    required String rawAmount,
+    required CurrencyDto requestedCurrency,
+    String? rawNote,
+    required String idempotencyKey,
+    required SavingsCalculationEngine engine,
+    DateTime? timestamp,
+  }) async {
+    final existing = _entries.where(
+      (e) => e.goalId == goalId && e.idempotencyKey == idempotencyKey,
+    );
+    final goal = await _goalsRepo.getGoalById(goalId);
+    if (goal == null) {
+      throw StateError('Goal not found: $goalId');
+    }
+
+    if (existing.isNotEmpty) {
+      final progress = engine.computeGoalProgress(
+        savedMinor: goal.savedMinor,
+        targetMinor: goal.targetMinor,
+        currency: goal.currency,
+      );
+      return TransactionCommitResult(
+        transaction: existing.first,
+        updatedGoal: goal,
+        progress: progress,
+        wasDuplicate: true,
+      );
+    }
+
+    final validated = engine.validateTransaction(
+      rawAmount: rawAmount,
+      kind: kind,
+      goalCurrency: goal.currency,
+      requestedCurrency: requestedCurrency,
+      currentSavedMinor: goal.savedMinor,
+      targetMinor: goal.targetMinor,
+      rawNote: rawNote,
+    );
+
+    final now = timestamp ?? DateTime.now();
+    final tx = SavingsTransaction(
+      id: SavingsGoal.generateId(),
+      goalId: goalId,
+      kind: validated.kind,
+      amountMinor: validated.amountMinor,
+      currency: validated.currency,
+      note: validated.normalizedNote,
+      createdAt: now,
+      idempotencyKey: idempotencyKey,
+    );
+    _entries.add(tx);
+
+    final updated = await _goalsRepo.updateGoal(
+      goal.copyWith(
+        savedMinor: validated.resultingProgress.savedMinor,
+        updatedAt: now,
+      ),
+    );
+
+    return TransactionCommitResult(
+      transaction: tx,
+      updatedGoal: updated,
+      progress: validated.resultingProgress,
+      wasDuplicate: false,
+    );
+  }
+
+  @override
+  Future<TransactionCommitResult> reverseTransaction({
+    required String goalId,
+    required String targetTransactionId,
+    String? rawNote,
+    required String idempotencyKey,
+    required SavingsCalculationEngine engine,
+    DateTime? timestamp,
+  }) async {
+    final goal = await _goalsRepo.getGoalById(goalId);
+    if (goal == null) {
+      throw StateError('Goal not found: $goalId');
+    }
+
+    final existing = _entries.where(
+      (e) => e.goalId == goalId && e.idempotencyKey == idempotencyKey,
+    );
+    if (existing.isNotEmpty) {
+      final progress = engine.computeGoalProgress(
+        savedMinor: goal.savedMinor,
+        targetMinor: goal.targetMinor,
+        currency: goal.currency,
+      );
+      return TransactionCommitResult(
+        transaction: existing.first,
+        updatedGoal: goal,
+        progress: progress,
+        wasDuplicate: true,
+      );
+    }
+
+    final ledger = await listChronologicalForGoal(goalId);
+    final plan = engine.planTransactionReversal(
+      goalId: goalId,
+      targetMinor: goal.targetMinor,
+      goalCurrency: goal.currency,
+      entries: ledger.map((e) => e.toLedgerEntryDto()).toList(growable: false),
+      targetTransactionId: targetTransactionId,
+    );
+
+    final now = timestamp ?? DateTime.now();
+    final tx = SavingsTransaction(
+      id: SavingsGoal.generateId(),
+      goalId: goalId,
+      kind: plan.reversalKind,
+      amountMinor: plan.amountMinor,
+      currency: plan.currency,
+      note: rawNote,
+      createdAt: now,
+      reversedTransactionId: plan.targetTransactionId,
+      idempotencyKey: idempotencyKey,
+    );
+    _entries.add(tx);
+
+    final updated = await _goalsRepo.updateGoal(
+      goal.copyWith(
+        savedMinor: plan.resultingProgress.savedMinor,
+        updatedAt: now,
+      ),
+    );
+
+    return TransactionCommitResult(
+      transaction: tx,
+      updatedGoal: updated,
+      progress: plan.resultingProgress,
+      wasDuplicate: false,
+    );
+  }
+
+  @override
+  Future<void> reconcileGoalBalances(SavingsCalculationEngine engine) async {}
 }
 
 class _NoopGoalImageStore implements GoalImageStore {
