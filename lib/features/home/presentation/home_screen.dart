@@ -37,6 +37,7 @@ class HomeScreen extends StatefulWidget {
     required this.onSettingsTap,
     required this.onOpenGoalsTab,
     required this.onShowMessage,
+    this.onOpenPlanner,
   });
 
   final GoalsController controller;
@@ -45,6 +46,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback onSettingsTap;
   final VoidCallback onOpenGoalsTab;
   final ValueChanged<String> onShowMessage;
+  final ValueChanged<SavingsGoal>? onOpenPlanner;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -81,8 +83,9 @@ class _HomeScreenState extends State<HomeScreen> {
     required SavingsGoal goal,
     required TransactionKindDto kind,
   }) async {
-    final wasCompletedBefore =
-        widget.controller.progressForGoal(goal).isCompleted;
+    final wasCompletedBefore = widget.controller
+        .progressForGoal(goal)
+        .isCompleted;
     final result = await showSavingsTransactionSheet(
       context: context,
       controller: widget.controller,
@@ -100,8 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isFeatured && !result.wasDuplicate) {
         setState(() => _depositAnimationToken++);
       }
-      final justCompleted =
-          !wasCompletedBefore && result.progress.isCompleted;
+      final justCompleted = !wasCompletedBefore && result.progress.isCompleted;
       if (justCompleted) {
         try {
           await HapticFeedback.mediumImpact();
@@ -210,8 +212,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: widget.controller.hasGoals
                     ? _buildRealGoalsHome(context, piggyHeight)
                     : widget.controller.isDemoPreviewActive
-                        ? _buildDemoPreviewHome(context, piggyHeight)
-                        : _buildEmptyStateHome(context, piggyHeight),
+                    ? _buildDemoPreviewHome(context, piggyHeight)
+                    : _buildEmptyStateHome(context, piggyHeight),
               ),
             ),
           ),
@@ -334,7 +336,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildDemoPreviewHome(BuildContext context, double piggyHeight) {
-    final demo = DemoSavingsRepository(widget.controller.engine).loadDashboard();
+    final demo = DemoSavingsRepository(widget.controller.engine)
+        .loadDashboard();
     final summary = demo.summary;
     final savedNumber = MoneyFormatter.formatNumberOnly(
       summary.totalSavedMinor,
@@ -606,8 +609,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   freshness: rateFreshness!,
                   isRefreshing: widget.exchangeRateController.isRefreshing,
                   lastError: widget.exchangeRateController.lastError,
-                  onRefresh: () =>
-                      widget.exchangeRateController.refreshRates(),
+                  onRefresh: () => widget.exchangeRateController.refreshRates(),
                   onResetToNative: () => widget.exchangeRateController
                       .setDisplayCurrencyOverride(null),
                 ),
@@ -690,6 +692,21 @@ class _HomeScreenState extends State<HomeScreen> {
             onSeeAllTap: widget.onOpenGoalsTab,
           ),
         ),
+        if (widget.onOpenPlanner != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('home-open-planner'),
+              style: TextButton.styleFrom(
+                foregroundColor: NexusColors.textSecondary,
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              onPressed: () => widget.onOpenPlanner!(featured),
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: const Text('План накоплений'),
+            ),
+          ),
         const SizedBox(height: NexusSpacing.xxl),
 
         StaggeredEntrance(
@@ -791,10 +808,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(
           child: Text(
             'Локальный виртуальный трекер · Данные хранятся только на устройстве',
-            style: NexusTypography.caption.copyWith(
-              fontSize: 12,
-              height: 1.35,
-            ),
+            style: NexusTypography.caption.copyWith(fontSize: 12, height: 1.35),
           ),
         ),
       ],

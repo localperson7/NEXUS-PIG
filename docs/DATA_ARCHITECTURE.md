@@ -1,4 +1,4 @@
-# NEXUS PIG — Local-First Data Architecture (Stages 02–04)
+# NEXUS PIG — Local-First Data Architecture (Stages 02–05)
 
 ## 1. Privacy & Local-First Guarantees
 
@@ -14,12 +14,12 @@
 - **Engine:** `sqflite` on Android/iOS; `sqflite_common_ffi` on Linux, Windows, macOS, and unit/integration tests (`GoalsDatabase.ensurePlatformFactoryInitialized()`).
 - **Default Location:** `<ApplicationSupportDirectory>/nexus_pig_goals.db` (resolved via `path_provider`), or an explicit `customPath` for isolated tests.
 - **Connection Pragmas:**
-  - `PRAGMA foreign_keys = ON;` (enforces `ON DELETE CASCADE` from `goals` to `transactions` and reversal self-references)
+  - `PRAGMA foreign_keys = ON;` (cascades explicit goal deletion to ledger rows and plan revisions, and enforces reversal self-references)
   - `PRAGMA journal_mode = WAL;` (enabled on file-backed databases, gracefully skipped for `:memory:`).
 
 ---
 
-## 3. Schema Evolution (`v1 -> v2 -> v3`)
+## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4`)
 
 ### Schema Version 1 (`goals` — Stage 02)
 
@@ -97,8 +97,8 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 ```
 
 ### Migration Guarantees
-- `GoalsDatabase.schemaVersion` is currently `3`.
-- Upgrades (`v1 -> v2`, `v2 -> v3`, and fresh `v1 -> v3`) run incrementally inside SQLite's upgrade transaction, preserving 100% of existing `goals` and `transactions` rows untouched.
+- `GoalsDatabase.schemaVersion` is currently `4`.
+- Upgrades run incrementally inside SQLite's upgrade transaction. The v4 migration creates `savings_plans` and preserves all existing goals, images, ledger rows and cached rates.
 - Downgrades (`onDowngrade`) are explicitly blocked with an `UnsupportedError` to prevent silent data loss.
 
 ---
@@ -131,3 +131,13 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 
 Implemented by `LocalGoalImageStore` under `<ApplicationSupportDirectory>/goal_images/`:
 - Magic-byte validation (PNG, JPEG, WEBP, GIF), max 15 MB, atomic `.tmp -> rename`, path-traversal prevention, graceful `null` resolution for missing files, rollback on DB write failure, and reference-counted deletion only after DB commit.
+
+---
+
+## 7. Savings Planner (Stage 05)
+
+- **Calendar.** Rust's `engine/planner.rs` uses Gregorian civil dates and Dart passes calendar components as `YYYYMMDD`. The start date sets the daily, weekly or monthly anchor. Weekly dates keep that weekday. Monthly dates use the original day of the month, clamped independently to the last day of each shorter month. Today's date and the deadline are inclusive when scheduled. Missed dates are excluded from the updated recommendation. An unfinished goal with no opportunities has no feasible schedule under those settings.
+- **Exact installments.** Rust divides the outstanding minor-unit balance by the number of opportunities. The first remainder-count dates use the rounded-up quotient, and the other dates use the lower quotient. For example, 100 units across three dates become 34, 33 and 33. If the amount is smaller than the number of dates, later dates require zero. The screen shows the precise split and the next amount. A completed or overfunded goal requires zero additional savings.
+- **Saved revisions.** Schema v4 stores immutable revisions keyed by goal ID and revision number. Each revision contains a UUID, creation timestamp, local baseline date, starting balance and target in the native currency, the schedule rule version, start date, deadline, frequency, original regular amount, link to the goal deadline, and a stable ledger transaction ID marking the cutoff. Explicit edits append a revision. Explicit goal deadline updates and revision insertion share one SQLite transaction. Preview concurrency checks prevent applying an outdated balance, configuration or goal deadline. The goal foreign key cascades on deletion.
+- **Original and updated calculations.** The accepted revision is the baseline for comparison. The updated recommendation uses the current balance, target, date and eligible schedule. An explicitly separate deadline stays with the plan. When a plan follows the goal's deadline, a later goal deadline edit applies to the recommendation. Removing that linked deadline leaves the original revision available and requires selecting a new date for the recommendation. If a zero-balance goal changes native currencies before any transaction, the old revision remains stored and the user can create a replacement in the new currency.
+- **Real progress.** SQLite supplies signed post-baseline ledger rows by stable cutoff, including converted deposits, withdrawals and compensating entries in the original accounting currency. Rust compares cumulative actual savings with the accepted schedule. Today's planned amount is the end-of-day reference. A scheduled installment becomes overdue on the following calendar day. The graph samples long planned schedules, keeps actual daily balance changes, and uses distinct renderings and explicit labels for the two series.

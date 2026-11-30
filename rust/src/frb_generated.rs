@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1538911435;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -531950273;
 
 // Section: executor
 
@@ -74,6 +74,36 @@ fn wire__crate__api__savings__build_cbu_rate_pairs_api_impl(
             transform_result_sse::<_, String>((move || {
                 let output_ok =
                     crate::api::savings::build_cbu_rate_pairs_api(api_usd_to_uzs, api_eur_to_uzs)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__planner__calculate_savings_plan_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "calculate_savings_plan_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <crate::api::planner::PlannerInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::planner::calculate_savings_plan_api(api_input)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -320,6 +350,37 @@ fn wire__crate__api__savings__engine_version_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::savings::engine_version())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__planner__evaluate_savings_plan_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "evaluate_savings_plan_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input =
+                <crate::api::planner::PlannerProgressInputDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::planner::evaluate_savings_plan_api(api_input)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -768,6 +829,34 @@ impl SseDecode for Vec<crate::api::savings::LedgerEntryDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::planner::PlannerPointDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::planner::PlannerPointDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::planner::PlannerTransactionDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::planner::PlannerTransactionDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -817,6 +906,164 @@ impl SseDecode for Option<String> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for Option<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<i32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerFrequencyDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::planner::PlannerFrequencyDto::Daily,
+            1 => crate::api::planner::PlannerFrequencyDto::Weekly,
+            2 => crate::api::planner::PlannerFrequencyDto::Monthly,
+            _ => unreachable!("Invalid variant for PlannerFrequencyDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_targetMinor = <i64>::sse_decode(deserializer);
+        let mut var_savedMinor = <i64>::sse_decode(deserializer);
+        let mut var_currency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_today = <i32>::sse_decode(deserializer);
+        let mut var_startDate = <i32>::sse_decode(deserializer);
+        let mut var_deadline = <i32>::sse_decode(deserializer);
+        let mut var_frequency =
+            <crate::api::planner::PlannerFrequencyDto>::sse_decode(deserializer);
+        return crate::api::planner::PlannerInputDto {
+            target_minor: var_targetMinor,
+            saved_minor: var_savedMinor,
+            currency: var_currency,
+            today: var_today,
+            start_date: var_startDate,
+            deadline: var_deadline,
+            frequency: var_frequency,
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerPointDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_date = <i32>::sse_decode(deserializer);
+        let mut var_amountMinor = <i64>::sse_decode(deserializer);
+        return crate::api::planner::PlannerPointDto {
+            date: var_date,
+            amount_minor: var_amountMinor,
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerProgressDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_plannedMinor = <i64>::sse_decode(deserializer);
+        let mut var_actualMinor = <i64>::sse_decode(deserializer);
+        let mut var_differenceMinor = <i64>::sse_decode(deserializer);
+        let mut var_status = <crate::api::planner::PlannerStatusDto>::sse_decode(deserializer);
+        let mut var_planned = <Vec<crate::api::planner::PlannerPointDto>>::sse_decode(deserializer);
+        let mut var_actual = <Vec<crate::api::planner::PlannerPointDto>>::sse_decode(deserializer);
+        return crate::api::planner::PlannerProgressDto {
+            planned_minor: var_plannedMinor,
+            actual_minor: var_actualMinor,
+            difference_minor: var_differenceMinor,
+            status: var_status,
+            planned: var_planned,
+            actual: var_actual,
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerProgressInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_baseline = <crate::api::planner::PlannerInputDto>::sse_decode(deserializer);
+        let mut var_currentDate = <i32>::sse_decode(deserializer);
+        let mut var_currentTargetMinor = <i64>::sse_decode(deserializer);
+        let mut var_currentSavedMinor = <i64>::sse_decode(deserializer);
+        let mut var_transactions =
+            <Vec<crate::api::planner::PlannerTransactionDto>>::sse_decode(deserializer);
+        return crate::api::planner::PlannerProgressInputDto {
+            baseline: var_baseline,
+            current_date: var_currentDate,
+            current_target_minor: var_currentTargetMinor,
+            current_saved_minor: var_currentSavedMinor,
+            transactions: var_transactions,
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerRecommendationDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_remainingMinor = <i64>::sse_decode(deserializer);
+        let mut var_contributionCount = <u32>::sse_decode(deserializer);
+        let mut var_regularMinor = <i64>::sse_decode(deserializer);
+        let mut var_regularCount = <u32>::sse_decode(deserializer);
+        let mut var_finalMinor = <i64>::sse_decode(deserializer);
+        let mut var_nextDate = <Option<i32>>::sse_decode(deserializer);
+        let mut var_nextMinor = <i64>::sse_decode(deserializer);
+        let mut var_isComplete = <bool>::sse_decode(deserializer);
+        let mut var_isOverfunded = <bool>::sse_decode(deserializer);
+        let mut var_isFeasible = <bool>::sse_decode(deserializer);
+        let mut var_isDeadlinePassed = <bool>::sse_decode(deserializer);
+        let mut var_schedule =
+            <Vec<crate::api::planner::PlannerPointDto>>::sse_decode(deserializer);
+        return crate::api::planner::PlannerRecommendationDto {
+            remaining_minor: var_remainingMinor,
+            contribution_count: var_contributionCount,
+            regular_minor: var_regularMinor,
+            regular_count: var_regularCount,
+            final_minor: var_finalMinor,
+            next_date: var_nextDate,
+            next_minor: var_nextMinor,
+            is_complete: var_isComplete,
+            is_overfunded: var_isOverfunded,
+            is_feasible: var_isFeasible,
+            is_deadline_passed: var_isDeadlinePassed,
+            schedule: var_schedule,
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerStatusDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::planner::PlannerStatusDto::OnTrack,
+            1 => crate::api::planner::PlannerStatusDto::Ahead,
+            2 => crate::api::planner::PlannerStatusDto::Behind,
+            3 => crate::api::planner::PlannerStatusDto::Completed,
+            4 => crate::api::planner::PlannerStatusDto::DeadlinePassed,
+            _ => unreachable!("Invalid variant for PlannerStatusDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::planner::PlannerTransactionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_date = <i32>::sse_decode(deserializer);
+        let mut var_deltaMinor = <i64>::sse_decode(deserializer);
+        return crate::api::planner::PlannerTransactionDto {
+            date: var_date,
+            delta_minor: var_deltaMinor,
+        };
     }
 }
 
@@ -994,34 +1241,40 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__savings__build_cbu_rate_pairs_api_impl(ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__savings__compute_goal_progress_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__savings__compute_portfolio_summary_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__savings__convert_goal_display_api_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__savings__convert_minor_amount_api_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__savings__currency_metadata_impl(ptr, rust_vec_len, data_len),
-        7 => {
+        2 => {
+            wire__crate__api__planner__calculate_savings_plan_api_impl(ptr, rust_vec_len, data_len)
+        }
+        3 => wire__crate__api__savings__compute_goal_progress_impl(ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__savings__compute_portfolio_summary_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__savings__convert_goal_display_api_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__savings__convert_minor_amount_api_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__savings__currency_metadata_impl(ptr, rust_vec_len, data_len),
+        8 => {
             wire__crate__api__savings__demo_featured_goal_progress_impl(ptr, rust_vec_len, data_len)
         }
-        8 => wire__crate__api__savings__engine_version_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__savings__parse_target_amount_api_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__savings__plan_transaction_reversal_api_impl(
+        9 => wire__crate__api__savings__engine_version_impl(ptr, rust_vec_len, data_len),
+        10 => {
+            wire__crate__api__planner__evaluate_savings_plan_api_impl(ptr, rust_vec_len, data_len)
+        }
+        11 => wire__crate__api__savings__parse_target_amount_api_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__savings__plan_transaction_reversal_api_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        11 => wire__crate__api__savings__replay_goal_ledger_api_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__savings__validate_and_preview_new_goal_impl(
+        13 => wire__crate__api__savings__replay_goal_ledger_api_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__savings__validate_and_preview_new_goal_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__savings__validate_cross_currency_deposit_api_impl(
+        15 => wire__crate__api__savings__validate_cross_currency_deposit_api_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        14 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1193,6 +1446,200 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::NewGoalValidationDto
     for crate::api::savings::NewGoalValidationDto
 {
     fn into_into_dart(self) -> crate::api::savings::NewGoalValidationDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerFrequencyDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Daily => 0.into_dart(),
+            Self::Weekly => 1.into_dart(),
+            Self::Monthly => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerFrequencyDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerFrequencyDto>
+    for crate::api::planner::PlannerFrequencyDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerFrequencyDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.target_minor.into_into_dart().into_dart(),
+            self.saved_minor.into_into_dart().into_dart(),
+            self.currency.into_into_dart().into_dart(),
+            self.today.into_into_dart().into_dart(),
+            self.start_date.into_into_dart().into_dart(),
+            self.deadline.into_into_dart().into_dart(),
+            self.frequency.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerInputDto>
+    for crate::api::planner::PlannerInputDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerPointDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.date.into_into_dart().into_dart(),
+            self.amount_minor.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerPointDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerPointDto>
+    for crate::api::planner::PlannerPointDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerPointDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerProgressDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.planned_minor.into_into_dart().into_dart(),
+            self.actual_minor.into_into_dart().into_dart(),
+            self.difference_minor.into_into_dart().into_dart(),
+            self.status.into_into_dart().into_dart(),
+            self.planned.into_into_dart().into_dart(),
+            self.actual.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerProgressDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerProgressDto>
+    for crate::api::planner::PlannerProgressDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerProgressDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerProgressInputDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.baseline.into_into_dart().into_dart(),
+            self.current_date.into_into_dart().into_dart(),
+            self.current_target_minor.into_into_dart().into_dart(),
+            self.current_saved_minor.into_into_dart().into_dart(),
+            self.transactions.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerProgressInputDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerProgressInputDto>
+    for crate::api::planner::PlannerProgressInputDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerProgressInputDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerRecommendationDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.remaining_minor.into_into_dart().into_dart(),
+            self.contribution_count.into_into_dart().into_dart(),
+            self.regular_minor.into_into_dart().into_dart(),
+            self.regular_count.into_into_dart().into_dart(),
+            self.final_minor.into_into_dart().into_dart(),
+            self.next_date.into_into_dart().into_dart(),
+            self.next_minor.into_into_dart().into_dart(),
+            self.is_complete.into_into_dart().into_dart(),
+            self.is_overfunded.into_into_dart().into_dart(),
+            self.is_feasible.into_into_dart().into_dart(),
+            self.is_deadline_passed.into_into_dart().into_dart(),
+            self.schedule.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerRecommendationDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerRecommendationDto>
+    for crate::api::planner::PlannerRecommendationDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerRecommendationDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerStatusDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::OnTrack => 0.into_dart(),
+            Self::Ahead => 1.into_dart(),
+            Self::Behind => 2.into_dart(),
+            Self::Completed => 3.into_dart(),
+            Self::DeadlinePassed => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerStatusDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerStatusDto>
+    for crate::api::planner::PlannerStatusDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerStatusDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::planner::PlannerTransactionDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.date.into_into_dart().into_dart(),
+            self.delta_minor.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::planner::PlannerTransactionDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::planner::PlannerTransactionDto>
+    for crate::api::planner::PlannerTransactionDto
+{
+    fn into_into_dart(self) -> crate::api::planner::PlannerTransactionDto {
         self
     }
 }
@@ -1471,6 +1918,26 @@ impl SseEncode for Vec<crate::api::savings::LedgerEntryDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::planner::PlannerPointDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::planner::PlannerPointDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::planner::PlannerTransactionDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::planner::PlannerTransactionDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1508,6 +1975,125 @@ impl SseEncode for Option<String> {
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for Option<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <i32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerFrequencyDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::planner::PlannerFrequencyDto::Daily => 0,
+                crate::api::planner::PlannerFrequencyDto::Weekly => 1,
+                crate::api::planner::PlannerFrequencyDto::Monthly => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.target_minor, serializer);
+        <i64>::sse_encode(self.saved_minor, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.currency, serializer);
+        <i32>::sse_encode(self.today, serializer);
+        <i32>::sse_encode(self.start_date, serializer);
+        <i32>::sse_encode(self.deadline, serializer);
+        <crate::api::planner::PlannerFrequencyDto>::sse_encode(self.frequency, serializer);
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerPointDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.date, serializer);
+        <i64>::sse_encode(self.amount_minor, serializer);
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerProgressDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.planned_minor, serializer);
+        <i64>::sse_encode(self.actual_minor, serializer);
+        <i64>::sse_encode(self.difference_minor, serializer);
+        <crate::api::planner::PlannerStatusDto>::sse_encode(self.status, serializer);
+        <Vec<crate::api::planner::PlannerPointDto>>::sse_encode(self.planned, serializer);
+        <Vec<crate::api::planner::PlannerPointDto>>::sse_encode(self.actual, serializer);
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerProgressInputDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::planner::PlannerInputDto>::sse_encode(self.baseline, serializer);
+        <i32>::sse_encode(self.current_date, serializer);
+        <i64>::sse_encode(self.current_target_minor, serializer);
+        <i64>::sse_encode(self.current_saved_minor, serializer);
+        <Vec<crate::api::planner::PlannerTransactionDto>>::sse_encode(
+            self.transactions,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerRecommendationDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.remaining_minor, serializer);
+        <u32>::sse_encode(self.contribution_count, serializer);
+        <i64>::sse_encode(self.regular_minor, serializer);
+        <u32>::sse_encode(self.regular_count, serializer);
+        <i64>::sse_encode(self.final_minor, serializer);
+        <Option<i32>>::sse_encode(self.next_date, serializer);
+        <i64>::sse_encode(self.next_minor, serializer);
+        <bool>::sse_encode(self.is_complete, serializer);
+        <bool>::sse_encode(self.is_overfunded, serializer);
+        <bool>::sse_encode(self.is_feasible, serializer);
+        <bool>::sse_encode(self.is_deadline_passed, serializer);
+        <Vec<crate::api::planner::PlannerPointDto>>::sse_encode(self.schedule, serializer);
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerStatusDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::planner::PlannerStatusDto::OnTrack => 0,
+                crate::api::planner::PlannerStatusDto::Ahead => 1,
+                crate::api::planner::PlannerStatusDto::Behind => 2,
+                crate::api::planner::PlannerStatusDto::Completed => 3,
+                crate::api::planner::PlannerStatusDto::DeadlinePassed => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::planner::PlannerTransactionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.date, serializer);
+        <i64>::sse_encode(self.delta_minor, serializer);
     }
 }
 

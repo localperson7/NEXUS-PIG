@@ -5,8 +5,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// Local-first SQLite database manager for NEXUS PIG goals, transactions, and
-/// cached official exchange rates.
+/// Local-first SQLite database manager for goals, transactions, cached exchange
+/// rates, and savings plans.
 ///
 /// ## Schema Version 1 (Stage 02)
 /// Stores user savings goals strictly on the local device (`goals` table):
@@ -31,6 +31,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// inventing historical rates) and creates the `exchange_rates` cache table
 /// storing exact rational pairs (`rate_numerator / rate_denominator`).
 ///
+/// ## Schema Version 4 (Stage 05)
+/// Stores immutable savings plan revisions separately from the ledger.
+/// Each goal owns its plan revisions through a cascading foreign key.
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
@@ -42,7 +46,7 @@ class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -67,6 +71,9 @@ class GoalsDatabase {
 
   /// Table name for cached rational exchange-rate pairs (introduced in v3).
   static const String exchangeRatesTable = 'exchange_rates';
+
+  /// Table name for per-goal savings plan revisions (introduced in v4).
+  static const String savingsPlansTable = 'savings_plans';
 
   static bool _ffiInitialized = false;
 
@@ -157,6 +164,30 @@ class GoalsDatabase {
     await _createGoalsSchemaV1(db);
     await _createTransactionsSchemaV2(db);
     await _migrateToSchemaV3(db);
+    await _createSavingsPlansSchemaV4(db);
+  }
+
+  static Future<void> _createSavingsPlansSchemaV4(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $savingsPlansTable (
+        id TEXT PRIMARY KEY NOT NULL,
+        goal_id TEXT NOT NULL REFERENCES $goalsTable(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL CHECK(revision > 0),
+        created_at_ms INTEGER NOT NULL,
+        baseline_date_iso TEXT NOT NULL,
+        baseline_target_minor INTEGER NOT NULL CHECK(baseline_target_minor > 0),
+        baseline_saved_minor INTEGER NOT NULL CHECK(baseline_saved_minor >= 0),
+        currency TEXT NOT NULL CHECK(currency IN ('UZS', 'USD', 'EUR')),
+        start_date_iso TEXT NOT NULL,
+        deadline_iso TEXT NOT NULL,
+        frequency TEXT NOT NULL CHECK(frequency IN ('daily', 'weekly', 'monthly')),
+        schedule_version INTEGER NOT NULL CHECK(schedule_version > 0),
+        original_regular_minor INTEGER NOT NULL CHECK(original_regular_minor >= 0),
+        follows_goal_deadline INTEGER NOT NULL CHECK(follows_goal_deadline IN (0, 1)),
+        baseline_transaction_id TEXT,
+        UNIQUE (goal_id, revision)
+      );
+    ''');
   }
 
   static Future<void> _createGoalsSchemaV1(DatabaseExecutor db) async {
@@ -220,7 +251,9 @@ class GoalsDatabase {
   ///   all existing rows with `NULL` — never inventing historical rates).
   /// - Creates the `exchange_rates` local cache table.
   static Future<void> _migrateToSchemaV3(DatabaseExecutor db) async {
-    final tableInfo = await db.rawQuery('PRAGMA table_info($transactionsTable);');
+    final tableInfo = await db.rawQuery(
+      'PRAGMA table_info($transactionsTable);',
+    );
     final existingColumns = <String>{
       for (final row in tableInfo)
         if (row['name'] is String) row['name'] as String,
@@ -279,6 +312,7 @@ class GoalsDatabase {
       <int, Future<void> Function(Database db)>{
         2: _createTransactionsSchemaV2,
         3: _migrateToSchemaV3,
+        4: _createSavingsPlansSchemaV4,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.

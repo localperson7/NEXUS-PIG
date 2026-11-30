@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/planner.dart';
 import 'api/savings.dart';
 
 import 'dart:async';
@@ -67,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1538911435;
+  int get rustContentHash => -531950273;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -82,6 +83,10 @@ abstract class RustLibApi extends BaseApi {
   List<RatePairDto> crateApiSavingsBuildCbuRatePairsApi({
     required String usdToUzs,
     required String eurToUzs,
+  });
+
+  PlannerRecommendationDto crateApiPlannerCalculateSavingsPlanApi({
+    required PlannerInputDto input,
   });
 
   GoalProgressDto crateApiSavingsComputeGoalProgress({
@@ -121,6 +126,10 @@ abstract class RustLibApi extends BaseApi {
   GoalProgressDto crateApiSavingsDemoFeaturedGoalProgress();
 
   String crateApiSavingsEngineVersion();
+
+  PlannerProgressDto crateApiPlannerEvaluateSavingsPlanApi({
+    required PlannerProgressInputDto input,
+  });
 
   PlatformInt64 crateApiSavingsParseTargetAmountApi({
     required String rawInput,
@@ -212,6 +221,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  PlannerRecommendationDto crateApiPlannerCalculateSavingsPlanApi({
+    required PlannerInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_planner_input_dto(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_planner_recommendation_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPlannerCalculateSavingsPlanApiConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPlannerCalculateSavingsPlanApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "calculate_savings_plan_api",
+        argNames: ["input"],
+      );
+
+  @override
   GoalProgressDto crateApiSavingsComputeGoalProgress({
     required PlatformInt64 savedMinor,
     required PlatformInt64 targetMinor,
@@ -224,7 +261,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(savedMinor, serializer);
           sse_encode_i_64(targetMinor, serializer);
           sse_encode_currency_dto(currency, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_goal_progress_dto,
@@ -254,7 +291,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_goal_input_dto(goals, serializer);
           sse_encode_currency_dto(currency, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_portfolio_summary_dto,
@@ -296,7 +333,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_currency_dto(displayCurrency, serializer);
           sse_encode_i_64(rateNumerator, serializer);
           sse_encode_i_64(rateDenominator, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_converted_goal_display_dto,
@@ -350,7 +387,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_currency_dto(targetCurrency, serializer);
           sse_encode_i_64(rateNumerator, serializer);
           sse_encode_i_64(rateDenominator, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -390,7 +427,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_currency_dto(currency, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_currency_metadata_dto,
@@ -415,7 +452,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_goal_progress_dto,
@@ -440,7 +477,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -457,6 +494,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "engine_version", argNames: []);
 
   @override
+  PlannerProgressDto crateApiPlannerEvaluateSavingsPlanApi({
+    required PlannerProgressInputDto input,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_planner_progress_input_dto(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_planner_progress_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPlannerEvaluateSavingsPlanApiConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPlannerEvaluateSavingsPlanApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "evaluate_savings_plan_api",
+        argNames: ["input"],
+      );
+
+  @override
   PlatformInt64 crateApiSavingsParseTargetAmountApi({
     required String rawInput,
     required CurrencyDto currency,
@@ -467,7 +532,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(rawInput, serializer);
           sse_encode_currency_dto(currency, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -503,7 +568,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_currency_dto(goalCurrency, serializer);
           sse_encode_list_ledger_entry_dto(entries, serializer);
           sse_encode_String(targetTransactionId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_reversal_plan_dto,
@@ -549,7 +614,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(targetMinor, serializer);
           sse_encode_currency_dto(goalCurrency, serializer);
           sse_encode_list_ledger_entry_dto(entries, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_goal_progress_dto,
@@ -581,7 +646,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(rawName, serializer);
           sse_encode_String(rawTargetAmount, serializer);
           sse_encode_currency_dto(currency, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_new_goal_validation_dto,
@@ -624,7 +689,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(rateNumerator, serializer);
           sse_encode_i_64(rateDenominator, serializer);
           sse_encode_opt_String(rawNote, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_validated_cross_currency_deposit_dto,
@@ -668,7 +733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(rawName, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -708,7 +773,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(currentSavedMinor, serializer);
           sse_encode_i_64(targetMinor, serializer);
           sse_encode_opt_String(rawNote, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_validated_transaction_dto,
@@ -753,6 +818,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  PlannerInputDto dco_decode_box_autoadd_planner_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_planner_input_dto(raw);
+  }
+
+  @protected
+  PlannerProgressInputDto dco_decode_box_autoadd_planner_progress_input_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_planner_progress_input_dto(raw);
   }
 
   @protected
@@ -864,6 +949,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PlannerPointDto> dco_decode_list_planner_point_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_planner_point_dto).toList();
+  }
+
+  @protected
+  List<PlannerTransactionDto> dco_decode_list_planner_transaction_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_planner_transaction_dto)
+        .toList();
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
@@ -893,6 +994,118 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_32(raw);
+  }
+
+  @protected
+  PlannerFrequencyDto dco_decode_planner_frequency_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PlannerFrequencyDto.values[raw as int];
+  }
+
+  @protected
+  PlannerInputDto dco_decode_planner_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return PlannerInputDto(
+      targetMinor: dco_decode_i_64(arr[0]),
+      savedMinor: dco_decode_i_64(arr[1]),
+      currency: dco_decode_currency_dto(arr[2]),
+      today: dco_decode_i_32(arr[3]),
+      startDate: dco_decode_i_32(arr[4]),
+      deadline: dco_decode_i_32(arr[5]),
+      frequency: dco_decode_planner_frequency_dto(arr[6]),
+    );
+  }
+
+  @protected
+  PlannerPointDto dco_decode_planner_point_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return PlannerPointDto(
+      date: dco_decode_i_32(arr[0]),
+      amountMinor: dco_decode_i_64(arr[1]),
+    );
+  }
+
+  @protected
+  PlannerProgressDto dco_decode_planner_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return PlannerProgressDto(
+      plannedMinor: dco_decode_i_64(arr[0]),
+      actualMinor: dco_decode_i_64(arr[1]),
+      differenceMinor: dco_decode_i_64(arr[2]),
+      status: dco_decode_planner_status_dto(arr[3]),
+      planned: dco_decode_list_planner_point_dto(arr[4]),
+      actual: dco_decode_list_planner_point_dto(arr[5]),
+    );
+  }
+
+  @protected
+  PlannerProgressInputDto dco_decode_planner_progress_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return PlannerProgressInputDto(
+      baseline: dco_decode_planner_input_dto(arr[0]),
+      currentDate: dco_decode_i_32(arr[1]),
+      currentTargetMinor: dco_decode_i_64(arr[2]),
+      currentSavedMinor: dco_decode_i_64(arr[3]),
+      transactions: dco_decode_list_planner_transaction_dto(arr[4]),
+    );
+  }
+
+  @protected
+  PlannerRecommendationDto dco_decode_planner_recommendation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return PlannerRecommendationDto(
+      remainingMinor: dco_decode_i_64(arr[0]),
+      contributionCount: dco_decode_u_32(arr[1]),
+      regularMinor: dco_decode_i_64(arr[2]),
+      regularCount: dco_decode_u_32(arr[3]),
+      finalMinor: dco_decode_i_64(arr[4]),
+      nextDate: dco_decode_opt_box_autoadd_i_32(arr[5]),
+      nextMinor: dco_decode_i_64(arr[6]),
+      isComplete: dco_decode_bool(arr[7]),
+      isOverfunded: dco_decode_bool(arr[8]),
+      isFeasible: dco_decode_bool(arr[9]),
+      isDeadlinePassed: dco_decode_bool(arr[10]),
+      schedule: dco_decode_list_planner_point_dto(arr[11]),
+    );
+  }
+
+  @protected
+  PlannerStatusDto dco_decode_planner_status_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PlannerStatusDto.values[raw as int];
+  }
+
+  @protected
+  PlannerTransactionDto dco_decode_planner_transaction_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return PlannerTransactionDto(
+      date: dco_decode_i_32(arr[0]),
+      deltaMinor: dco_decode_i_64(arr[1]),
+    );
   }
 
   @protected
@@ -1022,6 +1235,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PlannerInputDto sse_decode_box_autoadd_planner_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_planner_input_dto(deserializer));
+  }
+
+  @protected
+  PlannerProgressInputDto sse_decode_box_autoadd_planner_progress_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_planner_progress_input_dto(deserializer));
   }
 
   @protected
@@ -1167,6 +1402,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PlannerPointDto> sse_decode_list_planner_point_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PlannerPointDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_planner_point_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<PlannerTransactionDto> sse_decode_list_planner_transaction_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PlannerTransactionDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_planner_transaction_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -1213,6 +1476,147 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlannerFrequencyDto sse_decode_planner_frequency_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PlannerFrequencyDto.values[inner];
+  }
+
+  @protected
+  PlannerInputDto sse_decode_planner_input_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_targetMinor = sse_decode_i_64(deserializer);
+    var var_savedMinor = sse_decode_i_64(deserializer);
+    var var_currency = sse_decode_currency_dto(deserializer);
+    var var_today = sse_decode_i_32(deserializer);
+    var var_startDate = sse_decode_i_32(deserializer);
+    var var_deadline = sse_decode_i_32(deserializer);
+    var var_frequency = sse_decode_planner_frequency_dto(deserializer);
+    return PlannerInputDto(
+      targetMinor: var_targetMinor,
+      savedMinor: var_savedMinor,
+      currency: var_currency,
+      today: var_today,
+      startDate: var_startDate,
+      deadline: var_deadline,
+      frequency: var_frequency,
+    );
+  }
+
+  @protected
+  PlannerPointDto sse_decode_planner_point_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_date = sse_decode_i_32(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    return PlannerPointDto(date: var_date, amountMinor: var_amountMinor);
+  }
+
+  @protected
+  PlannerProgressDto sse_decode_planner_progress_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_plannedMinor = sse_decode_i_64(deserializer);
+    var var_actualMinor = sse_decode_i_64(deserializer);
+    var var_differenceMinor = sse_decode_i_64(deserializer);
+    var var_status = sse_decode_planner_status_dto(deserializer);
+    var var_planned = sse_decode_list_planner_point_dto(deserializer);
+    var var_actual = sse_decode_list_planner_point_dto(deserializer);
+    return PlannerProgressDto(
+      plannedMinor: var_plannedMinor,
+      actualMinor: var_actualMinor,
+      differenceMinor: var_differenceMinor,
+      status: var_status,
+      planned: var_planned,
+      actual: var_actual,
+    );
+  }
+
+  @protected
+  PlannerProgressInputDto sse_decode_planner_progress_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_baseline = sse_decode_planner_input_dto(deserializer);
+    var var_currentDate = sse_decode_i_32(deserializer);
+    var var_currentTargetMinor = sse_decode_i_64(deserializer);
+    var var_currentSavedMinor = sse_decode_i_64(deserializer);
+    var var_transactions = sse_decode_list_planner_transaction_dto(
+      deserializer,
+    );
+    return PlannerProgressInputDto(
+      baseline: var_baseline,
+      currentDate: var_currentDate,
+      currentTargetMinor: var_currentTargetMinor,
+      currentSavedMinor: var_currentSavedMinor,
+      transactions: var_transactions,
+    );
+  }
+
+  @protected
+  PlannerRecommendationDto sse_decode_planner_recommendation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_remainingMinor = sse_decode_i_64(deserializer);
+    var var_contributionCount = sse_decode_u_32(deserializer);
+    var var_regularMinor = sse_decode_i_64(deserializer);
+    var var_regularCount = sse_decode_u_32(deserializer);
+    var var_finalMinor = sse_decode_i_64(deserializer);
+    var var_nextDate = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_nextMinor = sse_decode_i_64(deserializer);
+    var var_isComplete = sse_decode_bool(deserializer);
+    var var_isOverfunded = sse_decode_bool(deserializer);
+    var var_isFeasible = sse_decode_bool(deserializer);
+    var var_isDeadlinePassed = sse_decode_bool(deserializer);
+    var var_schedule = sse_decode_list_planner_point_dto(deserializer);
+    return PlannerRecommendationDto(
+      remainingMinor: var_remainingMinor,
+      contributionCount: var_contributionCount,
+      regularMinor: var_regularMinor,
+      regularCount: var_regularCount,
+      finalMinor: var_finalMinor,
+      nextDate: var_nextDate,
+      nextMinor: var_nextMinor,
+      isComplete: var_isComplete,
+      isOverfunded: var_isOverfunded,
+      isFeasible: var_isFeasible,
+      isDeadlinePassed: var_isDeadlinePassed,
+      schedule: var_schedule,
+    );
+  }
+
+  @protected
+  PlannerStatusDto sse_decode_planner_status_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PlannerStatusDto.values[inner];
+  }
+
+  @protected
+  PlannerTransactionDto sse_decode_planner_transaction_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_date = sse_decode_i_32(deserializer);
+    var var_deltaMinor = sse_decode_i_64(deserializer);
+    return PlannerTransactionDto(date: var_date, deltaMinor: var_deltaMinor);
   }
 
   @protected
@@ -1372,6 +1776,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_planner_input_dto(
+    PlannerInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_planner_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_planner_progress_input_dto(
+    PlannerProgressInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_planner_progress_input_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_converted_goal_display_dto(
     ConvertedGoalDisplayDto self,
     SseSerializer serializer,
@@ -1479,6 +1907,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_planner_point_dto(
+    List<PlannerPointDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_planner_point_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_planner_transaction_dto(
+    List<PlannerTransactionDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_planner_transaction_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -1520,6 +1972,116 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_String(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_planner_frequency_dto(
+    PlannerFrequencyDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_input_dto(
+    PlannerInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.targetMinor, serializer);
+    sse_encode_i_64(self.savedMinor, serializer);
+    sse_encode_currency_dto(self.currency, serializer);
+    sse_encode_i_32(self.today, serializer);
+    sse_encode_i_32(self.startDate, serializer);
+    sse_encode_i_32(self.deadline, serializer);
+    sse_encode_planner_frequency_dto(self.frequency, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_point_dto(
+    PlannerPointDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.date, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_progress_dto(
+    PlannerProgressDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.plannedMinor, serializer);
+    sse_encode_i_64(self.actualMinor, serializer);
+    sse_encode_i_64(self.differenceMinor, serializer);
+    sse_encode_planner_status_dto(self.status, serializer);
+    sse_encode_list_planner_point_dto(self.planned, serializer);
+    sse_encode_list_planner_point_dto(self.actual, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_progress_input_dto(
+    PlannerProgressInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_planner_input_dto(self.baseline, serializer);
+    sse_encode_i_32(self.currentDate, serializer);
+    sse_encode_i_64(self.currentTargetMinor, serializer);
+    sse_encode_i_64(self.currentSavedMinor, serializer);
+    sse_encode_list_planner_transaction_dto(self.transactions, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_recommendation_dto(
+    PlannerRecommendationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.remainingMinor, serializer);
+    sse_encode_u_32(self.contributionCount, serializer);
+    sse_encode_i_64(self.regularMinor, serializer);
+    sse_encode_u_32(self.regularCount, serializer);
+    sse_encode_i_64(self.finalMinor, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.nextDate, serializer);
+    sse_encode_i_64(self.nextMinor, serializer);
+    sse_encode_bool(self.isComplete, serializer);
+    sse_encode_bool(self.isOverfunded, serializer);
+    sse_encode_bool(self.isFeasible, serializer);
+    sse_encode_bool(self.isDeadlinePassed, serializer);
+    sse_encode_list_planner_point_dto(self.schedule, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_status_dto(
+    PlannerStatusDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_planner_transaction_dto(
+    PlannerTransactionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.date, serializer);
+    sse_encode_i_64(self.deltaMinor, serializer);
   }
 
   @protected

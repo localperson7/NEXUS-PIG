@@ -17,11 +17,13 @@ class GoalsScreen extends StatelessWidget {
     required this.controller,
     required this.imagePicker,
     required this.onShowMessage,
+    this.onOpenPlanner,
   });
 
   final GoalsController controller;
   final GoalImagePicker imagePicker;
   final ValueChanged<String> onShowMessage;
+  final ValueChanged<SavingsGoal>? onOpenPlanner;
 
   Future<void> _openStudio(
     BuildContext context, {
@@ -223,10 +225,11 @@ class GoalsScreen extends StatelessWidget {
                               goal: goal,
                               controller: controller,
                               onSetFeatured: () => _setFeatured(goal),
-                              onEdit: () => _openStudio(
-                                context,
-                                existingGoal: goal,
-                              ),
+                              onPlan: onOpenPlanner == null
+                                  ? null
+                                  : () => onOpenPlanner!(goal),
+                              onEdit: () =>
+                                  _openStudio(context, existingGoal: goal),
                               onDelete: () => _confirmDelete(context, goal),
                             ),
                           ),
@@ -337,6 +340,7 @@ class _GoalListCard extends StatelessWidget {
     required this.onSetFeatured,
     required this.onEdit,
     required this.onDelete,
+    required this.onPlan,
   });
 
   final SavingsGoal goal;
@@ -344,6 +348,7 @@ class _GoalListCard extends StatelessWidget {
   final VoidCallback onSetFeatured;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -537,6 +542,14 @@ class _GoalListCard extends StatelessWidget {
               spacing: NexusSpacing.xs,
               runSpacing: NexusSpacing.xs,
               children: <Widget>[
+                if (onPlan != null)
+                  _CardActionButton(
+                    key: ValueKey('goal-open-planner-${goal.id}'),
+                    icon: Icons.calendar_today_outlined,
+                    label: 'План',
+                    onTap: onPlan!,
+                    minimumHeight: 48,
+                  ),
                 if (!goal.isFeatured)
                   _CardActionButton(
                     icon: Icons.star_outline_rounded,
@@ -565,16 +578,19 @@ class _GoalListCard extends StatelessWidget {
 
 class _CardActionButton extends StatelessWidget {
   const _CardActionButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
     this.isDestructive = false,
+    this.minimumHeight = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool isDestructive;
+  final double minimumHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -582,22 +598,29 @@ class _CardActionButton extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: NexusTypography.bodySmall.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: color,
-              ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minimumHeight),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, size: 15, color: color),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: NexusTypography.bodySmall.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

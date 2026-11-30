@@ -45,6 +45,9 @@ class GoalsController extends ChangeNotifier {
 
   final DateTime Function() _clock;
 
+  /// Device calendar day shared by the deadline form and its validation.
+  DateTime get currentCalendarDate => SavingsGoal.normalizeDateOnly(_clock());
+
   bool _isLoading = false;
   String? _loadError;
   List<SavingsGoal> _goals = const <SavingsGoal>[];
@@ -542,9 +545,7 @@ class GoalsController extends ChangeNotifier {
   TransactionsRepository _requireTransactionsRepository() {
     final txRepo = transactionsRepository;
     if (txRepo == null) {
-      throw StateError(
-        'Репозиторий операций не подключён к GoalsController.',
-      );
+      throw StateError('Репозиторий операций не подключён к GoalsController.');
     }
     return txRepo;
   }
@@ -627,8 +628,7 @@ class GoalsController extends ChangeNotifier {
     }
 
     final normalized = SavingsGoal.normalizeDateOnly(deadline);
-    final now = _clock();
-    final today = DateTime.utc(now.year, now.month, now.day);
+    final today = currentCalendarDate;
 
     if (normalized.isBefore(today)) {
       throw const GoalValidationException('Дедлайн не может быть в прошлом.');

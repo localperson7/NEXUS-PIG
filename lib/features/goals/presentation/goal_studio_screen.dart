@@ -194,7 +194,8 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(
-        () => _imageError = 'Не удалось открыть выбор изображения на устройстве.',
+        () =>
+            _imageError = 'Не удалось открыть выбор изображения на устройстве.',
       );
     }
   }
@@ -210,14 +211,15 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
 
   Future<void> _pickDeadline() async {
     if (_isSubmitting) return;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final day = widget.controller.currentCalendarDate;
+    final today = DateTime(day.year, day.month, day.day);
     final lastDate = DateTime(
       today.year + GoalsController.maxDeadlineHorizonYears,
       today.month,
       today.day,
     );
-    final initial = _selectedDeadline != null &&
+    final initial =
+        _selectedDeadline != null &&
             !_selectedDeadline!.isBefore(today) &&
             !_selectedDeadline!.isAfter(lastDate)
         ? DateTime(
@@ -230,6 +232,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
+      currentDate: today,
       firstDate: today,
       lastDate: lastDate,
       helpText: 'Выберите целевую дату',
@@ -259,7 +262,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
 
   void _applyQuickDeadline({int months = 0, int years = 0}) {
     if (_isSubmitting) return;
-    final now = DateTime.now();
+    final now = widget.controller.currentCalendarDate;
     final target = DateTime(now.year + years, now.month + months, now.day);
     setState(() {
       _selectedDeadline = SavingsGoal.normalizeDateOnly(target);
@@ -534,13 +537,12 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           focusNode: _nameFocusNode,
                           enabled: !_isSubmitting,
                           maxLength: 60,
-                          buildCounter:
-                              (
-                                context, {
-                                required int currentLength,
-                                required bool isFocused,
-                                required int? maxLength,
-                              }) => null,
+                          buildCounter: (
+                            context, {
+                            required int currentLength,
+                            required bool isFocused,
+                            required int? maxLength,
+                          }) => null,
                           textInputAction: TextInputAction.next,
                           textCapitalization: TextCapitalization.sentences,
                           style: NexusTypography.titleMedium,
@@ -672,7 +674,9 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           ),
                           validator: _validateAmount,
                           decoration: _inputDecoration(
-                            hintText: isDecimalCurrency ? '1 250.00' : '17 000 000',
+                            hintText: isDecimalCurrency
+                                ? '1 250.00'
+                                : '17 000 000',
                             suffixText: currencyCode,
                           ),
                         ),
@@ -835,7 +839,8 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           style: FilledButton.styleFrom(
                             backgroundColor: NexusColors.ctaBackground,
                             foregroundColor: NexusColors.ctaForeground,
-                            disabledBackgroundColor: NexusColors.surfaceHighlight,
+                            disabledBackgroundColor:
+                                NexusColors.surfaceHighlight,
                             disabledForegroundColor: NexusColors.textMuted,
                             minimumSize: const Size(double.infinity, 50),
                             shape: const RoundedRectangleBorder(
@@ -1199,9 +1204,7 @@ class _SurfaceActionButton extends StatelessWidget {
           style: NexusTypography.bodySmall.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: isDestructive
-                ? NexusColors.error
-                : NexusColors.textPrimary,
+            color: isDestructive ? NexusColors.error : NexusColors.textPrimary,
           ),
         ),
       ),

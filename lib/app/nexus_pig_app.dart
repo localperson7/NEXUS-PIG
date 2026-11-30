@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
+import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_cache.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_provider.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
@@ -17,6 +18,9 @@ import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
+import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
+import 'package:nexus_pig/features/planner/presentation/savings_planner_screen.dart';
+import 'package:nexus_pig/features/planner/state/savings_planner_controller.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
@@ -28,6 +32,8 @@ class NexusPigApp extends StatefulWidget {
     super.key,
     this.controller,
     this.exchangeRateController,
+    this.plannerRepository,
+    this.plannerClock,
     this.imagePicker,
     this.engine,
     this.initialTabIndex = 0,
@@ -35,6 +41,8 @@ class NexusPigApp extends StatefulWidget {
 
   final GoalsController? controller;
   final ExchangeRateController? exchangeRateController;
+  final SqliteSavingsPlanRepository? plannerRepository;
+  final DateTime Function()? plannerClock;
   final GoalImagePicker? imagePicker;
   final SavingsCalculationEngine? engine;
   final int initialTabIndex;
@@ -100,10 +108,14 @@ class _NexusPigAppState extends State<NexusPigApp> {
         title: 'NEXUS PIG',
         debugShowCheckedModeBanner: false,
         theme: NexusTheme.dark,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('en'), Locale('ru')],
         home: AppShell(
           controller: _effectiveController,
           exchangeRateController: _effectiveExchangeRateController,
           imagePicker: _effectiveImagePicker,
+          plannerRepository: widget.plannerRepository,
+          plannerClock: widget.plannerClock,
           initialTabIndex: widget.initialTabIndex,
         ),
       ),
@@ -111,19 +123,23 @@ class _NexusPigAppState extends State<NexusPigApp> {
   }
 }
 
-/// Top-level Stage 04 shell coordinating the "Главная" and "Цели" tabs.
+/// Top-level shell coordinating the "Главная" and "Цели" tabs.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.controller,
     required this.exchangeRateController,
     required this.imagePicker,
+    this.plannerRepository,
+    this.plannerClock,
     this.initialTabIndex = 0,
   });
 
   final GoalsController controller;
   final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
+  final SqliteSavingsPlanRepository? plannerRepository;
+  final DateTime Function()? plannerClock;
   final int initialTabIndex;
 
   @override
@@ -146,15 +162,27 @@ class _AppShellState extends State<AppShell> {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 2),
-        ),
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
       );
   }
 
   void _showUpcomingNotice(String sectionName, String stageLabel) {
     _showSnackBar('Раздел «$sectionName» запланирован на $stageLabel.');
+  }
+
+  void _openPlanner(SavingsGoal goal) {
+    final repository = widget.plannerRepository;
+    if (repository == null) return;
+    Navigator.of(context).push<void>(
+      NexusMotion.slideUpRoute<void>(
+        (_) => _PlannerRoute(
+          goalId: goal.id,
+          repository: repository,
+          goalsController: widget.controller,
+          clock: widget.plannerClock,
+        ),
+      ),
+    );
   }
 
   @override
@@ -180,16 +208,58 @@ class _AppShellState extends State<AppShell> {
             onSettingsTap: () => _showUpcomingNotice('Настройки', 'Этап 06'),
             onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
             onShowMessage: _showSnackBar,
+            onOpenPlanner: widget.plannerRepository == null
+                ? null
+                : _openPlanner,
           ),
           GoalsScreen(
             controller: widget.controller,
             imagePicker: widget.imagePicker,
             onShowMessage: _showSnackBar,
+            onOpenPlanner: widget.plannerRepository == null
+                ? null
+                : _openPlanner,
           ),
         ],
       ),
     );
   }
+}
+
+class _PlannerRoute extends StatefulWidget {
+  const _PlannerRoute({
+    required this.goalId,
+    required this.repository,
+    required this.goalsController,
+    required this.clock,
+  });
+
+  final String goalId;
+  final SqliteSavingsPlanRepository repository;
+  final GoalsController goalsController;
+  final DateTime Function()? clock;
+
+  @override
+  State<_PlannerRoute> createState() => _PlannerRouteState();
+}
+
+class _PlannerRouteState extends State<_PlannerRoute> {
+  late final _controller = SavingsPlannerController(
+    repository: widget.repository,
+    goalsController: widget.goalsController,
+    goalId: widget.goalId,
+    clock: widget.clock,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SavingsPlannerScreen(controller: _controller);
 }
 
 class _InMemoryGoalsRepository implements GoalsRepository {

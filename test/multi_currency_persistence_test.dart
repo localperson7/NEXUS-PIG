@@ -318,7 +318,7 @@ void main() {
       expect(controller.latestEffectiveAt, DateTime.utc(2026, 4, 16));
     });
 
-    test('1. migrates a real v2 SQLite database to v3 preserving goals and legacy same-currency transactions with NULL rate columns', () async {
+    test('1. upgrades a real v2 SQLite database through v3 and v4 preserving legacy transactions with NULL rate columns', () async {
       final v2Path = p.join(tempDir.path, 'legacy_v2.db');
 
       // Manually construct a genuine Stage 03 v2 database.
@@ -385,14 +385,17 @@ void main() {
       });
       await v2Db.close();
 
-      // Open with Stage 04 GoalsDatabase (schemaVersion == 3).
+      // Open with the current schema, applying all intermediate migrations.
       final migratedDb = await GoalsDatabase.open(customPath: v2Path);
       addTearDown(migratedDb.close);
 
       final versionRows = await migratedDb.rawDatabase.rawQuery(
         'PRAGMA user_version;',
       );
-      expect(sqflite.Sqflite.firstIntValue(versionRows), 3);
+      expect(
+        sqflite.Sqflite.firstIntValue(versionRows),
+        GoalsDatabase.schemaVersion,
+      );
 
       final migratedGoalsRepo = SqliteGoalsRepository(migratedDb);
       final migratedTxRepo = SqliteTransactionsRepository(migratedDb);

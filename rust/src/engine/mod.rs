@@ -3,6 +3,7 @@
 pub mod currency;
 pub mod exchange;
 pub mod money;
+pub mod planner;
 pub mod progress;
 pub mod transactions;
 pub mod validation;

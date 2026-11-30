@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/planner.dart';
 import 'api/savings.dart';
 
 import 'dart:async';
@@ -28,6 +29,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  PlannerInputDto dco_decode_box_autoadd_planner_input_dto(dynamic raw);
+
+  @protected
+  PlannerProgressInputDto dco_decode_box_autoadd_planner_progress_input_dto(
+    dynamic raw,
+  );
 
   @protected
   ConvertedGoalDisplayDto dco_decode_converted_goal_display_dto(dynamic raw);
@@ -60,6 +72,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LedgerEntryDto> dco_decode_list_ledger_entry_dto(dynamic raw);
 
   @protected
+  List<PlannerPointDto> dco_decode_list_planner_point_dto(dynamic raw);
+
+  @protected
+  List<PlannerTransactionDto> dco_decode_list_planner_transaction_dto(
+    dynamic raw,
+  );
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -70,6 +90,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  PlannerFrequencyDto dco_decode_planner_frequency_dto(dynamic raw);
+
+  @protected
+  PlannerInputDto dco_decode_planner_input_dto(dynamic raw);
+
+  @protected
+  PlannerPointDto dco_decode_planner_point_dto(dynamic raw);
+
+  @protected
+  PlannerProgressDto dco_decode_planner_progress_dto(dynamic raw);
+
+  @protected
+  PlannerProgressInputDto dco_decode_planner_progress_input_dto(dynamic raw);
+
+  @protected
+  PlannerRecommendationDto dco_decode_planner_recommendation_dto(dynamic raw);
+
+  @protected
+  PlannerStatusDto dco_decode_planner_status_dto(dynamic raw);
+
+  @protected
+  PlannerTransactionDto dco_decode_planner_transaction_dto(dynamic raw);
 
   @protected
   PortfolioSummaryDto dco_decode_portfolio_summary_dto(dynamic raw);
@@ -107,6 +154,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlannerInputDto sse_decode_box_autoadd_planner_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlannerProgressInputDto sse_decode_box_autoadd_planner_progress_input_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ConvertedGoalDisplayDto sse_decode_converted_goal_display_dto(
@@ -147,6 +207,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PlannerPointDto> sse_decode_list_planner_point_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PlannerTransactionDto> sse_decode_list_planner_transaction_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -159,6 +229,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlannerFrequencyDto sse_decode_planner_frequency_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlannerInputDto sse_decode_planner_input_dto(SseDeserializer deserializer);
+
+  @protected
+  PlannerPointDto sse_decode_planner_point_dto(SseDeserializer deserializer);
+
+  @protected
+  PlannerProgressDto sse_decode_planner_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlannerProgressInputDto sse_decode_planner_progress_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlannerRecommendationDto sse_decode_planner_recommendation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlannerStatusDto sse_decode_planner_status_dto(SseDeserializer deserializer);
+
+  @protected
+  PlannerTransactionDto sse_decode_planner_transaction_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PortfolioSummaryDto sse_decode_portfolio_summary_dto(
@@ -202,6 +309,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_planner_input_dto(
+    PlannerInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_planner_progress_input_dto(
+    PlannerProgressInputDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_converted_goal_display_dto(
@@ -252,6 +374,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_planner_point_dto(
+    List<PlannerPointDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_planner_transaction_dto(
+    List<PlannerTransactionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -271,6 +405,57 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_planner_frequency_dto(
+    PlannerFrequencyDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_input_dto(
+    PlannerInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_point_dto(
+    PlannerPointDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_progress_dto(
+    PlannerProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_progress_input_dto(
+    PlannerProgressInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_recommendation_dto(
+    PlannerRecommendationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_status_dto(
+    PlannerStatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_planner_transaction_dto(
+    PlannerTransactionDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_portfolio_summary_dto(

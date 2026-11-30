@@ -10,6 +10,7 @@ import 'package:nexus_pig/features/goals/data/local_goal_image_store.dart';
 import 'package:nexus_pig/features/goals/data/sqlite_goals_repository.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
+import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
 import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 
@@ -46,6 +47,7 @@ Future<void> main() async {
     NexusPigApp(
       controller: controller,
       exchangeRateController: exchangeRateController,
+      plannerRepository: SqliteSavingsPlanRepository(database),
     ),
   );
 }
