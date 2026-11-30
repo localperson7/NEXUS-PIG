@@ -3,21 +3,17 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
-/// Native, quiet Stage 02 bottom navigation bar.
-///
-/// "Главная" (0) and "Цели" (1) are active interactive tabs; "История" and
-/// "Настройки" remain muted and inform the user honestly on tap.
+/// Quiet bottom navigation for the four app destinations: "Главная" (0),
+/// "Цели" (1), "История" (2) and "Настройки" (3).
 class NexusBottomNavBar extends StatelessWidget {
   const NexusBottomNavBar({
     super.key,
     required this.activeIndex,
     required this.onSelectTab,
-    required this.onUpcomingTap,
   });
 
   final int activeIndex;
   final ValueChanged<int> onSelectTab;
-  final void Function(String tabLabel, String stageLabel) onUpcomingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -58,18 +54,18 @@ class NexusBottomNavBar extends StatelessWidget {
                     child: _NavItem(
                       icon: Icons.history_rounded,
                       label: 'История',
-                      isActive: false,
-                      isEnabled: false,
-                      onTap: () => onUpcomingTap('История', 'Этап 06'),
+                      isActive: activeIndex == 2,
+                      isEnabled: true,
+                      onTap: () => onSelectTab(2),
                     ),
                   ),
                   Expanded(
                     child: _NavItem(
                       icon: Icons.settings_outlined,
                       label: 'Настройки',
-                      isActive: false,
-                      isEnabled: false,
-                      onTap: () => onUpcomingTap('Настройки', 'Этап 06'),
+                      isActive: activeIndex == 3,
+                      isEnabled: true,
+                      onTap: () => onSelectTab(3),
                     ),
                   ),
                 ],

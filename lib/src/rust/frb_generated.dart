@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/history.dart';
 import 'api/planner.dart';
 import 'api/savings.dart';
 
@@ -68,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -687741190;
+  int get rustContentHash => -1760129574;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -149,6 +150,11 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 targetMinor,
     required CurrencyDto goalCurrency,
     required List<LedgerEntryDto> entries,
+  });
+
+  List<CurrencyTotalsDto> crateApiHistorySummarizeHistoryApi({
+    required List<CurrencyTotalsDto> previous,
+    required List<HistoryMovementDto> movements,
   });
 
   NewGoalValidationDto crateApiSavingsValidateAndPreviewNewGoal({
@@ -647,6 +653,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  List<CurrencyTotalsDto> crateApiHistorySummarizeHistoryApi({
+    required List<CurrencyTotalsDto> previous,
+    required List<HistoryMovementDto> movements,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_currency_totals_dto(previous, serializer);
+          sse_encode_list_history_movement_dto(movements, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_currency_totals_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiHistorySummarizeHistoryApiConstMeta,
+        argValues: [previous, movements],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiHistorySummarizeHistoryApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "summarize_history_api",
+        argNames: ["previous", "movements"],
+      );
+
+  @override
   NewGoalValidationDto crateApiSavingsValidateAndPreviewNewGoal({
     required String rawName,
     required String rawTargetAmount,
@@ -659,7 +695,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(rawName, serializer);
           sse_encode_String(rawTargetAmount, serializer);
           sse_encode_currency_dto(currency, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_new_goal_validation_dto,
@@ -702,7 +738,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(rateNumerator, serializer);
           sse_encode_i_64(rateDenominator, serializer);
           sse_encode_opt_String(rawNote, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_validated_cross_currency_deposit_dto,
@@ -765,7 +801,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(rateNumerator, serializer);
           sse_encode_i_64(rateDenominator, serializer);
           sse_encode_opt_String(rawNote, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -813,7 +849,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(rawName, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -853,7 +889,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(currentSavedMinor, serializer);
           sse_encode_i_64(targetMinor, serializer);
           sse_encode_opt_String(rawNote, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_validated_transaction_dto,
@@ -957,6 +993,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CurrencyTotalsDto dco_decode_currency_totals_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return CurrencyTotalsDto(
+      currency: dco_decode_currency_dto(arr[0]),
+      depositsMinor: dco_decode_i_64(arr[1]),
+      withdrawalsMinor: dco_decode_i_64(arr[2]),
+      netMinor: dco_decode_i_64(arr[3]),
+      count: dco_decode_u_32(arr[4]),
+      months: dco_decode_list_month_bucket_dto(arr[5]),
+    );
+  }
+
+  @protected
   GoalInputDto dco_decode_goal_input_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -989,6 +1041,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  HistoryMovementDto dco_decode_history_movement_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return HistoryMovementDto(
+      kind: dco_decode_transaction_kind_dto(arr[0]),
+      currency: dco_decode_currency_dto(arr[1]),
+      amountMinor: dco_decode_i_64(arr[2]),
+      month: dco_decode_i_32(arr[3]),
+    );
+  }
+
+  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -1017,15 +1083,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CurrencyTotalsDto> dco_decode_list_currency_totals_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_currency_totals_dto).toList();
+  }
+
+  @protected
   List<GoalInputDto> dco_decode_list_goal_input_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_goal_input_dto).toList();
   }
 
   @protected
+  List<HistoryMovementDto> dco_decode_list_history_movement_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_history_movement_dto).toList();
+  }
+
+  @protected
   List<LedgerEntryDto> dco_decode_list_ledger_entry_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_ledger_entry_dto).toList();
+  }
+
+  @protected
+  List<MonthBucketDto> dco_decode_list_month_bucket_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_month_bucket_dto).toList();
   }
 
   @protected
@@ -1054,6 +1138,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<RatePairDto> dco_decode_list_rate_pair_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_rate_pair_dto).toList();
+  }
+
+  @protected
+  MonthBucketDto dco_decode_month_bucket_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return MonthBucketDto(
+      month: dco_decode_i_32(arr[0]),
+      depositsMinor: dco_decode_i_64(arr[1]),
+      withdrawalsMinor: dco_decode_i_64(arr[2]),
+    );
   }
 
   @protected
@@ -1407,6 +1504,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CurrencyTotalsDto sse_decode_currency_totals_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_currency = sse_decode_currency_dto(deserializer);
+    var var_depositsMinor = sse_decode_i_64(deserializer);
+    var var_withdrawalsMinor = sse_decode_i_64(deserializer);
+    var var_netMinor = sse_decode_i_64(deserializer);
+    var var_count = sse_decode_u_32(deserializer);
+    var var_months = sse_decode_list_month_bucket_dto(deserializer);
+    return CurrencyTotalsDto(
+      currency: var_currency,
+      depositsMinor: var_depositsMinor,
+      withdrawalsMinor: var_withdrawalsMinor,
+      netMinor: var_netMinor,
+      count: var_count,
+      months: var_months,
+    );
+  }
+
+  @protected
   GoalInputDto sse_decode_goal_input_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_targetMinor = sse_decode_i_64(deserializer);
@@ -1445,6 +1563,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  HistoryMovementDto sse_decode_history_movement_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_transaction_kind_dto(deserializer);
+    var var_currency = sse_decode_currency_dto(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_month = sse_decode_i_32(deserializer);
+    return HistoryMovementDto(
+      kind: var_kind,
+      currency: var_currency,
+      amountMinor: var_amountMinor,
+      month: var_month,
+    );
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
@@ -1476,6 +1611,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CurrencyTotalsDto> sse_decode_list_currency_totals_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CurrencyTotalsDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_currency_totals_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<GoalInputDto> sse_decode_list_goal_input_dto(
     SseDeserializer deserializer,
   ) {
@@ -1490,6 +1639,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<HistoryMovementDto> sse_decode_list_history_movement_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <HistoryMovementDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_history_movement_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<LedgerEntryDto> sse_decode_list_ledger_entry_dto(
     SseDeserializer deserializer,
   ) {
@@ -1499,6 +1662,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <LedgerEntryDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_ledger_entry_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<MonthBucketDto> sse_decode_list_month_bucket_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MonthBucketDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_month_bucket_dto(deserializer));
     }
     return ans_;
   }
@@ -1550,6 +1727,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_rate_pair_dto(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  MonthBucketDto sse_decode_month_bucket_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_month = sse_decode_i_32(deserializer);
+    var var_depositsMinor = sse_decode_i_64(deserializer);
+    var var_withdrawalsMinor = sse_decode_i_64(deserializer);
+    return MonthBucketDto(
+      month: var_month,
+      depositsMinor: var_depositsMinor,
+      withdrawalsMinor: var_withdrawalsMinor,
+    );
   }
 
   @protected
@@ -1966,6 +2156,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_currency_totals_dto(
+    CurrencyTotalsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_currency_dto(self.currency, serializer);
+    sse_encode_i_64(self.depositsMinor, serializer);
+    sse_encode_i_64(self.withdrawalsMinor, serializer);
+    sse_encode_i_64(self.netMinor, serializer);
+    sse_encode_u_32(self.count, serializer);
+    sse_encode_list_month_bucket_dto(self.months, serializer);
+  }
+
+  @protected
   void sse_encode_goal_input_dto(GoalInputDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.targetMinor, serializer);
@@ -1988,6 +2192,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.clampedProgressBps, serializer);
     sse_encode_bool(self.isCompleted, serializer);
     sse_encode_bool(self.isOverfunded, serializer);
+  }
+
+  @protected
+  void sse_encode_history_movement_dto(
+    HistoryMovementDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_transaction_kind_dto(self.kind, serializer);
+    sse_encode_currency_dto(self.currency, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_i_32(self.month, serializer);
   }
 
   @protected
@@ -2017,6 +2233,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_currency_totals_dto(
+    List<CurrencyTotalsDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_currency_totals_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_goal_input_dto(
     List<GoalInputDto> self,
     SseSerializer serializer,
@@ -2029,6 +2257,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_history_movement_dto(
+    List<HistoryMovementDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_history_movement_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_ledger_entry_dto(
     List<LedgerEntryDto> self,
     SseSerializer serializer,
@@ -2037,6 +2277,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_ledger_entry_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_month_bucket_dto(
+    List<MonthBucketDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_month_bucket_dto(item, serializer);
     }
   }
 
@@ -2084,6 +2336,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_rate_pair_dto(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_month_bucket_dto(
+    MonthBucketDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.month, serializer);
+    sse_encode_i_64(self.depositsMinor, serializer);
+    sse_encode_i_64(self.withdrawalsMinor, serializer);
   }
 
   @protected

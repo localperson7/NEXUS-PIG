@@ -35,6 +35,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Stores immutable savings plan revisions separately from the ledger.
 /// Each goal owns its plan revisions through a cascading foreign key.
 ///
+/// ## Schema Version 5 (Stage 06)
+/// Adds the `app_settings` preferences table and a `created_at_ms` index on
+/// the ledger for the History Studio. Financial rows are not modified.
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
@@ -46,7 +50,7 @@ class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -74,6 +78,13 @@ class GoalsDatabase {
 
   /// Table name for per-goal savings plan revisions (introduced in v4).
   static const String savingsPlansTable = 'savings_plans';
+
+  /// Key-value table for user interface preferences (introduced in v5).
+  /// Kept apart from goals, the ledger and plans.
+  static const String appSettingsTable = 'app_settings';
+
+  /// Index serving the all-goals history ordering (introduced in v5).
+  static const String transactionsCreatedIndex = 'idx_transactions_created';
 
   static bool _ffiInitialized = false;
 
@@ -165,6 +176,25 @@ class GoalsDatabase {
     await _createTransactionsSchemaV2(db);
     await _migrateToSchemaV3(db);
     await _createSavingsPlansSchemaV4(db);
+    await _createSettingsAndHistoryIndexV5(db);
+  }
+
+  /// Stage 06 additive migration: a separate preferences table and an index
+  /// for newest-first history across goals. No existing row is touched.
+  static Future<void> _createSettingsAndHistoryIndexV5(
+    DatabaseExecutor db,
+  ) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $appSettingsTable (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      );
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $transactionsCreatedIndex
+      ON $transactionsTable (created_at_ms DESC);
+    ''');
   }
 
   static Future<void> _createSavingsPlansSchemaV4(DatabaseExecutor db) async {
@@ -313,6 +343,7 @@ class GoalsDatabase {
         2: _createTransactionsSchemaV2,
         3: _migrateToSchemaV3,
         4: _createSavingsPlansSchemaV4,
+        5: _createSettingsAndHistoryIndexV5,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -687741190;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1760129574;
 
 // Section: executor
 
@@ -500,6 +500,40 @@ fn wire__crate__api__savings__replay_goal_ledger_api_impl(
         },
     )
 }
+fn wire__crate__api__history__summarize_history_api_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "summarize_history_api",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_previous =
+                <Vec<crate::api::history::CurrencyTotalsDto>>::sse_decode(&mut deserializer);
+            let api_movements =
+                <Vec<crate::api::history::HistoryMovementDto>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok =
+                    crate::api::history::summarize_history_api(api_previous, api_movements)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__savings__validate_and_preview_new_goal_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -777,6 +811,26 @@ impl SseDecode for crate::api::savings::CurrencyMetadataDto {
     }
 }
 
+impl SseDecode for crate::api::history::CurrencyTotalsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_currency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_depositsMinor = <i64>::sse_decode(deserializer);
+        let mut var_withdrawalsMinor = <i64>::sse_decode(deserializer);
+        let mut var_netMinor = <i64>::sse_decode(deserializer);
+        let mut var_count = <u32>::sse_decode(deserializer);
+        let mut var_months = <Vec<crate::api::history::MonthBucketDto>>::sse_decode(deserializer);
+        return crate::api::history::CurrencyTotalsDto {
+            currency: var_currency,
+            deposits_minor: var_depositsMinor,
+            withdrawals_minor: var_withdrawalsMinor,
+            net_minor: var_netMinor,
+            count: var_count,
+            months: var_months,
+        };
+    }
+}
+
 impl SseDecode for crate::api::savings::GoalInputDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -817,6 +871,22 @@ impl SseDecode for crate::api::savings::GoalProgressDto {
     }
 }
 
+impl SseDecode for crate::api::history::HistoryMovementDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::savings::TransactionKindDto>::sse_decode(deserializer);
+        let mut var_currency = <crate::api::savings::CurrencyDto>::sse_decode(deserializer);
+        let mut var_amountMinor = <i64>::sse_decode(deserializer);
+        let mut var_month = <i32>::sse_decode(deserializer);
+        return crate::api::history::HistoryMovementDto {
+            kind: var_kind,
+            currency: var_currency,
+            amount_minor: var_amountMinor,
+            month: var_month,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -851,6 +921,20 @@ impl SseDecode for crate::api::savings::LedgerEntryDto {
     }
 }
 
+impl SseDecode for Vec<crate::api::history::CurrencyTotalsDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::history::CurrencyTotalsDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::savings::GoalInputDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -865,6 +949,20 @@ impl SseDecode for Vec<crate::api::savings::GoalInputDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::history::HistoryMovementDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::history::HistoryMovementDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::savings::LedgerEntryDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -872,6 +970,20 @@ impl SseDecode for Vec<crate::api::savings::LedgerEntryDto> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::savings::LedgerEntryDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::history::MonthBucketDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::history::MonthBucketDto>::sse_decode(
                 deserializer,
             ));
         }
@@ -928,6 +1040,20 @@ impl SseDecode for Vec<crate::api::savings::RatePairDto> {
             ans_.push(<crate::api::savings::RatePairDto>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::history::MonthBucketDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_month = <i32>::sse_decode(deserializer);
+        let mut var_depositsMinor = <i64>::sse_decode(deserializer);
+        let mut var_withdrawalsMinor = <i64>::sse_decode(deserializer);
+        return crate::api::history::MonthBucketDto {
+            month: var_month,
+            deposits_minor: var_depositsMinor,
+            withdrawals_minor: var_withdrawalsMinor,
+        };
     }
 }
 
@@ -1344,23 +1470,24 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         13 => wire__crate__api__savings__replay_goal_ledger_api_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__savings__validate_and_preview_new_goal_impl(
+        14 => wire__crate__api__history__summarize_history_api_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__savings__validate_and_preview_new_goal_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        15 => wire__crate__api__savings__validate_cross_currency_deposit_api_impl(
+        16 => wire__crate__api__savings__validate_cross_currency_deposit_api_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => wire__crate__api__savings__validate_cross_currency_transaction_api_impl(
+        17 => wire__crate__api__savings__validate_cross_currency_transaction_api_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        17 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__savings__validate_goal_name_api_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__savings__validate_transaction_api_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1438,6 +1565,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::CurrencyMetadataDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::CurrencyTotalsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.currency.into_into_dart().into_dart(),
+            self.deposits_minor.into_into_dart().into_dart(),
+            self.withdrawals_minor.into_into_dart().into_dart(),
+            self.net_minor.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.months.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::CurrencyTotalsDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::CurrencyTotalsDto>
+    for crate::api::history::CurrencyTotalsDto
+{
+    fn into_into_dart(self) -> crate::api::history::CurrencyTotalsDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::savings::GoalInputDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1488,6 +1640,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::GoalProgressDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::HistoryMovementDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.currency.into_into_dart().into_dart(),
+            self.amount_minor.into_into_dart().into_dart(),
+            self.month.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::HistoryMovementDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::HistoryMovementDto>
+    for crate::api::history::HistoryMovementDto
+{
+    fn into_into_dart(self) -> crate::api::history::HistoryMovementDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::savings::LedgerEntryDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1509,6 +1684,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::savings::LedgerEntryDto>
     for crate::api::savings::LedgerEntryDto
 {
     fn into_into_dart(self) -> crate::api::savings::LedgerEntryDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::history::MonthBucketDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.month.into_into_dart().into_dart(),
+            self.deposits_minor.into_into_dart().into_dart(),
+            self.withdrawals_minor.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::history::MonthBucketDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::history::MonthBucketDto>
+    for crate::api::history::MonthBucketDto
+{
+    fn into_into_dart(self) -> crate::api::history::MonthBucketDto {
         self
     }
 }
@@ -1964,6 +2161,18 @@ impl SseEncode for crate::api::savings::CurrencyMetadataDto {
     }
 }
 
+impl SseEncode for crate::api::history::CurrencyTotalsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::savings::CurrencyDto>::sse_encode(self.currency, serializer);
+        <i64>::sse_encode(self.deposits_minor, serializer);
+        <i64>::sse_encode(self.withdrawals_minor, serializer);
+        <i64>::sse_encode(self.net_minor, serializer);
+        <u32>::sse_encode(self.count, serializer);
+        <Vec<crate::api::history::MonthBucketDto>>::sse_encode(self.months, serializer);
+    }
+}
+
 impl SseEncode for crate::api::savings::GoalInputDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1985,6 +2194,16 @@ impl SseEncode for crate::api::savings::GoalProgressDto {
         <u32>::sse_encode(self.clamped_progress_bps, serializer);
         <bool>::sse_encode(self.is_completed, serializer);
         <bool>::sse_encode(self.is_overfunded, serializer);
+    }
+}
+
+impl SseEncode for crate::api::history::HistoryMovementDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::savings::TransactionKindDto>::sse_encode(self.kind, serializer);
+        <crate::api::savings::CurrencyDto>::sse_encode(self.currency, serializer);
+        <i64>::sse_encode(self.amount_minor, serializer);
+        <i32>::sse_encode(self.month, serializer);
     }
 }
 
@@ -2014,6 +2233,16 @@ impl SseEncode for crate::api::savings::LedgerEntryDto {
     }
 }
 
+impl SseEncode for Vec<crate::api::history::CurrencyTotalsDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::history::CurrencyTotalsDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::savings::GoalInputDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2024,12 +2253,32 @@ impl SseEncode for Vec<crate::api::savings::GoalInputDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::history::HistoryMovementDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::history::HistoryMovementDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::savings::LedgerEntryDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::savings::LedgerEntryDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::history::MonthBucketDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::history::MonthBucketDto>::sse_encode(item, serializer);
         }
     }
 }
@@ -2071,6 +2320,15 @@ impl SseEncode for Vec<crate::api::savings::RatePairDto> {
         for item in self {
             <crate::api::savings::RatePairDto>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::history::MonthBucketDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.month, serializer);
+        <i64>::sse_encode(self.deposits_minor, serializer);
+        <i64>::sse_encode(self.withdrawals_minor, serializer);
     }
 }
 

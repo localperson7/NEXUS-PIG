@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/history.dart';
 import 'api/planner.dart';
 import 'api/savings.dart';
 
@@ -51,10 +52,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CurrencyMetadataDto dco_decode_currency_metadata_dto(dynamic raw);
 
   @protected
+  CurrencyTotalsDto dco_decode_currency_totals_dto(dynamic raw);
+
+  @protected
   GoalInputDto dco_decode_goal_input_dto(dynamic raw);
 
   @protected
   GoalProgressDto dco_decode_goal_progress_dto(dynamic raw);
+
+  @protected
+  HistoryMovementDto dco_decode_history_movement_dto(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -66,10 +73,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LedgerEntryDto dco_decode_ledger_entry_dto(dynamic raw);
 
   @protected
+  List<CurrencyTotalsDto> dco_decode_list_currency_totals_dto(dynamic raw);
+
+  @protected
   List<GoalInputDto> dco_decode_list_goal_input_dto(dynamic raw);
 
   @protected
+  List<HistoryMovementDto> dco_decode_list_history_movement_dto(dynamic raw);
+
+  @protected
   List<LedgerEntryDto> dco_decode_list_ledger_entry_dto(dynamic raw);
+
+  @protected
+  List<MonthBucketDto> dco_decode_list_month_bucket_dto(dynamic raw);
 
   @protected
   List<PlannerPointDto> dco_decode_list_planner_point_dto(dynamic raw);
@@ -84,6 +100,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RatePairDto> dco_decode_list_rate_pair_dto(dynamic raw);
+
+  @protected
+  MonthBucketDto dco_decode_month_bucket_dto(dynamic raw);
 
   @protected
   NewGoalValidationDto dco_decode_new_goal_validation_dto(dynamic raw);
@@ -186,10 +205,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CurrencyTotalsDto sse_decode_currency_totals_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GoalInputDto sse_decode_goal_input_dto(SseDeserializer deserializer);
 
   @protected
   GoalProgressDto sse_decode_goal_progress_dto(SseDeserializer deserializer);
+
+  @protected
+  HistoryMovementDto sse_decode_history_movement_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -201,12 +230,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LedgerEntryDto sse_decode_ledger_entry_dto(SseDeserializer deserializer);
 
   @protected
+  List<CurrencyTotalsDto> sse_decode_list_currency_totals_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<GoalInputDto> sse_decode_list_goal_input_dto(
     SseDeserializer deserializer,
   );
 
   @protected
+  List<HistoryMovementDto> sse_decode_list_history_movement_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LedgerEntryDto> sse_decode_list_ledger_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<MonthBucketDto> sse_decode_list_month_bucket_dto(
     SseDeserializer deserializer,
   );
 
@@ -225,6 +269,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RatePairDto> sse_decode_list_rate_pair_dto(SseDeserializer deserializer);
+
+  @protected
+  MonthBucketDto sse_decode_month_bucket_dto(SseDeserializer deserializer);
 
   @protected
   NewGoalValidationDto sse_decode_new_goal_validation_dto(
@@ -351,11 +398,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_currency_totals_dto(
+    CurrencyTotalsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_input_dto(GoalInputDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_goal_progress_dto(
     GoalProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_history_movement_dto(
+    HistoryMovementDto self,
     SseSerializer serializer,
   );
 
@@ -372,14 +431,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_currency_totals_dto(
+    List<CurrencyTotalsDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_goal_input_dto(
     List<GoalInputDto> self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_list_history_movement_dto(
+    List<HistoryMovementDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_ledger_entry_dto(
     List<LedgerEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_month_bucket_dto(
+    List<MonthBucketDto> self,
     SseSerializer serializer,
   );
 
@@ -404,6 +481,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_rate_pair_dto(
     List<RatePairDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_month_bucket_dto(
+    MonthBucketDto self,
     SseSerializer serializer,
   );
 

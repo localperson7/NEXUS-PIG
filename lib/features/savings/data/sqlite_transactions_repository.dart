@@ -593,6 +593,10 @@ class SqliteTransactionsRepository implements TransactionsRepository {
     };
   }
 
+  /// Maps a `transactions` row to the domain model (shared with History).
+  static SavingsTransaction transactionFromRow(Map<String, Object?> row) =>
+      _fromRow(row);
+
   static SavingsTransaction _fromRow(Map<String, Object?> row) {
     final rawOrigCurrency = row['original_currency'] as String?;
     final rawEffectiveMs = row['rate_effective_at_ms'] as num?;

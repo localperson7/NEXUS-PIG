@@ -15,6 +15,9 @@ import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/goals/presentation/goals_screen.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
+import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
+import 'package:nexus_pig/features/history/presentation/history_screen.dart';
+import 'package:nexus_pig/features/history/state/history_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
@@ -33,6 +36,7 @@ class NexusPigApp extends StatefulWidget {
     this.controller,
     this.exchangeRateController,
     this.plannerRepository,
+    this.historyRepository,
     this.plannerClock,
     this.imagePicker,
     this.engine,
@@ -42,6 +46,7 @@ class NexusPigApp extends StatefulWidget {
   final GoalsController? controller;
   final ExchangeRateController? exchangeRateController;
   final SqliteSavingsPlanRepository? plannerRepository;
+  final SqliteHistoryRepository? historyRepository;
   final DateTime Function()? plannerClock;
   final GoalImagePicker? imagePicker;
   final SavingsCalculationEngine? engine;
@@ -115,6 +120,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
           exchangeRateController: _effectiveExchangeRateController,
           imagePicker: _effectiveImagePicker,
           plannerRepository: widget.plannerRepository,
+          historyRepository: widget.historyRepository,
           plannerClock: widget.plannerClock,
           initialTabIndex: widget.initialTabIndex,
         ),
@@ -131,6 +137,7 @@ class AppShell extends StatefulWidget {
     required this.exchangeRateController,
     required this.imagePicker,
     this.plannerRepository,
+    this.historyRepository,
     this.plannerClock,
     this.initialTabIndex = 0,
   });
@@ -139,6 +146,7 @@ class AppShell extends StatefulWidget {
   final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
   final SqliteSavingsPlanRepository? plannerRepository;
+  final SqliteHistoryRepository? historyRepository;
   final DateTime Function()? plannerClock;
   final int initialTabIndex;
 
@@ -148,11 +156,29 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late int _activeTabIndex;
+  HistoryController? _history;
 
   @override
   void initState() {
     super.initState();
-    _activeTabIndex = widget.initialTabIndex.clamp(0, 1);
+    _activeTabIndex = widget.initialTabIndex.clamp(0, 3);
+    final historyRepository = widget.historyRepository;
+    if (historyRepository != null) {
+      _history = HistoryController(
+        repository: historyRepository,
+        goalsController: widget.controller,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _history?.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(int index) {
+    if (index != _activeTabIndex) setState(() => _activeTabIndex = index);
   }
 
   void _showSnackBar(String message) {
@@ -164,10 +190,6 @@ class _AppShellState extends State<AppShell> {
       ..showSnackBar(
         SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
       );
-  }
-
-  void _showUpcomingNotice(String sectionName, String stageLabel) {
-    _showSnackBar('Раздел «$sectionName» запланирован на $stageLabel.');
   }
 
   void _openPlanner(SavingsGoal goal) {
@@ -191,12 +213,7 @@ class _AppShellState extends State<AppShell> {
       backgroundColor: NexusColors.background,
       bottomNavigationBar: NexusBottomNavBar(
         activeIndex: _activeTabIndex,
-        onSelectTab: (index) {
-          if (index != _activeTabIndex) {
-            setState(() => _activeTabIndex = index);
-          }
-        },
-        onUpcomingTap: _showUpcomingNotice,
+        onSelectTab: _selectTab,
       ),
       body: IndexedStack(
         index: _activeTabIndex,
@@ -205,7 +222,7 @@ class _AppShellState extends State<AppShell> {
             controller: widget.controller,
             exchangeRateController: widget.exchangeRateController,
             imagePicker: widget.imagePicker,
-            onSettingsTap: () => _showUpcomingNotice('Настройки', 'Этап 06'),
+            onSettingsTap: () => _selectTab(3),
             onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
             onShowMessage: _showSnackBar,
             onOpenPlanner: widget.plannerRepository == null
@@ -220,10 +237,23 @@ class _AppShellState extends State<AppShell> {
                 ? null
                 : _openPlanner,
           ),
+          HistoryScreen(
+            controller: _history,
+            goalsController: widget.controller,
+            onShowMessage: _showSnackBar,
+          ),
+          const _SettingsPlaceholder(),
         ],
       ),
     );
   }
+}
+
+class _SettingsPlaceholder extends StatelessWidget {
+  const _SettingsPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class _PlannerRoute extends StatefulWidget {

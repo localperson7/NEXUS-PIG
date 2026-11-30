@@ -44,7 +44,7 @@ void main() {
   });
 
   test(
-    'v3 to v4 preserves goal, converted ledger row and rate cache',
+    'v3 to current schema preserves goal, converted ledger row and rate cache',
     () async {
       final v3 = await _createV3Fixture(path);
       final goals = await v3.query('goals');
@@ -58,8 +58,10 @@ void main() {
 
       expect(
         sqflite.Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),
-        4,
+        GoalsDatabase.schemaVersion,
       );
+      // v5 adds an empty, separate preferences table.
+      expect(await db.query(GoalsDatabase.appSettingsTable), isEmpty);
       expect(await db.query('goals'), goals);
       expect(await db.query('transactions'), ledger);
       expect(await db.query('exchange_rates'), rates);

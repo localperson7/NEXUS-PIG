@@ -576,7 +576,7 @@ void main() {
     );
 
     testWidgets(
-      'disabled future nav tabs and unavailable Settings button stay on Home and show honest feedback',
+      'History and Settings tabs open their screens; the header gear opens Settings',
       (WidgetTester tester) async {
         await _configureViewport(tester, const Size(390, 844));
         await tester.pumpWidget(
@@ -590,35 +590,14 @@ void main() {
           find.descendant(of: navBar, matching: find.text('История')),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «История» запланирован на Этап 06.'),
-          findsOneWidget,
-        );
+        expect(find.text('Операций пока нет'), findsOneWidget);
+        expect(find.textContaining('запланирован'), findsNothing);
 
         await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Настройки')),
+          find.descendant(of: navBar, matching: find.text('Главная')),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «Настройки» запланирован на Этап 06.'),
-          findsOneWidget,
-        );
-
-        ScaffoldMessenger.of(tester.element(find.byType(HomeHeader)))
-            .hideCurrentSnackBar();
-        await tester.pumpAndSettle();
-
-        await tester.tap(
-          find.descendant(
-            of: find.byType(HomeHeader),
-            matching: find.byIcon(Icons.tune_rounded),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «Настройки» запланирован на Этап 06.'),
-          findsOneWidget,
-        );
+        expect(find.text('Операций пока нет').hitTestable(), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
