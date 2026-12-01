@@ -86,6 +86,8 @@ flutter test --update-goldens --dart-define=SCREENSHOT_STAGE=stage05_final tool/
 flutter test --update-goldens tool/capture_ux05a_screenshots_test.dart
 ```
 
+**Stage 06A / 06B.** В «Истории» доступны поиск, фильтры, итоги по валютам и детали операций с сохранёнными курсами. В «Настройках» можно управлять оформлением и валютой отображения, обновлять курсы и сохранять JSON со своими записями. [Формат экспорта](docs/EXPORT_FORMAT.md) · [Снимки истории](docs/screenshots/stage06a_final) · [Снимки настроек](docs/screenshots/stage06b_final)
+
 ### 3. Сборка и запуск Linux Desktop-версии
 ```bash
 cd /home/abdu/Projects/NEXUS-PIG
@@ -114,5 +116,6 @@ flutter_rust_bridge_codegen generate
 - [x] **Stage 03** — Savings Studio: пополнения, снятия, append-only журнал операций (SQLite v2), интерактивная копилка (утверждён)
 - [x] **Stage 04** — Multi-Currency Studio: официальные курсы ЦБ РУз, рациональная конвертация, кросс-валютные пополнения и единый силуэт копилки (утверждён)
 - [x] **Stage 05** — Savings Planner: календарный график, версии плана и сравнение с фактическими накоплениями (ожидает приёмки владельцем)
-- [ ] **Stage 06** — История и настройки
+- [x] **Stage 06A** — History Studio (утверждён)
+- [x] **Stage 06B** — Settings Studio (ожидает приёмки владельцем)
 - [ ] **Stage 07** — Финальная интеграция и подготовка релиза

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
@@ -26,6 +27,11 @@ import 'package:nexus_pig/features/planner/presentation/savings_planner_screen.d
 import 'package:nexus_pig/features/planner/state/savings_planner_controller.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
+import 'package:nexus_pig/features/settings/data/data_export_service.dart';
+import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/domain/app_settings.dart';
+import 'package:nexus_pig/features/settings/presentation/settings_screen.dart';
+import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
     show CurrencyDto, TransactionKindDto;
 
@@ -37,6 +43,10 @@ class NexusPigApp extends StatefulWidget {
     this.exchangeRateController,
     this.plannerRepository,
     this.historyRepository,
+    this.settingsController,
+    this.appInfo,
+    this.exportService,
+    this.exportPicker,
     this.plannerClock,
     this.imagePicker,
     this.engine,
@@ -47,6 +57,10 @@ class NexusPigApp extends StatefulWidget {
   final ExchangeRateController? exchangeRateController;
   final SqliteSavingsPlanRepository? plannerRepository;
   final SqliteHistoryRepository? historyRepository;
+  final SettingsController? settingsController;
+  final AppInfo? appInfo;
+  final DataExportService? exportService;
+  final ExportLocationPicker? exportPicker;
   final DateTime Function()? plannerClock;
   final GoalImagePicker? imagePicker;
   final SavingsCalculationEngine? engine;
@@ -59,6 +73,13 @@ class NexusPigApp extends StatefulWidget {
 class _NexusPigAppState extends State<NexusPigApp> {
   GoalsController? _ownedController;
   ExchangeRateController? _ownedExchangeRateController;
+
+  late final SettingsController? _ownedSettings =
+      widget.settingsController == null
+      ? SettingsController(repository: InMemorySettingsRepository())
+      : null;
+  SettingsController get _settings =>
+      widget.settingsController ?? _ownedSettings!;
 
   GoalsController get _effectiveController =>
       widget.controller ?? _ownedController!;
@@ -96,6 +117,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
   void dispose() {
     _ownedController?.dispose();
     _ownedExchangeRateController?.dispose();
+    _ownedSettings?.dispose();
     super.dispose();
   }
 
@@ -115,7 +137,31 @@ class _NexusPigAppState extends State<NexusPigApp> {
         theme: NexusTheme.dark,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('en'), Locale('ru')],
+        builder: (context, child) => ListenableBuilder(
+          listenable: _settings,
+          builder: (context, _) {
+            final settings = _settings.settings;
+            final media = MediaQuery.of(context);
+            return MediaQuery(
+              data: media.copyWith(
+                disableAnimations:
+                    media.disableAnimations || settings.reduceMotion,
+              ),
+              child: AppPreferences(
+                decorativeAnimations: settings.decorativeAnimations,
+                haptics: settings.haptics,
+                systemReduceMotion: media.disableAnimations,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
+          },
+        ),
         home: AppShell(
+          settings: _settings,
+          appInfo: widget.appInfo,
+          exportService: widget.exportService,
+          exportPicker:
+              widget.exportPicker ?? const FileSelectorExportLocationPicker(),
           controller: _effectiveController,
           exchangeRateController: _effectiveExchangeRateController,
           imagePicker: _effectiveImagePicker,
@@ -129,11 +175,15 @@ class _NexusPigAppState extends State<NexusPigApp> {
   }
 }
 
-/// Top-level shell coordinating the "Главная" and "Цели" tabs.
+/// Top-level shell coordinating the app tabs.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.controller,
+    required this.settings,
+    required this.exportPicker,
+    this.appInfo,
+    this.exportService,
     required this.exchangeRateController,
     required this.imagePicker,
     this.plannerRepository,
@@ -143,6 +193,10 @@ class AppShell extends StatefulWidget {
   });
 
   final GoalsController controller;
+  final SettingsController settings;
+  final AppInfo? appInfo;
+  final DataExportService? exportService;
+  final ExportLocationPicker exportPicker;
   final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
   final SqliteSavingsPlanRepository? plannerRepository;
@@ -158,11 +212,20 @@ class _AppShellState extends State<AppShell> {
   late int _activeTabIndex;
   HistoryController? _history;
   bool _historyVisited = false;
+  bool _settingsVisited = false;
+  late final Future<AppInfo> _appInfo = widget.appInfo == null
+      ? AppInfo.load(rustCoreVersion: widget.controller.engine.engineVersion())
+      : Future.value(widget.appInfo!);
 
   @override
   void initState() {
     super.initState();
-    _activeTabIndex = widget.initialTabIndex.clamp(0, 2);
+    _activeTabIndex = widget.initialTabIndex.clamp(0, 3);
+    _settingsVisited = _activeTabIndex == 3;
+    final preferred = widget.settings.settings.displayCurrency;
+    if (preferred != null) {
+      widget.exchangeRateController.setDisplayCurrencyOverride(preferred);
+    }
     _historyVisited = _activeTabIndex == 2;
     final historyRepository = widget.historyRepository;
     if (historyRepository != null) {
@@ -185,11 +248,20 @@ class _AppShellState extends State<AppShell> {
     setState(() {
       _activeTabIndex = index;
       _historyVisited |= index == 2;
+      _settingsVisited |= index == 3;
     });
   }
 
-  void _showUpcomingNotice(String sectionName, String stageLabel) {
-    _showSnackBar('Раздел «$sectionName» запланирован на $stageLabel.');
+  Future<void> _changeDisplayCurrency(CurrencyDto? currency) async {
+    await widget.settings.setDisplayCurrency(currency);
+    if (!mounted) return;
+    if (widget.settings.error case final message?) {
+      if (_activeTabIndex != 3) _showSnackBar(message);
+      return;
+    }
+    widget.exchangeRateController.setDisplayCurrencyOverride(
+      widget.settings.settings.displayCurrency,
+    );
   }
 
   void _showSnackBar(String message) {
@@ -225,7 +297,6 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: NexusBottomNavBar(
         activeIndex: _activeTabIndex,
         onSelectTab: _selectTab,
-        onUpcomingTap: _showUpcomingNotice,
       ),
       body: IndexedStack(
         index: _activeTabIndex,
@@ -234,7 +305,8 @@ class _AppShellState extends State<AppShell> {
             controller: widget.controller,
             exchangeRateController: widget.exchangeRateController,
             imagePicker: widget.imagePicker,
-            onSettingsTap: () => _showUpcomingNotice('Настройки', 'Этап 06'),
+            onSettingsTap: () => _selectTab(3),
+            onDisplayCurrencyChanged: _changeDisplayCurrency,
             onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
             onShowMessage: _showSnackBar,
             onOpenPlanner: widget.plannerRepository == null
@@ -255,6 +327,17 @@ class _AppShellState extends State<AppShell> {
               goalsController: widget.controller,
               onShowMessage: _showSnackBar,
               onOpenGoals: () => _selectTab(1),
+            )
+          else
+            const SizedBox.shrink(),
+          if (_settingsVisited)
+            SettingsScreen(
+              settings: widget.settings,
+              exchangeRates: widget.exchangeRateController,
+              onDisplayCurrencyChanged: _changeDisplayCurrency,
+              appInfo: _appInfo,
+              exportService: widget.exportService,
+              exportPicker: widget.exportPicker,
             )
           else
             const SizedBox.shrink(),

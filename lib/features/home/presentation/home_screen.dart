@@ -1,7 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
+import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
@@ -24,7 +24,7 @@ import 'package:nexus_pig/features/savings/presentation/widgets/animated_amount_
 import 'package:nexus_pig/features/savings/presentation/widgets/recent_transactions_section.dart';
 import 'package:nexus_pig/features/savings/presentation/widgets/savings_transaction_sheet.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
-    show ConvertedGoalDisplayDto, TransactionKindDto;
+    show ConvertedGoalDisplayDto, CurrencyDto, TransactionKindDto;
 
 /// Stage 04 Home Screen backed by local-first [GoalsController],
 /// [ExchangeRateController], append-only savings ledger, and Rust math.
@@ -38,6 +38,7 @@ class HomeScreen extends StatefulWidget {
     required this.onOpenGoalsTab,
     required this.onShowMessage,
     this.onOpenPlanner,
+    this.onDisplayCurrencyChanged,
   });
 
   final GoalsController controller;
@@ -47,6 +48,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback onOpenGoalsTab;
   final ValueChanged<String> onShowMessage;
   final ValueChanged<SavingsGoal>? onOpenPlanner;
+  final ValueChanged<CurrencyDto?>? onDisplayCurrencyChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -54,6 +56,13 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _depositAnimationToken = 0;
+
+  void _setDisplayCurrency(CurrencyDto? currency) {
+    final onChanged =
+        widget.onDisplayCurrencyChanged ??
+        widget.exchangeRateController.setDisplayCurrencyOverride;
+    onChanged(currency);
+  }
 
   Future<void> _openGoalStudio(
     BuildContext context, {
@@ -105,11 +114,8 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       final justCompleted = !wasCompletedBefore && result.progress.isCompleted;
       if (justCompleted) {
-        try {
-          await HapticFeedback.mediumImpact();
-        } catch (_) {
-          // Ignore haptic errors on desktop/headless platforms.
-        }
+        await NexusHaptics.medium(this.context);
+        if (!mounted) return;
         widget.onShowMessage(
           'Цель «${result.updatedGoal.name}» достигнута! 100%',
         );
@@ -584,11 +590,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 topRightWidget: DisplayCurrencySelector(
                   selectedCurrency: selectedDisplayCurrency,
                   goalCurrency: featured.currency,
-                  onSelected: (currency) {
-                    widget.exchangeRateController.setDisplayCurrencyOverride(
-                      currency == featured.currency ? null : currency,
-                    );
-                  },
+                  onSelected: (currency) => _setDisplayCurrency(
+                    currency == featured.currency ? null : currency,
+                  ),
                 ),
                 amountChild: AnimatedAmountText(
                   minorUnits: effectiveSavedMinor,
@@ -610,8 +614,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   isRefreshing: widget.exchangeRateController.isRefreshing,
                   lastError: widget.exchangeRateController.lastError,
                   onRefresh: () => widget.exchangeRateController.refreshRates(),
-                  onResetToNative: () => widget.exchangeRateController
-                      .setDisplayCurrencyOverride(null),
+                  onResetToNative: () => _setDisplayCurrency(null),
                 ),
               ],
             ],

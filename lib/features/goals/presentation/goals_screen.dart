@@ -375,7 +375,10 @@ class _GoalListCard extends StatelessWidget {
       progress.overfundedMinor,
       progress.currency,
     );
-    final fillDuration = NexusMotion.resolve(context, NexusMotion.piggyFill);
+    final fillDuration = NexusMotion.resolveDecorative(
+      context,
+      NexusMotion.piggyFill,
+    );
 
     final String statusSummaryText;
     final Color statusSummaryColor;

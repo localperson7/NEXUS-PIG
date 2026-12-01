@@ -74,7 +74,10 @@ class FeaturedGoalCard extends StatelessWidget {
       displayCurrency,
     );
     final goalCountLabel = MoneyFormatter.formatGoalCountRu(goalCount);
-    final fillDuration = NexusMotion.resolve(context, NexusMotion.piggyFill);
+    final fillDuration = NexusMotion.resolveDecorative(
+      context,
+      NexusMotion.piggyFill,
+    );
 
     final String leftMetricLabel;
     final String leftMetricValue;

@@ -1,7 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
+import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
@@ -292,11 +292,8 @@ class _SavingsTransactionSheetContentState
         );
       }
 
-      try {
-        await HapticFeedback.lightImpact();
-      } catch (_) {
-        // Ignore haptic errors on desktop/headless platforms.
-      }
+      if (!mounted) return;
+      await NexusHaptics.light(context);
 
       if (!mounted) return;
       Navigator.of(context).pop(result);

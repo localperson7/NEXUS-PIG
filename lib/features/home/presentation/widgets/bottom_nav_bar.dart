@@ -5,18 +5,16 @@ import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
 /// Native, quiet Stage 02 bottom navigation bar.
 ///
-/// "Главная" (0), "Цели" (1) and "История" (2) are active tabs.
+/// Navigation for Home, Goals, History and Settings.
 class NexusBottomNavBar extends StatelessWidget {
   const NexusBottomNavBar({
     super.key,
     required this.activeIndex,
     required this.onSelectTab,
-    required this.onUpcomingTap,
   });
 
   final int activeIndex;
   final ValueChanged<int> onSelectTab;
-  final void Function(String tabLabel, String stageLabel) onUpcomingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +38,6 @@ class NexusBottomNavBar extends StatelessWidget {
                       icon: Icons.home_rounded,
                       label: 'Главная',
                       isActive: activeIndex == 0,
-                      isEnabled: true,
                       onTap: () => onSelectTab(0),
                     ),
                   ),
@@ -49,7 +46,6 @@ class NexusBottomNavBar extends StatelessWidget {
                       icon: Icons.track_changes_rounded,
                       label: 'Цели',
                       isActive: activeIndex == 1,
-                      isEnabled: true,
                       onTap: () => onSelectTab(1),
                     ),
                   ),
@@ -58,7 +54,6 @@ class NexusBottomNavBar extends StatelessWidget {
                       icon: Icons.history_rounded,
                       label: 'История',
                       isActive: activeIndex == 2,
-                      isEnabled: true,
                       onTap: () => onSelectTab(2),
                     ),
                   ),
@@ -66,9 +61,9 @@ class NexusBottomNavBar extends StatelessWidget {
                     child: _NavItem(
                       icon: Icons.settings_outlined,
                       label: 'Настройки',
-                      isActive: false,
-                      isEnabled: false,
-                      onTap: () => onUpcomingTap('Настройки', 'Этап 06'),
+                      inactiveColor: NexusColors.navInactive,
+                      isActive: activeIndex == 3,
+                      onTap: () => onSelectTab(3),
                     ),
                   ),
                 ],
@@ -86,15 +81,15 @@ class _NavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.isActive,
-    required this.isEnabled,
     required this.onTap,
+    this.inactiveColor = NexusColors.textSecondary,
   });
 
   final IconData icon;
   final String label;
   final bool isActive;
-  final bool isEnabled;
   final VoidCallback onTap;
+  final Color inactiveColor;
 
   @override
   Widget build(BuildContext context) {
@@ -102,16 +97,7 @@ class _NavItem extends StatelessWidget {
       context,
       const Duration(milliseconds: 180),
     );
-    final iconColor = isActive
-        ? NexusColors.textPrimary
-        : isEnabled
-            ? NexusColors.textSecondary
-            : NexusColors.navInactive;
-    final textColor = isActive
-        ? NexusColors.textPrimary
-        : isEnabled
-            ? NexusColors.textSecondary
-            : NexusColors.navInactive;
+    final foreground = isActive ? NexusColors.textPrimary : inactiveColor;
 
     final content = Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -130,7 +116,7 @@ class _NavItem extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        Icon(icon, size: 20, color: iconColor),
+        Icon(icon, size: 20, color: foreground),
         const SizedBox(height: 4),
         Text(
           label,
@@ -140,7 +126,7 @@ class _NavItem extends StatelessWidget {
             fontFamily: NexusTypography.sansFamily,
             fontSize: 11,
             fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
-            color: textColor,
+            color: foreground,
           ),
         ),
         const Spacer(),
@@ -150,12 +136,8 @@ class _NavItem extends StatelessWidget {
     return Semantics(
       selected: isActive,
       button: true,
-      enabled: isEnabled,
-      label: isEnabled ? label : '$label (запланировано на будущий этап)',
-      child: InkWell(
-        onTap: onTap,
-        child: content,
-      ),
+      label: label,
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }

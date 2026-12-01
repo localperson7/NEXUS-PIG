@@ -11,6 +11,7 @@ import 'package:nexus_pig/features/home/presentation/widgets/home_header.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/nexus_pig_logo.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/piggy_bank_visualizer.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/pixel_product_artwork.dart';
+import 'package:nexus_pig/features/settings/presentation/settings_screen.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart';
 
 class _FakeSavingsEngine implements SavingsCalculationEngine {
@@ -575,54 +576,48 @@ void main() {
       },
     );
 
-    testWidgets(
-      'History opens its screen and Settings still shows upcoming feedback',
-      (WidgetTester tester) async {
-        await _configureViewport(tester, const Size(390, 844));
-        await tester.pumpWidget(
-          const NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
-        );
-        await tester.pumpAndSettle();
+    testWidgets('History and Settings open from navigation and the Home gear', (
+      WidgetTester tester,
+    ) async {
+      await _configureViewport(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        const NexusPigApp(engine: fakeEngine, imagePicker: noopPicker),
+      );
+      await tester.pumpAndSettle();
 
-        final navBar = find.byType(NexusBottomNavBar);
+      final navBar = find.byType(NexusBottomNavBar);
 
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('История')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('История недоступна'), findsOneWidget);
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Главная')),
-        );
-        await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: navBar, matching: find.text('История')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('История недоступна'), findsOneWidget);
+      await tester.tap(
+        find.descendant(of: navBar, matching: find.text('Главная')),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Настройки')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «Настройки» запланирован на Этап 06.'),
-          findsOneWidget,
-        );
+      await tester.tap(
+        find.descendant(of: navBar, matching: find.text('Настройки')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
 
-        ScaffoldMessenger.of(tester.element(find.byType(HomeHeader)))
-            .hideCurrentSnackBar();
-        await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: navBar, matching: find.text('Главная')),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(
-          find.descendant(
-            of: find.byType(HomeHeader),
-            matching: find.byIcon(Icons.tune_rounded),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «Настройки» запланирован на Этап 06.'),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      },
-    );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(HomeHeader),
+          matching: find.byIcon(Icons.tune_rounded),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('Responsive viewports (zero overflow)', () {

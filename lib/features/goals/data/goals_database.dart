@@ -38,6 +38,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// ## Schema Version 5 (Stage 06)
 /// Adds ordered ledger indices for History Studio. Financial rows are not modified.
 ///
+/// ## Schema Version 6 (Stage 06B)
+/// Adds local interface preferences and reconciles the History indices.
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
@@ -49,7 +52,7 @@ class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -81,6 +84,9 @@ class GoalsDatabase {
   /// Indices for descending History keyset scans across goals and per goal.
   static const String transactionsCreatedIndex = 'idx_history_created';
   static const String transactionsGoalIndex = 'idx_history_goal_created';
+
+  /// Key-value settings kept apart from financial records.
+  static const String appSettingsTable = 'app_settings';
 
   static bool _ffiInitialized = false;
 
@@ -172,7 +178,7 @@ class GoalsDatabase {
     await _createTransactionsSchemaV2(db);
     await _migrateToSchemaV3(db);
     await _createSavingsPlansSchemaV4(db);
-    await _createHistoryIndicesV5(db);
+    await _createSettingsSchemaV6(db);
   }
 
   /// An ascending index stores the implicit rowid in the same order as the
@@ -185,6 +191,19 @@ class GoalsDatabase {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS $transactionsGoalIndex
       ON $transactionsTable (goal_id, created_at_ms);
+    ''');
+  }
+
+  static Future<void> _createSettingsSchemaV6(DatabaseExecutor db) async {
+    // Both historical v5 layouts can be upgraded without losing preferences
+    // or needing a second set of History queries.
+    await _createHistoryIndicesV5(db);
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $appSettingsTable (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      );
     ''');
   }
 
@@ -335,6 +354,7 @@ class GoalsDatabase {
         3: _migrateToSchemaV3,
         4: _createSavingsPlansSchemaV4,
         5: _createHistoryIndicesV5,
+        6: _createSettingsSchemaV6,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.

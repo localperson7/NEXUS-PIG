@@ -1,4 +1,4 @@
-# NEXUS PIG — Local-First Data Architecture (Stages 02–06A)
+# NEXUS PIG — Local-First Data Architecture (Stages 02–06B)
 
 ## 1. Privacy & Local-First Guarantees
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4 -> v5`)
+## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4 -> v5 -> v6`)
 
 ### Schema Version 1 (`goals` — Stage 02)
 
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 ```
 
 ### Migration Guarantees
-- `GoalsDatabase.schemaVersion` is currently `5`.
+- `GoalsDatabase.schemaVersion` is currently `6`.
 - Upgrades run incrementally inside SQLite's upgrade transaction. The v4 migration creates `savings_plans` and preserves all existing goals, images, ledger rows and cached rates.
 - Downgrades (`onDowngrade`) are explicitly blocked with an `UnsupportedError` to prevent silent data loss.
 
@@ -150,3 +150,10 @@ Implemented by `LocalGoalImageStore` under `<ApplicationSupportDirectory>/goal_i
 - **Search and filters.** Goal, ledger kind, reversal membership, date and cursor conditions run in SQLite with bound parameters. The search term is a literal substring of a note or current goal name, case-folded with Dart lowercase handling in bounded database batches. This includes Cyrillic without assuming SQLite's ASCII-only case folding is sufficient. Filters are combined with AND. A cancelled original retains its original kind, and the reversal filter includes originals and compensating entries. Filters and scroll position last for the in-memory session, including between app tabs. A new application session starts with the defaults.
 - **Totals and chart.** Rust checks integer minor-unit sums and keeps UZS, USD and EUR separate. The count includes every matching row, including cancelled originals and compensating entries. Both rows of a reversal pair are excluded from deposits, withdrawals, net change and chart activity, even when only one row matches the filters. The all-time unfiltered net therefore agrees with the ledger replay for the currency. A filtered net describes active operations matching those filters. The optional single-currency chart displays up to six consecutive months ending at the latest matching activity, with zero activity shown for gaps and exact values available in accessible labels.
 - **Details and reversal.** The details use the persisted original and accounting amounts and the immutable rate snapshot. A confirmed reversal delegates to the existing SQLite transaction and Rust reversal validation. Its idempotency key is stable per original transaction. The original row and its exact rate remain intact.
+
+## 9. Settings Studio (Stage 06B)
+
+- **Migration.** Schema v6 creates the local `app_settings` table and ensures the approved History indices exist. It accepts both the approved v5 layout and the earlier v5 prototype with preferences. The upgrade retains existing keys and never rewrites goals, the ledger, rate snapshots or plan revisions.
+- **Settings lifecycle.** The app loads settings before the first frame. Confirmed writes update a single key and are serialized so a failed preference cannot roll back another one. Home and Settings use the same persisted display preference and the Stage 04 Rust conversion engine. The preference affects presentation on Home. If a conversion rate is missing, Home shows the accounting currency of the goal. Historical rows, amounts and plan baselines retain their recorded currencies.
+- **Accessibility.** System reduced motion takes priority. The app preference can further restrict motion. Decorative animation and haptic preferences are independent. Haptic requests only run on Android and iOS if enabled.
+- **Export.** The desktop save dialog is user-initiated. The JSON is built from a read transaction including local preferences and immutable historical metadata. See [Export format](EXPORT_FORMAT.md) for the schema and file handling.

@@ -13,6 +13,10 @@ import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
 import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
+import 'package:nexus_pig/features/settings/data/data_export_service.dart';
+import 'package:nexus_pig/features/settings/data/sqlite_settings_repository.dart';
+import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 
 Future<void> main() async {
@@ -44,12 +48,23 @@ Future<void> main() async {
   await exchangeRateController.loadCached();
   unawaited(exchangeRateController.refreshRates());
 
+  final settings = SettingsController(
+    repository: SqliteSettingsRepository(database),
+  );
+  await settings.load();
+  final appInfo = await AppInfo.load(rustCoreVersion: engine.engineVersion());
+
   runApp(
     NexusPigApp(
       controller: controller,
       exchangeRateController: exchangeRateController,
       plannerRepository: SqliteSavingsPlanRepository(database),
       historyRepository: SqliteHistoryRepository(database),
+      settingsController: settings,
+      appInfo: appInfo,
+      exportService: FileSelectorExportLocationPicker.isSupported
+          ? DataExportService(database, appInfo: appInfo)
+          : null,
     ),
   );
 }
