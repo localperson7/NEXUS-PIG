@@ -2,6 +2,7 @@
 
 pub mod currency;
 pub mod exchange;
+pub mod history;
 pub mod money;
 pub mod planner;
 pub mod progress;

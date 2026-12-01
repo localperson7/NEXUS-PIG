@@ -35,6 +35,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Stores immutable savings plan revisions separately from the ledger.
 /// Each goal owns its plan revisions through a cascading foreign key.
 ///
+/// ## Schema Version 5 (Stage 06)
+/// Adds ordered ledger indices for History Studio. Financial rows are not modified.
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
@@ -46,7 +49,7 @@ class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -74,6 +77,10 @@ class GoalsDatabase {
 
   /// Table name for per-goal savings plan revisions (introduced in v4).
   static const String savingsPlansTable = 'savings_plans';
+
+  /// Indices for descending History keyset scans across goals and per goal.
+  static const String transactionsCreatedIndex = 'idx_history_created';
+  static const String transactionsGoalIndex = 'idx_history_goal_created';
 
   static bool _ffiInitialized = false;
 
@@ -165,6 +172,20 @@ class GoalsDatabase {
     await _createTransactionsSchemaV2(db);
     await _migrateToSchemaV3(db);
     await _createSavingsPlansSchemaV4(db);
+    await _createHistoryIndicesV5(db);
+  }
+
+  /// An ascending index stores the implicit rowid in the same order as the
+  /// timestamp. Scanning it backwards satisfies both descending sort keys.
+  static Future<void> _createHistoryIndicesV5(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $transactionsCreatedIndex
+      ON $transactionsTable (created_at_ms);
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $transactionsGoalIndex
+      ON $transactionsTable (goal_id, created_at_ms);
+    ''');
   }
 
   static Future<void> _createSavingsPlansSchemaV4(DatabaseExecutor db) async {
@@ -313,6 +334,7 @@ class GoalsDatabase {
         2: _createTransactionsSchemaV2,
         3: _migrateToSchemaV3,
         4: _createSavingsPlansSchemaV4,
+        5: _createHistoryIndicesV5,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.

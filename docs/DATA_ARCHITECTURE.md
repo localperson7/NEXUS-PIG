@@ -1,4 +1,4 @@
-# NEXUS PIG — Local-First Data Architecture (Stages 02–05)
+# NEXUS PIG — Local-First Data Architecture (Stages 02–06A)
 
 ## 1. Privacy & Local-First Guarantees
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4`)
+## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4 -> v5`)
 
 ### Schema Version 1 (`goals` — Stage 02)
 
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 ```
 
 ### Migration Guarantees
-- `GoalsDatabase.schemaVersion` is currently `4`.
+- `GoalsDatabase.schemaVersion` is currently `5`.
 - Upgrades run incrementally inside SQLite's upgrade transaction. The v4 migration creates `savings_plans` and preserves all existing goals, images, ledger rows and cached rates.
 - Downgrades (`onDowngrade`) are explicitly blocked with an `UnsupportedError` to prevent silent data loss.
 
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 - **Display-Only Conversion:** Switching `ExchangeRateController.displayCurrencyOverride` converts goal summary metrics strictly for presentation via Rust `convertGoalDisplay`. It NEVER mutates a goal's accounting currency or persisted `saved_minor`.
 - **Immutable Cross-Currency Deposits:** `recordCrossCurrencyDeposit` locks the confirmed `ExchangeRateSnapshot` inside a single SQLite transaction, computes `amount_minor = validated.convertedAmountMinor` via Rust `validateCrossCurrencyDeposit`, persists the converted amount in the goal's currency alongside all original/rate audit columns, replays the full chronological ledger via Rust, and atomically updates `goals.saved_minor`.
 - **No Retroactive Revaluation:** Subsequent exchange-rate updates NEVER change historical transaction amounts or goal balances.
-- **Cross-Currency Withdrawals (UX-05A):** `recordCrossCurrencyTransaction(kind: withdrawal)` uses the same transaction boundary and audit columns as deposits. Rust `validate_cross_currency_transaction` parses the amount in the requested currency, converts it once with the half-up rule to the goal's minor unit, rejects a positive amount that rounds to zero and rejects a deduction above the replayed balance. The row stores `kind = 'withdrawal'`, `amount_minor` (the accounting deduction), `original_amount_minor`, `original_currency` and the full rate snapshot. Same-currency withdrawals keep the original offline path. No schema change was needed: the v3 audit columns were never restricted to deposits, so the schema stays at v4.
+- **Cross-Currency Withdrawals (UX-05A):** `recordCrossCurrencyTransaction(kind: withdrawal)` uses the same transaction boundary and audit columns as deposits. Rust `validate_cross_currency_transaction` parses the amount in the requested currency, converts it once with the half-up rule to the goal's minor unit, rejects a positive amount that rounds to zero and rejects a deduction above the replayed balance. The row stores `kind = 'withdrawal'`, `amount_minor` (the accounting deduction), `original_amount_minor`, `original_currency` and the full rate snapshot. Same-currency withdrawals keep the original offline path. No schema change was needed: the v3 audit columns were never restricted to deposits, so UX-05A retained schema v4.
 - **Exact Historical Reversals:** Reversing a cross-currency deposit appends a compensating `withdrawal` (and reversing a cross-currency withdrawal appends a compensating `deposit`) for the EXACT historical `amount_minor` recorded at commit time (via Rust `planTransactionReversal`), NEVER revalued at today's rate, while preserving audit metadata referencing the original transaction and its locked historical rate.
 
 ---
@@ -142,3 +142,11 @@ Implemented by `LocalGoalImageStore` under `<ApplicationSupportDirectory>/goal_i
 - **Saved revisions.** Schema v4 stores immutable revisions keyed by goal ID and revision number. Each revision contains a UUID, creation timestamp, local baseline date, starting balance and target in the native currency, the schedule rule version, start date, deadline, frequency, original regular amount, link to the goal deadline, and a stable ledger transaction ID marking the cutoff. Explicit edits append a revision. Explicit goal deadline updates and revision insertion share one SQLite transaction. Preview concurrency checks prevent applying an outdated balance, configuration or goal deadline. The goal foreign key cascades on deletion.
 - **Original and updated calculations.** The accepted revision is the baseline for comparison. The updated recommendation uses the current balance, target, date and eligible schedule. An explicitly separate deadline stays with the plan. When a plan follows the goal's deadline, a later goal deadline edit applies to the recommendation. Removing that linked deadline leaves the original revision available and requires selecting a new date for the recommendation. If a zero-balance goal changes native currencies before any transaction, the old revision remains stored and the user can create a replacement in the new currency.
 - **Real progress.** SQLite supplies signed post-baseline ledger rows by stable cutoff, including converted deposits, withdrawals and compensating entries in the original accounting currency. Rust compares cumulative actual savings with the accepted schedule. Today's planned amount is the end-of-day reference. A scheduled installment becomes overdue on the following calendar day. The graph samples long planned schedules, keeps actual daily balance changes, and uses distinct renderings and explicit labels for the two series.
+
+## 8. History Studio (Stage 06A)
+
+- **Queries and migration.** Schema v5 adds two ascending indices on the existing ledger, one by `created_at_ms` and one by `(goal_id, created_at_ms)`. Both can be scanned backwards for `ORDER BY created_at_ms DESC, rowid DESC`. The cursor carries both sort keys, and each page checks for one additional matching row. The migration changes no financial row or legacy index. A rollback to a schema-v4 build requires a pre-upgrade SQLite backup. The goal foreign key still cascades on explicit goal deletion, so the history does not retain entries for deleted goals.
+- **Local calendar.** `created_at_ms` stores an instant in Unix milliseconds. History displays the instant in the device's local timezone and shows the exact UTC timestamp in the record details. Day filters use the half-open interval from local midnight of the first day to local midnight after the final day. The next boundary is constructed as a civil date, including across daylight-saving transitions. The last 7 and 30 days include today. This month starts on the first local day of the current month and ends today.
+- **Search and filters.** Goal, ledger kind, reversal membership, date and cursor conditions run in SQLite with bound parameters. The search term is a literal substring of a note or current goal name, case-folded with Dart lowercase handling in bounded database batches. This includes Cyrillic without assuming SQLite's ASCII-only case folding is sufficient. Filters are combined with AND. A cancelled original retains its original kind, and the reversal filter includes originals and compensating entries. Filters and scroll position last for the in-memory session, including between app tabs. A new application session starts with the defaults.
+- **Totals and chart.** Rust checks integer minor-unit sums and keeps UZS, USD and EUR separate. The count includes every matching row, including cancelled originals and compensating entries. Both rows of a reversal pair are excluded from deposits, withdrawals, net change and chart activity, even when only one row matches the filters. The all-time unfiltered net therefore agrees with the ledger replay for the currency. A filtered net describes active operations matching those filters. The optional single-currency chart displays up to six consecutive months ending at the latest matching activity, with zero activity shown for gaps and exact values available in accessible labels.
+- **Details and reversal.** The details use the persisted original and accounting amounts and the immutable rate snapshot. A confirmed reversal delegates to the existing SQLite transaction and Rust reversal validation. Its idempotency key is stable per original transaction. The original row and its exact rate remain intact.

@@ -576,7 +576,7 @@ void main() {
     );
 
     testWidgets(
-      'disabled future nav tabs and unavailable Settings button stay on Home and show honest feedback',
+      'History opens its screen and Settings still shows upcoming feedback',
       (WidgetTester tester) async {
         await _configureViewport(tester, const Size(390, 844));
         await tester.pumpWidget(
@@ -590,10 +590,11 @@ void main() {
           find.descendant(of: navBar, matching: find.text('История')),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text('Раздел «История» запланирован на Этап 06.'),
-          findsOneWidget,
+        expect(find.text('История недоступна'), findsOneWidget);
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Главная')),
         );
+        await tester.pumpAndSettle();
 
         await tester.tap(
           find.descendant(of: navBar, matching: find.text('Настройки')),

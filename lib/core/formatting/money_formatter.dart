@@ -131,18 +131,19 @@ abstract final class MoneyFormatter {
   /// Russian pluralization for transaction count (`0 записей`, `1 запись`, `2 записи`, `5 записей`).
   static String formatTransactionCountRu(int count) {
     final absCount = count < 0 ? -count : count;
+    final formatted = formatNumberOnly(count, CurrencyDto.uzs);
     final mod100 = absCount % 100;
     final mod10 = absCount % 10;
     if (mod100 >= 11 && mod100 <= 14) {
-      return '$count записей';
+      return '$formatted записей';
     }
     if (mod10 == 1) {
-      return '$count запись';
+      return '$formatted запись';
     }
     if (mod10 >= 2 && mod10 <= 4) {
-      return '$count записи';
+      return '$formatted записи';
     }
-    return '$count записей';
+    return '$formatted записей';
   }
 
   /// Pre-fills the target amount input when editing an existing goal.

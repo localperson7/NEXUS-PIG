@@ -5,8 +5,7 @@ import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
 /// Native, quiet Stage 02 bottom navigation bar.
 ///
-/// "Главная" (0) and "Цели" (1) are active interactive tabs; "История" and
-/// "Настройки" remain muted and inform the user honestly on tap.
+/// "Главная" (0), "Цели" (1) and "История" (2) are active tabs.
 class NexusBottomNavBar extends StatelessWidget {
   const NexusBottomNavBar({
     super.key,
@@ -58,9 +57,9 @@ class NexusBottomNavBar extends StatelessWidget {
                     child: _NavItem(
                       icon: Icons.history_rounded,
                       label: 'История',
-                      isActive: false,
-                      isEnabled: false,
-                      onTap: () => onUpcomingTap('История', 'Этап 06'),
+                      isActive: activeIndex == 2,
+                      isEnabled: true,
+                      onTap: () => onSelectTab(2),
                     ),
                   ),
                   Expanded(

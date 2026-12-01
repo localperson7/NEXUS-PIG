@@ -44,7 +44,7 @@ void main() {
   });
 
   test(
-    'v3 to v4 preserves goal, converted ledger row and rate cache',
+    'v3 to current schema preserves goal, converted ledger row and rate cache',
     () async {
       final v3 = await _createV3Fixture(path);
       final goals = await v3.query('goals');
@@ -58,7 +58,16 @@ void main() {
 
       expect(
         sqflite.Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),
-        4,
+        GoalsDatabase.schemaVersion,
+      );
+      // v5 adds indices while preserving the v4 plan and ledger.
+      final indices = await db.rawQuery('PRAGMA index_list(transactions)');
+      expect(
+        indices.map((row) => row['name']),
+        containsAll([
+          GoalsDatabase.transactionsCreatedIndex,
+          GoalsDatabase.transactionsGoalIndex,
+        ]),
       );
       expect(await db.query('goals'), goals);
       expect(await db.query('transactions'), ledger);
