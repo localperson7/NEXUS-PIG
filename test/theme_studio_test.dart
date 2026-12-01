@@ -165,10 +165,36 @@ void main() {
       expect(app.settings.activeTheme.value, NexusThemeId.ocean);
       await settleWithIo(tester);
       expect(app.settings.settings.colorTheme, NexusThemeId.ocean);
+      expect(ocean, findsNothing);
+      expect(tile, findsOneWidget);
+      await tapAndSettle(tester, tile);
       expect(tester.widget<ListTile>(row).selected, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(ocean, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'all five selections and reselecting the active theme close only the picker',
+    (tester) async {
+      final app = await mountThemeApp(
+        tester,
+        seed: false,
+        tab: 3,
+        reducedMotion: true,
+      );
+      final open = _key('open-theme-picker');
+      for (final theme in [...NexusThemeId.values, NexusThemeId.monochrome]) {
+        await tapAndSettle(tester, open);
+        final choice = _key('theme-${theme.storageId}');
+        await tapAndSettle(tester, choice);
+        expect(choice, findsNothing);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(open.hitTestable(), findsOneWidget);
+        expect(app.settings.settings.colorTheme, theme);
+      }
       expect(tester.takeException(), isNull);
     },
   );
@@ -307,7 +333,7 @@ void main() {
       final version = await tester.runAsync(
         () => app.ledger.db.rawDatabase.rawQuery('PRAGMA user_version'),
       );
-      expect(version?.single['user_version'], 6);
+      expect(version?.single['user_version'], 7);
     },
   );
 

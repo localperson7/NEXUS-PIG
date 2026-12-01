@@ -66,7 +66,7 @@ class FileSelectorExportLocationPicker implements ExportLocationPicker {
 
 /// Builds a read-only JSON export of goals, the ledger and planner revisions.
 ///
-/// Format `nexus-pig-export`, schema version 1, documented in
+/// Format `nexus-pig-export`, schema version 2, documented in
 /// `docs/EXPORT_FORMAT.md`. Financial integers are decimal strings to preserve
 /// the signed 64-bit SQLite values in every JSON reader.
 class DataExportService {
@@ -77,7 +77,7 @@ class DataExportService {
   }) : _clock = clock ?? DateTime.now;
 
   static const String format = 'nexus-pig-export';
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   final GoalsDatabase _database;
   final AppInfo appInfo;
@@ -110,6 +110,10 @@ class DataExportService {
         GoalsDatabase.savingsPlansTable,
         orderBy: 'goal_id ASC, revision ASC',
       );
+      final letters = await txn.query(
+        GoalsDatabase.futureMeTable,
+        orderBy: 'created_at_ms ASC, goal_id ASC',
+      );
       final settings = await txn.query(
         GoalsDatabase.appSettingsTable,
         columns: const ['key', 'value'],
@@ -132,6 +136,7 @@ class DataExportService {
         'goals': goals.map(_goal).toList(),
         'transactions': transactions.map(_transaction).toList(),
         'savings_plans': plans.map(_plan).toList(),
+        'future_me_letters': letters.map(_letter).toList(),
       };
     }, exclusive: false);
   }
@@ -311,6 +316,16 @@ class DataExportService {
             },
     };
   }
+
+  static Map<String, Object?> _letter(Map<String, Object?> row) => {
+    'goal_id': row['goal_id'],
+    'body': row['body'],
+    'created_at': _iso(row['created_at_ms'] as int),
+    'updated_at': _iso(row['updated_at_ms'] as int),
+    'revealed_at': row['revealed_at_ms'] == null
+        ? null
+        : _iso(row['revealed_at_ms'] as int),
+  };
 
   static Map<String, Object?> _plan(Map<String, Object?> row) {
     final currency = row['currency'] as String;

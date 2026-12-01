@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
+
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
 final Random _secureRandom = Random.secure();
@@ -63,6 +65,7 @@ class SavingsGoal {
     required this.currency,
     DateTime? deadline,
     this.imagePath,
+    this.futureMe,
     required this.isFeatured,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -99,6 +102,12 @@ class SavingsGoal {
 
   /// Optional app-managed image reference resolved via `GoalImageStore`.
   final String? imagePath;
+
+  final FutureMeStatus? futureMe;
+
+  bool get canOpenFutureMe =>
+      futureMe != null &&
+      (savedMinor >= targetMinor || futureMe!.revealedAt != null);
 
   /// Whether this goal is currently featured on the Home screen.
   final bool isFeatured;
@@ -166,6 +175,7 @@ class SavingsGoal {
       currency: currency ?? this.currency,
       deadline: clearDeadline ? null : (deadline ?? this.deadline),
       imagePath: clearImagePath ? null : (imagePath ?? this.imagePath),
+      futureMe: futureMe,
       isFeatured: isFeatured ?? this.isFeatured,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -184,6 +194,7 @@ class SavingsGoal {
             currency == other.currency &&
             deadline == other.deadline &&
             imagePath == other.imagePath &&
+            futureMe == other.futureMe &&
             isFeatured == other.isFeatured &&
             createdAt == other.createdAt &&
             updatedAt == other.updatedAt;
@@ -198,6 +209,7 @@ class SavingsGoal {
     currency,
     deadline,
     imagePath,
+    futureMe,
     isFeatured,
     createdAt,
     updatedAt,

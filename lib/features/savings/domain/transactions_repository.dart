@@ -12,6 +12,7 @@ class TransactionCommitResult {
     required this.updatedGoal,
     required this.progress,
     required this.wasDuplicate,
+    this.previousProgress,
   });
 
   /// Persisted (or previously deduplicated) ledger entry.
@@ -26,6 +27,17 @@ class TransactionCommitResult {
   /// `true` when [idempotencyKey] matched an already-committed entry and no
   /// duplicate write occurred.
   final bool wasDuplicate;
+
+  /// Rust replay from before the write, under the same SQLite transaction.
+  final GoalProgressDto? previousProgress;
+
+  /// This transaction ID identifies the one live completion event.
+  bool get reachedGoal =>
+      !wasDuplicate &&
+      transaction.kind == TransactionKindDto.deposit &&
+      transaction.reversedTransactionId == null &&
+      previousProgress?.isCompleted == false &&
+      progress.isCompleted;
 }
 
 /// Persistence contract for the append-only, auditable savings transaction

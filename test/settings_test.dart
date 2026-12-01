@@ -321,13 +321,14 @@ void main() {
         } else {
           await db.rawDatabase.execute('DROP TABLE app_settings');
         }
+        await db.rawDatabase.execute('DROP TABLE future_me_letters');
         await db.rawDatabase.execute('PRAGMA user_version = 5');
         await db.close();
         db = await GoalsDatabase.open(customPath: path);
         expect(
           (await db.rawDatabase.rawQuery('PRAGMA user_version'))
               .single['user_version'],
-          6,
+          7,
         );
         expect(await db.rawDatabase.query('goals'), beforeGoals);
         expect(await db.rawDatabase.query('transactions'), beforeLedger);
@@ -367,7 +368,8 @@ void main() {
       final json =
           jsonDecode(await File(target).readAsString()) as Map<String, dynamic>;
       expect(json['format'], 'nexus-pig-export');
-      expect(json['schema_version'], 1);
+      expect(json['schema_version'], 2);
+      expect(json['future_me_letters'], isEmpty);
       expect(json['exported_at'], '2027-03-12T08:00:00.000Z');
       expect(json['app'], {
         'name': 'NEXUS PIG',

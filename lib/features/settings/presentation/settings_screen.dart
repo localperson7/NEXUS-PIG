@@ -587,6 +587,13 @@ class _ExportBlock extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (available) ...[
+          Text(
+            'Экспорт может содержать личные письма себе в будущее.',
+            style: context.nexusType.bodySmall,
+          ),
+          const SizedBox(height: NexusSpacing.sm),
+        ],
         FilledButton.icon(
           key: const ValueKey<String>('settings-export'),
           onPressed: available && !working ? onExport : null,

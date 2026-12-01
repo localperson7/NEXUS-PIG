@@ -41,6 +41,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// ## Schema Version 6 (Stage 06B)
 /// Adds local interface preferences and reconciles the History indices.
 ///
+/// ## Schema Version 7 (Stage 06C)
+/// Adds private Future Me letters linked to existing goals.
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
@@ -52,7 +55,7 @@ class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -87,6 +90,9 @@ class GoalsDatabase {
 
   /// Key-value settings kept apart from financial records.
   static const String appSettingsTable = 'app_settings';
+
+  /// Private letters, keyed by goal and deleted with their owning goal.
+  static const String futureMeTable = 'future_me_letters';
 
   static bool _ffiInitialized = false;
 
@@ -179,6 +185,7 @@ class GoalsDatabase {
     await _migrateToSchemaV3(db);
     await _createSavingsPlansSchemaV4(db);
     await _createSettingsSchemaV6(db);
+    await _createFutureMeSchemaV7(db);
   }
 
   /// An ascending index stores the implicit rowid in the same order as the
@@ -203,6 +210,18 @@ class GoalsDatabase {
         key TEXT PRIMARY KEY NOT NULL,
         value TEXT NOT NULL,
         updated_at_ms INTEGER NOT NULL
+      );
+    ''');
+  }
+
+  static Future<void> _createFutureMeSchemaV7(DatabaseExecutor db) {
+    return db.execute('''
+      CREATE TABLE $futureMeTable (
+        goal_id TEXT PRIMARY KEY NOT NULL REFERENCES $goalsTable(id) ON DELETE CASCADE,
+        body TEXT NOT NULL CHECK(length(body) > 0),
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        revealed_at_ms INTEGER
       );
     ''');
   }
@@ -355,6 +374,7 @@ class GoalsDatabase {
         4: _createSavingsPlansSchemaV4,
         5: _createHistoryIndicesV5,
         6: _createSettingsSchemaV6,
+        7: _createFutureMeSchemaV7,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.

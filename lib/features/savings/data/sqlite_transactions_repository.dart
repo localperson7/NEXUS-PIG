@@ -152,6 +152,7 @@ class SqliteTransactionsRepository implements TransactionsRepository {
         transaction: newTransaction,
         updatedGoal: updatedGoal,
         progress: finalProgress,
+        previousProgress: currentProgress,
         wasDuplicate: false,
       );
     });
@@ -303,6 +304,7 @@ class SqliteTransactionsRepository implements TransactionsRepository {
         transaction: newTransaction,
         updatedGoal: updatedGoal,
         progress: finalProgress,
+        previousProgress: currentProgress,
         wasDuplicate: false,
       );
     });
@@ -491,18 +493,8 @@ class SqliteTransactionsRepository implements TransactionsRepository {
         isUtc: true,
       );
 
-  Future<SavingsGoal?> _loadGoalInTxn(Transaction txn, String goalId) async {
-    final rows = await txn.query(
-      GoalsDatabase.goalsTable,
-      where: 'id = ?',
-      whereArgs: <Object>[goalId],
-      limit: 1,
-    );
-    if (rows.isEmpty) {
-      return null;
-    }
-    return SqliteGoalsRepository.goalFromRow(rows.first);
-  }
+  Future<SavingsGoal?> _loadGoalInTxn(Transaction txn, String goalId) =>
+      SqliteGoalsRepository.readGoal(txn, goalId);
 
   Future<SavingsTransaction?> _findByIdempotencyKeyInTxn(
     Transaction txn,

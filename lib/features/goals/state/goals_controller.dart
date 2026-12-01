@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
+import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
@@ -194,6 +196,41 @@ class GoalsController extends ChangeNotifier {
     }
   }
 
+  bool get supportsFutureMe => repository is FutureMeGoalsRepository;
+
+  Future<FutureMeLetter?> readFutureMeForEditing(String goalId) =>
+      _futureMeRepository.readLetterForEditing(goalId);
+
+  Future<FutureMeLetter?> revealFutureMe(String goalId) async {
+    final letter = await _futureMeRepository.revealLetter(goalId, _clock());
+    if (letter != null) {
+      _goals = await repository.listGoals();
+      _notifySafely();
+    }
+    return letter;
+  }
+
+  FutureMeGoalsRepository get _futureMeRepository =>
+      repository as FutureMeGoalsRepository;
+
+  FutureMeEdit? _validateLetterEdit(FutureMeEdit? edit) {
+    if (edit == null) return null;
+    if (!supportsFutureMe) {
+      throw const GoalValidationException(
+        'Письмо доступно при локальном хранении.',
+      );
+    }
+    final body = edit.body?.trim();
+    if (body == null || body.isEmpty) return const FutureMeEdit(null);
+    if (body.characters.length > FutureMeLetter.maxLength ||
+        body.contains(String.fromCharCode(0))) {
+      throw const GoalValidationException(
+        'Проверьте текст письма. Максимум 1000 символов.',
+      );
+    }
+    return FutureMeEdit(body);
+  }
+
   /// Validates via Rust, imports optional image, and persists a new goal with
   /// `savedMinor == 0`.
   ///
@@ -205,7 +242,9 @@ class GoalsController extends ChangeNotifier {
     DateTime? deadline,
     String? sourceImagePath,
     bool makeFeatured = false,
+    FutureMeEdit? futureMe,
   }) async {
+    final letterEdit = _validateLetterEdit(futureMe);
     // 1. Validate name and target amount strictly through Rust first.
     final preview = engine.validateAndPreviewNewGoal(
       rawName: rawName,
@@ -239,7 +278,9 @@ class GoalsController extends ChangeNotifier {
     // 4. Persist to SQLite; roll back managed image on any write failure.
     final SavingsGoal persisted;
     try {
-      persisted = await repository.createGoal(newGoal);
+      persisted = letterEdit == null
+          ? await repository.createGoal(newGoal)
+          : await _futureMeRepository.createGoalWithLetter(newGoal, letterEdit);
     } catch (_) {
       if (importedImageRef != null) {
         await _safeDeleteImage(importedImageRef);
@@ -270,7 +311,9 @@ class GoalsController extends ChangeNotifier {
     String? newSourceImagePath,
     bool removeImage = false,
     bool? isFeatured,
+    FutureMeEdit? futureMe,
   }) async {
+    final letterEdit = _validateLetterEdit(futureMe);
     // 0. Block currency changes on goals that already have ledger entries.
     if (currency != existing.currency) {
       var hasEntries =
@@ -335,7 +378,12 @@ class GoalsController extends ChangeNotifier {
     // 4. Persist DB update; roll back newly imported copy if DB update fails.
     final SavingsGoal persisted;
     try {
-      persisted = await repository.updateGoal(updatedCandidate);
+      persisted = letterEdit == null
+          ? await repository.updateGoal(updatedCandidate)
+          : await _futureMeRepository.updateGoalWithLetter(
+              updatedCandidate,
+              letterEdit,
+            );
     } catch (_) {
       if (newlyImportedRef != null) {
         await _safeDeleteImage(newlyImportedRef);

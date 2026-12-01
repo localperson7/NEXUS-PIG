@@ -1,4 +1,4 @@
-# NEXUS PIG — Local-First Data Architecture (Stages 02–06B)
+# NEXUS PIG — Local-First Data Architecture (Stages 02–06C)
 
 ## 1. Privacy & Local-First Guarantees
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4 -> v5 -> v6`)
+## 3. Schema Evolution (`v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7`)
 
 ### Schema Version 1 (`goals` — Stage 02)
 
@@ -163,3 +163,11 @@ Implemented by `LocalGoalImageStore` under `<ApplicationSupportDirectory>/goal_i
 The `color_theme` row in `app_settings` stores one of `emerald`, `amethyst`, `crimson`, `ocean` or `monochrome`. The existing SQLite v6 key-value schema supports the setting without a migration. A missing or unrecognized value reads as Emerald. A selection previews immediately and is saved through the existing serialized settings queue. A failed write restores the last saved selection. JSON exports include the theme in `preferences`.
 
 Flutter’s `ThemeData` and the `NexusColors` theme extension share the same semantic palette. Custom text styles and painters use that palette. The glyph and piggy-bank geometry stay the same, and chart values come from the existing Rust computation. Error and warning colors have fixed meanings across palettes. The theme transition lasts 220 ms when enabled and snaps immediately when system or app settings limit motion or disable decorative animations.
+
+## 11. Goal Celebration and Future Me (Stage 06C)
+
+- **Completion receipt.** Inside the SQLite write transaction, the ledger computes goal progress with Rust before and after appending the savings operation. The committed receipt qualifies only for an original deposit whose previous progress was incomplete and whose resulting balance is at least the target. This covers exact completion, overfunding and historical-rate conversions. Retries return the existing transaction ID as a duplicate, and reversals produce no completion receipt. Serialized writes allow one receipt per crossing. A withdrawal followed by a new deposit can yield a different qualifying transaction ID.
+- **Presentation.** Savings Studio uses the committed transaction ID as the celebration route identifier. The route opens only from the save response and is never reconstructed from a goal's current balance. Dismissal and app restarts do not replay an event, including a commit immediately before app shutdown. The celebration uses the theme's accent and honors system and app motion preferences.
+- **SQLite v7.** The additive migration creates `future_me_letters` in the normal SQLite upgrade transaction. Its primary key `goal_id` references `goals(id)` with cascading delete. The row keeps `body`, `created_at_ms`, `updated_at_ms`, and optional `revealed_at_ms`. Existing application tables and financial records are retained. Goal metadata and letter edits are written together. Goal edits leave the ledger-controlled `saved_minor` column alone.
+- **Letter access.** Goal projections contain presence and reveal timestamps. Letter text is queried only by the explicit editor, reader or export. Editing and deletion of an existing letter are available while the goal is incomplete and the letter is unopened. An unopened letter can be revealed while funded and locks again if a withdrawal takes the balance below target. A deliberately revealed letter remains accessible, including after a withdrawal. The first reveal time is stored once in a transaction. When a completed goal has no letter, the user can write one and open it immediately after saving, with its actual creation date.
+- **Export.** [JSON schema v2](EXPORT_FORMAT.md) includes the private letter text and its real timestamps. Both SQLite and the user-selected JSON file contain the text locally. The app does not encrypt the letter separately.

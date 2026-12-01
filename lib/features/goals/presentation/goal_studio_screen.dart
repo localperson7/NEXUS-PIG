@@ -5,6 +5,8 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
+import 'package:nexus_pig/features/future_me/presentation/future_me_views.dart';
 import 'package:nexus_pig/features/goals/domain/deadline_input.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
@@ -76,6 +78,8 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   bool _removeExistingImage = false;
   late bool _makeFeatured;
 
+  FutureMeEdit? _letterEdit;
+  bool _openingLetter = false;
   bool _isSubmitting = false;
   bool _hasAttemptedSubmit = false;
   String? _imageError;
@@ -328,8 +332,89 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     _setDeadline(SavingsGoal.normalizeDateOnly(target));
   }
 
+  Future<void> _openLetterEditor() async {
+    if (_openingLetter || _isSubmitting) return;
+    final goal = widget.existingGoal;
+    if (goal?.canOpenFutureMe == true) {
+      await openFutureMeLetter(context, widget.controller, goal!);
+      return;
+    }
+    setState(() => _openingLetter = true);
+    try {
+      var initialText = _letterEdit?.body ?? '';
+      if (_letterEdit == null && goal?.futureMe != null) {
+        final saved = await widget.controller.readFutureMeForEditing(goal!.id);
+        if (!mounted) return;
+        if (saved == null) {
+          setState(
+            () => _submitError = 'Письмо изменилось. Откройте цель заново.',
+          );
+          return;
+        }
+        initialText = saved.body;
+      }
+      if (!mounted) return;
+      final result = await showFutureMeEditor(
+        context,
+        initialText: initialText,
+        goalCompleted: goal != null && goal.savedMinor >= goal.targetMinor,
+      );
+      if (mounted && result != null) setState(() => _letterEdit = result);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _submitError = 'Не удалось открыть редактор письма');
+      }
+    } finally {
+      if (mounted) setState(() => _openingLetter = false);
+    }
+  }
+
+  Widget _buildFutureMe() {
+    final goal = widget.existingGoal;
+    final hasLetter = _letterEdit != null
+        ? _letterEdit!.body != null
+        : goal?.futureMe != null;
+    final canOpen = goal?.canOpenFutureMe == true;
+    final description = switch ((canOpen, hasLetter, _letterEdit != null)) {
+      (true, _, _) => 'Письмо можно открыть',
+      (false, true, true) => 'Письмо готово к сохранению',
+      (false, true, false) => 'Письмо сохранено',
+      (false, false, true) when goal?.futureMe != null =>
+        'Письмо будет удалено при сохранении',
+      _ when goal != null && goal.savedMinor >= goal.targetMinor =>
+        'Цель уже достигнута. Новое письмо можно будет открыть сразу.',
+      _ =>
+        'Оставьте сообщение, которое откроется, когда цель будет достигнута.',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Письмо себе в будущее', style: context.nexusType.titleMedium),
+        const SizedBox(height: 4),
+        Text(description, style: context.nexusType.bodySmall),
+        TextButton.icon(
+          key: const ValueKey('goal-future-me'),
+          onPressed: _openingLetter || _isSubmitting ? null : _openLetterEditor,
+          icon: Icon(
+            canOpen
+                ? Icons.mark_email_read_outlined
+                : Icons.mail_outline_rounded,
+            size: 18,
+          ),
+          label: Text(
+            canOpen
+                ? 'Моё письмо'
+                : hasLetter
+                ? 'Изменить письмо'
+                : 'Написать письмо',
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _submit() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _openingLetter) return;
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -360,6 +445,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
           deadline: deadline,
           sourceImagePath: _pickedImagePath,
           makeFeatured: _makeFeatured,
+          futureMe: _letterEdit,
         );
         if (!mounted) return;
         Navigator.of(context).pop(GoalStudioResult.created(created));
@@ -373,6 +459,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
           newSourceImagePath: _pickedImagePath,
           removeImage: _removeExistingImage && _pickedImagePath == null,
           isFeatured: _makeFeatured || existing.isFeatured,
+          futureMe: _letterEdit,
         );
         if (!mounted) return;
         Navigator.of(context).pop(GoalStudioResult.updated(updated));
@@ -782,6 +869,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                             ),
                           ],
                         ),
+
+                        if (widget.controller.supportsFutureMe) ...[
+                          const SizedBox(height: NexusSpacing.xxl),
+                          _buildFutureMe(),
+                        ],
 
                         // 6. Optional Featured toggle.
                         if (_shouldShowFeaturedToggle) ...<Widget>[

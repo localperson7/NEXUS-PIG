@@ -90,6 +90,12 @@ flutter test tool/capture_ux05a_screenshots_test.dart
 
 **Stage 06B.1.** Раздел «Настройки → Оформление → Цветовая тема» переключает Emerald, Amethyst, Crimson, Ocean и Monochrome. Выбор сохраняется локально. Контрольные снимки предыдущих этапов сохранены как исторические, а тесты интерфейса на текущей палитре сверяются с обновлёнными эталонами в подкаталоге `regression`. [Снимки Theme Studio](docs/screenshots/stage06b1_final)
 
+**Stage 06C.** Когда пополнение поднимает баланс с уровня ниже цели до 100% или выше, копилка заполняется и открывается поздравление. В Goal Studio можно сохранить необязательное «Письмо себе в будущее». Оно открывается по действию пользователя, а после первого прочтения остаётся доступным. Выбор любой темы сразу закрывает меню. [Снимки и кадры анимации](docs/screenshots/stage06c_final)
+
+```bash
+flutter test tool/capture_stage06c_screenshots_test.dart
+```
+
 ### 3. Сборка и запуск Linux Desktop-версии
 ```bash
 cd /home/abdu/Projects/NEXUS-PIG
@@ -120,5 +126,6 @@ flutter_rust_bridge_codegen generate
 - [x] **Stage 05** — Savings Planner: календарный график, версии плана и сравнение с фактическими накоплениями (ожидает приёмки владельцем)
 - [x] **Stage 06A** — History Studio (утверждён)
 - [x] **Stage 06B** — Settings Studio (утверждён)
-- [x] **Stage 06B.1** — Theme Studio (ожидает приёмки владельцем)
+- [x] **Stage 06B.1** — Theme Studio (утверждён)
+- [x] **Stage 06C** — Goal Celebration и Future Me (ожидает приёмки владельцем)
 - [ ] **Stage 07** — Финальная интеграция и подготовка релиза

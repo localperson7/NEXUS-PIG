@@ -229,7 +229,10 @@ void main() {
           await tester.pumpAndSettle();
 
           // Sheet stays open, input is preserved, balance untouched.
-          expect(find.widgetWithText(FilledButton, 'Пополнить'), findsOneWidget);
+          expect(
+            find.widgetWithText(FilledButton, 'Пополнить'),
+            findsOneWidget,
+          );
           expect(
             tester.widget<TextFormField>(amountInput).controller!.text,
             invalidInput,
@@ -384,6 +387,11 @@ void main() {
               controller.featuredGoal?.savedMinor == 17000000 &&
               find.widgetWithText(FilledButton, 'Пополнить').evaluate().isEmpty,
         );
+
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('celebration-title')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('celebration-done')));
+        await tester.pumpAndSettle();
 
         final completedProgress = controller.progressForGoal(
           controller.featuredGoal!,

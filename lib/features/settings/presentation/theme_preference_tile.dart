@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_theme_id.dart';
@@ -34,7 +37,7 @@ class ThemePreferenceTile extends StatelessWidget {
         isScrollControlled: true,
         useSafeArea: true,
         backgroundColor: Colors.transparent,
-        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        sheetAnimationStyle: NexusMotion.decorativeDisabled(context)
             ? AnimationStyle.noAnimation
             : null,
         builder: (_) => _ThemePicker(settings: settings),
@@ -43,10 +46,24 @@ class ThemePreferenceTile extends StatelessWidget {
   );
 }
 
-class _ThemePicker extends StatelessWidget {
+class _ThemePicker extends StatefulWidget {
   const _ThemePicker({required this.settings});
 
   final SettingsController settings;
+
+  @override
+  State<_ThemePicker> createState() => _ThemePickerState();
+}
+
+class _ThemePickerState extends State<_ThemePicker> {
+  bool _closing = false;
+
+  void _close([NexusThemeId? theme]) {
+    if (_closing || ModalRoute.of(context)?.isCurrent != true) return;
+    _closing = true;
+    if (theme != null) unawaited(widget.settings.setColorTheme(theme));
+    Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) => Material(
@@ -74,16 +91,16 @@ class _ThemePicker extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'Закрыть',
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _close,
                   icon: const Icon(Icons.close_rounded),
                 ),
               ],
             ),
           ),
           ListenableBuilder(
-            listenable: settings,
+            listenable: widget.settings,
             builder: (context, _) {
-              final error = settings.error;
+              final error = widget.settings.error;
               if (error == null) return const SizedBox.shrink();
               return Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -100,7 +117,7 @@ class _ThemePicker extends StatelessWidget {
             },
           ),
           ValueListenableBuilder(
-            valueListenable: settings.activeTheme,
+            valueListenable: widget.settings.activeTheme,
             builder: (context, selected, _) => Column(
               children: [
                 for (final theme in NexusThemeId.values)
@@ -108,7 +125,7 @@ class _ThemePicker extends StatelessWidget {
                     key: ValueKey('theme-${theme.storageId}'),
                     theme: theme,
                     selected: selected == theme,
-                    onTap: () => settings.setColorTheme(theme),
+                    onTap: () => _close(theme),
                   ),
               ],
             ),

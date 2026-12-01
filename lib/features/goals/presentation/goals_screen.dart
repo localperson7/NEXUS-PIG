@@ -4,6 +4,7 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/future_me/presentation/future_me_views.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
@@ -553,6 +554,25 @@ class _GoalListCard extends StatelessWidget {
                     label: 'План',
                     onTap: onPlan!,
                     minimumHeight: 48,
+                  ),
+                if (goal.canOpenFutureMe)
+                  _CardActionButton(
+                    key: ValueKey('goal-open-letter-${goal.id}'),
+                    icon: Icons.mark_email_read_outlined,
+                    label: 'Моё письмо',
+                    minimumHeight: 48,
+                    onTap: () => openFutureMeLetter(context, controller, goal),
+                  )
+                else if (goal.futureMe != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 14,
+                    ),
+                    child: Text(
+                      'Письмо сохранено',
+                      style: context.nexusType.bodySmall,
+                    ),
                   ),
                 if (!goal.isFeatured)
                   _CardActionButton(

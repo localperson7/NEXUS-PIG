@@ -22,6 +22,8 @@ class PiggyBankVisualizer extends StatefulWidget {
     this.isOverfunded = false,
     this.depositAnimationToken = 0,
     this.height = 204,
+    this.initialFillBps,
+    this.achievementSweep,
   });
 
   final int clampedProgressBps;
@@ -30,6 +32,8 @@ class PiggyBankVisualizer extends StatefulWidget {
   final bool isOverfunded;
   final int depositAnimationToken;
   final double height;
+  final int? initialFillBps;
+  final double? achievementSweep;
 
   @override
   State<PiggyBankVisualizer> createState() => _PiggyBankVisualizerState();
@@ -59,6 +63,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
   @override
   void initState() {
     super.initState();
+    _fromRatio = (widget.initialFillBps ?? 0).clamp(0, 10000) / 10000.0;
     _toRatio = _targetRatio;
     _fillController = AnimationController(
       vsync: this,
@@ -150,9 +155,6 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
         ? widget.rawProgressBps!
         : widget.clampedProgressBps;
     final formattedPercent = MoneyFormatter.formatProgressBps(displayBps);
-    final readoutLabel = widget.isCompleted
-        ? '✓ $formattedPercent'
-        : formattedPercent;
     final reducedMotion = NexusMotion.decorativeDisabled(context);
 
     return Semantics(
@@ -179,6 +181,20 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                   final animatedRatio = reducedMotion
                       ? _targetRatio
                       : _currentAnimatedRatio;
+                  final fillingAchievement =
+                      widget.initialFillBps != null &&
+                      !reducedMotion &&
+                      _fillController.isAnimating;
+                  final isVisuallyComplete =
+                      widget.isCompleted && !fillingAchievement;
+                  final readoutLabel = fillingAchievement
+                      ? MoneyFormatter.formatProgressBps(
+                          // Reserve the rounded 100% readout for the settled fill.
+                          (animatedRatio * 10000).floor().clamp(0, 9994),
+                        )
+                      : isVisuallyComplete
+                      ? '✓ $formattedPercent'
+                      : formattedPercent;
                   final waveActive =
                       !reducedMotion &&
                       (_fillController.isAnimating ||
@@ -232,7 +248,10 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                             waveAmplitude: waveAmplitude,
                             coinProgress: coinProgress,
                             completionPulse: completionPulse,
-                            isCompleted: widget.isCompleted,
+                            achievementSweep: reducedMotion
+                                ? null
+                                : widget.achievementSweep,
+                            isCompleted: isVisuallyComplete,
                           ),
                         ),
                       ),
@@ -320,6 +339,7 @@ class _SculptedPiggyPainter extends CustomPainter {
     required this.waveAmplitude,
     required this.coinProgress,
     required this.completionPulse,
+    required this.achievementSweep,
     required this.isCompleted,
   });
 
@@ -330,6 +350,7 @@ class _SculptedPiggyPainter extends CustomPainter {
   final double waveAmplitude;
   final double? coinProgress;
   final double completionPulse;
+  final double? achievementSweep;
   final bool isCompleted;
 
   @override
@@ -584,6 +605,27 @@ class _SculptedPiggyPainter extends CustomPainter {
         bottomShadowFacet,
         Paint()..color = Colors.black.withValues(alpha: 0.16 * clampedRatio),
       );
+    }
+
+    final sweep = achievementSweep;
+    if (sweep != null && sweep > 0 && sweep < 1) {
+      // The light stays inside the original shell, including ears and tail.
+      final x = -34 + sweep * 319;
+      final band = Rect.fromLTRB(x - 32, 0, x + 32, 160);
+      canvas.save();
+      canvas.clipPath(silhouettePath);
+      canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              Colors.transparent,
+              colors.brightAccent.withValues(alpha: 0.33),
+              Colors.transparent,
+            ],
+          ).createShader(band),
+      );
+      canvas.restore();
     }
 
     // Fine internal architectural N-facet ridge lines.
@@ -845,6 +887,7 @@ class _SculptedPiggyPainter extends CustomPainter {
         oldDelegate.waveAmplitude != waveAmplitude ||
         oldDelegate.coinProgress != coinProgress ||
         oldDelegate.completionPulse != completionPulse ||
+        oldDelegate.achievementSweep != achievementSweep ||
         oldDelegate.isCompleted != isCompleted ||
         oldDelegate.layout.scale != layout.scale ||
         oldDelegate.layout.dx != layout.dx ||

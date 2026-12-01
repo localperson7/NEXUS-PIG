@@ -1,3 +1,4 @@
+import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 
 /// Persistence contract for locally stored savings goals.
@@ -37,4 +38,12 @@ abstract class GoalsRepository {
 
   /// Releases underlying database resources.
   Future<void> close();
+}
+
+/// Persistence with atomic support for a goal and its optional private letter.
+abstract interface class FutureMeGoalsRepository implements GoalsRepository {
+  Future<SavingsGoal> createGoalWithLetter(SavingsGoal goal, FutureMeEdit edit);
+  Future<SavingsGoal> updateGoalWithLetter(SavingsGoal goal, FutureMeEdit edit);
+  Future<FutureMeLetter?> readLetterForEditing(String goalId);
+  Future<FutureMeLetter?> revealLetter(String goalId, DateTime now);
 }

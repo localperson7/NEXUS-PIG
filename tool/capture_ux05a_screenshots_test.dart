@@ -25,7 +25,24 @@ import 'package:nexus_pig/src/rust/api/savings.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 import 'package:path/path.dart' as p;
 
+const _overrideStage = String.fromEnvironment('SCREENSHOT_STAGE');
 const _stage = 'stage06b1_final/regression/ux05a';
+const _stage06c = 'stage06c_final/regression/ux05a';
+const _updatedGoldens = {
+  '04_goal_form_empty_360x800',
+  '04_goal_form_empty_390x844',
+  '04_goal_form_empty_430x932',
+  '06_goal_form_name_error_360x800_text130',
+  '07_goal_form_date_error_360x800_text130',
+  '08_goal_form_manual_date_keyboard_390x844',
+  '09_goal_form_preset_synced_430x932',
+};
+
+String _goldenStage(String name) {
+  if (_overrideStage.isNotEmpty) return _overrideStage;
+  return _updatedGoldens.contains(name) ? _stage06c : _stage;
+}
+
 const _engine = RustSavingsEngine();
 final _ratesAt = DateTime.utc(2027, 3, 10, 9);
 
@@ -145,7 +162,7 @@ Future<void> _capture(WidgetTester tester, String name) async {
   expect(tester.takeException(), isNull);
   await expectLater(
     find.byType(NexusPigApp),
-    matchesGoldenFile('../docs/screenshots/$_stage/$name.png'),
+    matchesGoldenFile('../docs/screenshots/${_goldenStage(name)}/$name.png'),
   );
 }
 
@@ -217,7 +234,10 @@ void main() {
     await RustLib.init(externalLibrary: ExternalLibrary.open(library));
     GoalsDatabase.ensurePlatformFactoryInitialized();
     await _loadFonts();
-    await Directory('docs/screenshots/$_stage').create(recursive: true);
+    if (_overrideStage.isNotEmpty) {
+      await Directory('docs/screenshots/$_overrideStage')
+          .create(recursive: true);
+    }
   });
 
   const sizes = [

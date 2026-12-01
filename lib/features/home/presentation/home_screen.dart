@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
-import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/celebration/presentation/goal_celebration.dart';
 import 'package:nexus_pig/features/exchange/presentation/widgets/display_currency_selector.dart';
 import 'package:nexus_pig/features/exchange/presentation/widgets/exchange_rate_status_banner.dart';
 import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
+import 'package:nexus_pig/features/future_me/presentation/future_me_views.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
@@ -92,9 +93,6 @@ class _HomeScreenState extends State<HomeScreen> {
     required SavingsGoal goal,
     required TransactionKindDto kind,
   }) async {
-    final wasCompletedBefore = widget.controller
-        .progressForGoal(goal)
-        .isCompleted;
     final result = await showSavingsTransactionSheet(
       context: context,
       controller: widget.controller,
@@ -112,13 +110,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isFeatured && !result.wasDuplicate) {
         setState(() => _depositAnimationToken++);
       }
-      final justCompleted = !wasCompletedBefore && result.progress.isCompleted;
-      if (justCompleted) {
-        await NexusHaptics.medium(this.context);
-        if (!mounted) return;
-        widget.onShowMessage(
-          'Цель «${result.updatedGoal.name}» достигнута! 100%',
-        );
+      if (result.reachedGoal) {
+        ScaffoldMessenger.of(this.context)
+          ..clearSnackBars()
+          ..removeCurrentSnackBar();
+        await showGoalCelebration(this.context, result, widget.controller);
       } else {
         widget.onShowMessage('Пополнено на $formatted.');
       }
@@ -695,6 +691,18 @@ class _HomeScreenState extends State<HomeScreen> {
             onSeeAllTap: widget.onOpenGoalsTab,
           ),
         ),
+        if (featured.canOpenFutureMe)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('home-future-me'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () =>
+                  openFutureMeLetter(context, widget.controller, featured),
+              icon: const Icon(Icons.mark_email_read_outlined, size: 18),
+              label: const Text('Моё письмо'),
+            ),
+          ),
         if (widget.onOpenPlanner != null)
           Align(
             alignment: Alignment.centerLeft,

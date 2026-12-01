@@ -15,10 +15,20 @@ import 'package:nexus_pig/features/planner/presentation/savings_planner_screen.d
 import '../test/support/history_app_fixture.dart';
 import '../test/support/theme_app_fixture.dart';
 
-const _stage = String.fromEnvironment(
-  'SCREENSHOT_STAGE',
-  defaultValue: 'stage06b1_final',
-);
+const _overrideStage = String.fromEnvironment('SCREENSHOT_STAGE');
+const _stage = 'stage06b1_final';
+const _stage06c = 'stage06c_final/regression/stage06b1';
+const _updatedGoldens = {
+  'crimson_date_dialog_390x844',
+  'crimson_goal_studio_error_390x844',
+  'ocean_goal_studio_430x932',
+};
+
+String _goldenStage(String name) {
+  if (_overrideStage.isNotEmpty) return _overrideStage;
+  return _updatedGoldens.contains(name) ? _stage06c : _stage;
+}
+
 Finder _key(String name) => find.byKey(ValueKey(name));
 Finder _nav(String text) => find.descendant(
   of: find.byType(NexusBottomNavBar),
@@ -29,7 +39,7 @@ Future<void> _capture(WidgetTester tester, String file) async {
   expect(tester.takeException(), isNull);
   await expectLater(
     find.byType(NexusPigApp),
-    matchesGoldenFile('../docs/screenshots/$_stage/$file.png'),
+    matchesGoldenFile('../docs/screenshots/${_goldenStage(file)}/$file.png'),
   );
 }
 
@@ -60,7 +70,10 @@ void main() {
   setUpAll(() async {
     await initializeHistoryRust();
     await _loadFonts();
-    await Directory('docs/screenshots/$_stage').create(recursive: true);
+    if (_overrideStage.isNotEmpty) {
+      await Directory('docs/screenshots/$_overrideStage')
+          .create(recursive: true);
+    }
   });
 
   const viewports = [

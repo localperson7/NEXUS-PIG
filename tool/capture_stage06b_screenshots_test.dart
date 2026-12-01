@@ -15,10 +15,22 @@ import 'package:nexus_pig/src/rust/api/savings.dart';
 
 import '../test/support/history_app_fixture.dart';
 
-const _stage = String.fromEnvironment(
-  'SCREENSHOT_STAGE',
-  defaultValue: 'stage06b1_final/regression/stage06b',
-);
+const _overrideStage = String.fromEnvironment('SCREENSHOT_STAGE');
+const _stage = 'stage06b1_final/regression/stage06b';
+const _stage06c = 'stage06c_final/regression/stage06b';
+const _updatedGoldens = {
+  's03_rates_390x844',
+  's04_rates_offline_390x844',
+  's05_privacy_390x844',
+  's06_export_saved_390x844',
+  's07_export_replace_390x844',
+};
+
+String _goldenStage(String name) {
+  if (_overrideStage.isNotEmpty) return _overrideStage;
+  return _updatedGoldens.contains(name) ? _stage06c : _stage;
+}
+
 const _appInfo = AppInfo(
   version: '1.0.0',
   buildNumber: '1',
@@ -121,7 +133,7 @@ Future<void> _capture(WidgetTester tester, String name) async {
   expect(tester.takeException(), isNull);
   await expectLater(
     find.byType(NexusPigApp),
-    matchesGoldenFile('../docs/screenshots/$_stage/$name.png'),
+    matchesGoldenFile('../docs/screenshots/${_goldenStage(name)}/$name.png'),
   );
 }
 
@@ -141,7 +153,10 @@ void main() {
   setUpAll(() async {
     await initializeHistoryRust();
     await _loadFonts();
-    await Directory('docs/screenshots/$_stage').create(recursive: true);
+    if (_overrideStage.isNotEmpty) {
+      await Directory('docs/screenshots/$_overrideStage')
+          .create(recursive: true);
+    }
   });
 
   for (final (label, size) in [

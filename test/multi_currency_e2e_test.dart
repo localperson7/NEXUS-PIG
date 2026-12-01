@@ -705,6 +705,11 @@ void main() {
               find.widgetWithText(FilledButton, 'Пополнить').evaluate().isEmpty,
         );
 
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('celebration-title')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('celebration-done')));
+        await tester.pumpAndSettle();
+
         final progress = goalsController.progressForGoal(
           goalsController.featuredGoal!,
         );
