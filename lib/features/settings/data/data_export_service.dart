@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/settings/data/sqlite_settings_repository.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
@@ -46,6 +47,8 @@ class FileSelectorExportLocationPicker implements ExportLocationPicker {
 
   static bool get isSupported =>
       Platform.isLinux || Platform.isMacOS || Platform.isWindows;
+
+  static bool get isPlatformSupported => isSupported || Platform.isAndroid;
 
   @override
   Future<String?> pickSavePath(String suggestedName) async {
@@ -139,6 +142,45 @@ class DataExportService {
         'future_me_letters': letters.map(_letter).toList(),
       };
     }, exclusive: false);
+  }
+
+  static const String androidExportChannelName = 'com.nexuspig.nexus_pig/export';
+  static const MethodChannel _defaultAndroidChannel = MethodChannel(
+    androidExportChannelName,
+  );
+
+  /// Exports a consistent JSON snapshot on Android via the Storage Access
+  /// Framework (`ACTION_CREATE_DOCUMENT`), requiring no storage permissions.
+  ///
+  /// Returns `null` if the user cancels the system document picker.
+  Future<ExportSummary?> exportToAndroidSaf({MethodChannel? channel}) async {
+    final document = await buildDocument();
+    final json = const JsonEncoder.withIndent('  ').convert(document);
+    final effectiveChannel = channel ?? _defaultAndroidChannel;
+    try {
+      final savedName = await effectiveChannel.invokeMethod<String?>(
+        'saveJsonDocument',
+        <String, Object?>{
+          'suggestedName': suggestedFileName(),
+          'jsonContent': '$json\n',
+        },
+      );
+      if (savedName == null || savedName.trim().isEmpty) {
+        return null;
+      }
+      return ExportSummary(
+        path: savedName.trim(),
+        goals: (document['goals']! as List).length,
+        transactions: (document['transactions']! as List).length,
+        plans: (document['savings_plans']! as List).length,
+      );
+    } on PlatformException catch (error) {
+      throw ExportWriteException(
+        error.message ?? 'Не удалось сохранить файл экспорта.',
+      );
+    } on MissingPluginException {
+      throw UnimplementedError('Android export channel is unavailable.');
+    }
   }
 
   /// Publishes a complete export in the chosen directory. On Linux the

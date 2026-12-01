@@ -86,7 +86,7 @@ Future<Widget> _buildApp() async {
       historyRepository: SqliteHistoryRepository(database),
       settingsController: settings,
       appInfo: appInfo,
-      exportService: FileSelectorExportLocationPicker.isSupported
+      exportService: FileSelectorExportLocationPicker.isPlatformSupported
           ? DataExportService(database, appInfo: appInfo)
           : null,
     );

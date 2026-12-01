@@ -49,3 +49,14 @@ app.*.map.json
 
 # Rust build artifacts
 rust/target/
+
+# Signing credentials and local databases
+android/key.properties
+android/local.properties
+*.jks
+*.keystore
+*.p12
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/preferences/app_preferences.dart';
@@ -54,58 +56,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _exportMessage = null;
     });
     try {
-      final path = await widget.exportPicker.pickSavePath(
-        service.suggestedFileName(),
-      );
-      if (!mounted) return;
-      if (path == null) {
-        setState(() => _exportState = _ExportState.idle);
-        return;
-      }
-      ExportSummary summary;
-      try {
-        summary = await service.writeTo(path);
-      } on ExportTargetExistsException {
+      ExportSummary? summary;
+      if (Platform.isAndroid) {
+        summary = await service.exportToAndroidSaf();
         if (!mounted) return;
-        final replace = await showDialog<bool>(
-          context: context,
-          animationStyle: MediaQuery.disableAnimationsOf(context)
-              ? AnimationStyle.noAnimation
-              : null,
-          builder: (dialogContext) => AlertDialog(
-            backgroundColor: context.nexusColors.elevatedSurface,
-            title: Text(
-              'Файл уже существует',
-              style: context.nexusType.headlineMedium,
-            ),
-            content: Text(
-              'Заменить «${p.basename(path)}» новым экспортом?',
-              style: context.nexusType.bodyMedium,
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Отмена'),
-              ),
-              TextButton(
-                key: const ValueKey<String>('export-replace'),
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Заменить'),
-              ),
-            ],
-          ),
-        );
-        if (!mounted) return;
-        if (replace != true) {
+        if (summary == null) {
           setState(() => _exportState = _ExportState.idle);
           return;
         }
-        summary = await service.writeTo(path, overwrite: true);
+      } else {
+        final path = await widget.exportPicker.pickSavePath(
+          service.suggestedFileName(),
+        );
+        if (!mounted) return;
+        if (path == null) {
+          setState(() => _exportState = _ExportState.idle);
+          return;
+        }
+        try {
+          summary = await service.writeTo(path);
+        } on ExportTargetExistsException {
+          if (!mounted) return;
+          final replace = await showDialog<bool>(
+            context: context,
+            animationStyle: MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : null,
+            builder: (dialogContext) => AlertDialog(
+              backgroundColor: context.nexusColors.elevatedSurface,
+              title: Text(
+                'Файл уже существует',
+                style: context.nexusType.headlineMedium,
+              ),
+              content: Text(
+                'Заменить «${p.basename(path)}» новым экспортом?',
+                style: context.nexusType.bodyMedium,
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Отмена'),
+                ),
+                TextButton(
+                  key: const ValueKey<String>('export-replace'),
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Заменить'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted) return;
+          if (replace != true) {
+            setState(() => _exportState = _ExportState.idle);
+            return;
+          }
+          summary = await service.writeTo(path, overwrite: true);
+        }
       }
       if (!mounted) return;
       setState(() {
         _exportState = _ExportState.done;
-        _exportMessage = 'Файл сохранён\n${p.basename(summary.path)}';
+        _exportMessage = 'Файл сохранён\n${p.basename(summary!.path)}';
       });
     } on ExportWriteException {
       _fail('Не удалось сохранить файл. Выберите другое место');
