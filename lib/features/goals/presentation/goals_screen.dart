@@ -4,27 +4,90 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/future_me/presentation/future_me_views.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/goal_artwork_slot.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
+import 'package:nexus_pig/features/home/domain/savings_engine.dart';
+import 'package:nexus_pig/features/savings/presentation/widgets/savings_transaction_sheet.dart';
+import 'package:nexus_pig/src/rust/api/savings.dart' show TransactionKindDto;
 
-/// Stage 02 Goals management screen ("Цели" tab).
-class GoalsScreen extends StatelessWidget {
+/// Goals management screen ("Цели" tab) separating unfinished (Active) and
+/// achieved (Completed) goals while preserving full access to history, plans,
+/// Future Me letters, edits, and withdrawals.
+class GoalsScreen extends StatefulWidget {
   const GoalsScreen({
     super.key,
     required this.controller,
     required this.imagePicker,
     required this.onShowMessage,
+    this.exchangeRateController,
+    this.sectionNotifier,
     this.onOpenPlanner,
+    this.onOpenGoalHistory,
   });
 
   final GoalsController controller;
+  final ExchangeRateController? exchangeRateController;
   final GoalImagePicker imagePicker;
+  final ValueNotifier<int>? sectionNotifier;
   final ValueChanged<String> onShowMessage;
   final ValueChanged<SavingsGoal>? onOpenPlanner;
+  final ValueChanged<SavingsGoal>? onOpenGoalHistory;
+
+  @override
+  State<GoalsScreen> createState() => _GoalsScreenState();
+}
+
+class _GoalsScreenState extends State<GoalsScreen> {
+  int _sectionIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sectionIndex = (widget.sectionNotifier?.value ?? 0).clamp(0, 1);
+    widget.sectionNotifier?.addListener(_syncSectionFromNotifier);
+  }
+
+  @override
+  void didUpdateWidget(covariant GoalsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sectionNotifier != widget.sectionNotifier) {
+      oldWidget.sectionNotifier?.removeListener(_syncSectionFromNotifier);
+      widget.sectionNotifier?.addListener(_syncSectionFromNotifier);
+      _sectionIndex = (widget.sectionNotifier?.value ?? _sectionIndex).clamp(
+        0,
+        1,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.sectionNotifier?.removeListener(_syncSectionFromNotifier);
+    super.dispose();
+  }
+
+  void _syncSectionFromNotifier() {
+    final next = (widget.sectionNotifier?.value ?? 0).clamp(0, 1);
+    if (next != _sectionIndex && mounted) {
+      setState(() => _sectionIndex = next);
+    }
+  }
+
+  void _selectSection(int index) {
+    final clamped = index.clamp(0, 1);
+    if (_sectionIndex != clamped) {
+      setState(() => _sectionIndex = clamped);
+    }
+    if (widget.sectionNotifier != null &&
+        widget.sectionNotifier!.value != clamped) {
+      widget.sectionNotifier!.value = clamped;
+    }
+  }
 
   Future<void> _openStudio(
     BuildContext context, {
@@ -33,19 +96,39 @@ class GoalsScreen extends StatelessWidget {
     final result = await Navigator.of(context).push<GoalStudioResult>(
       NexusMotion.slideUpRoute<GoalStudioResult>(
         (_) => GoalStudioScreen(
-          controller: controller,
-          imagePicker: imagePicker,
+          controller: widget.controller,
+          imagePicker: widget.imagePicker,
           existingGoal: existingGoal,
         ),
       ),
     );
     if (result == null) return;
     if (result.wasDeleted) {
-      onShowMessage('Цель удалена.');
+      widget.onShowMessage('Цель удалена.');
     } else if (result.wasCreated && result.savedGoal != null) {
-      onShowMessage('Цель «${result.savedGoal!.name}» создана.');
+      widget.onShowMessage('Цель «${result.savedGoal!.name}» создана.');
     } else if (result.savedGoal != null) {
-      onShowMessage('Изменения сохранены.');
+      widget.onShowMessage('Изменения сохранены.');
+    }
+  }
+
+  Future<void> _openWithdrawal(BuildContext context, SavingsGoal goal) async {
+    final exchangeController = widget.exchangeRateController;
+    if (exchangeController == null) return;
+    final result = await showSavingsTransactionSheet(
+      context: context,
+      controller: widget.controller,
+      exchangeRateController: exchangeController,
+      initialGoalId: goal.id,
+      initialKind: TransactionKindDto.withdrawal,
+    );
+    if (result == null || !mounted) return;
+    final tx = result.transaction;
+    final formatted = MoneyFormatter.formatAmount(tx.amountMinor, tx.currency);
+    if (tx.kind == TransactionKindDto.withdrawal) {
+      widget.onShowMessage('Снято $formatted из копилки.');
+    } else {
+      widget.onShowMessage('Пополнено на $formatted.');
     }
   }
 
@@ -89,19 +172,21 @@ class GoalsScreen extends StatelessWidget {
 
     if (confirmed != true) return;
     try {
-      await controller.deleteGoal(goal.id);
-      onShowMessage('Цель «${goal.name}» удалена.');
+      await widget.controller.deleteGoal(goal.id);
+      widget.onShowMessage('Цель «${goal.name}» удалена.');
     } catch (_) {
-      onShowMessage('Не удалось удалить цель.');
+      widget.onShowMessage('Не удалось удалить цель.');
     }
   }
 
   Future<void> _setFeatured(SavingsGoal goal) async {
     try {
-      await controller.setFeaturedGoal(goal.id);
-      onShowMessage('«${goal.name}» теперь на Главной.');
+      await widget.controller.setFeaturedGoal(goal.id);
+      widget.onShowMessage('«${goal.name}» теперь на Главной.');
+    } on GoalValidationException catch (error) {
+      widget.onShowMessage(error.message);
     } catch (_) {
-      onShowMessage('Не удалось обновить главную цель.');
+      widget.onShowMessage('Не удалось обновить главную цель.');
     }
   }
 
@@ -113,10 +198,22 @@ class GoalsScreen extends StatelessWidget {
         : NexusSpacing.lg;
 
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) {
-        final goals = controller.goals;
-        final goalCountLabel = MoneyFormatter.formatGoalCountRu(goals.length);
+        final allGoals = widget.controller.goals;
+        final activeGoals = widget.controller.activeGoals;
+        final completedGoals = widget.controller.completedGoals;
+        final visibleGoals = _sectionIndex == 0 ? activeGoals : completedGoals;
+
+        final String headerSubtitle;
+        if (allGoals.isEmpty) {
+          headerSubtitle = MoneyFormatter.formatGoalCountRu(0);
+        } else if (completedGoals.isEmpty) {
+          headerSubtitle = MoneyFormatter.formatGoalCountRu(allGoals.length);
+        } else {
+          headerSubtitle =
+              '${MoneyFormatter.formatActiveGoalCountRu(activeGoals.length)} · выполнено ${completedGoals.length}';
+        }
 
         return SafeArea(
           bottom: false,
@@ -148,8 +245,10 @@ class GoalsScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                goalCountLabel,
+                                headerSubtitle,
                                 style: context.nexusType.monoMeta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ),
@@ -194,11 +293,21 @@ class GoalsScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: NexusSpacing.xl),
+                    const SizedBox(height: NexusSpacing.lg),
 
-                    if (controller.isLoading && goals.isEmpty)
+                    if (allGoals.isNotEmpty) ...<Widget>[
+                      _GoalsSectionToggle(
+                        selectedIndex: _sectionIndex,
+                        activeCount: activeGoals.length,
+                        completedCount: completedGoals.length,
+                        onSelected: _selectSection,
+                      ),
+                      const SizedBox(height: NexusSpacing.lg),
+                    ],
+
+                    if (widget.controller.isLoading && allGoals.isEmpty)
                       Padding(
-                        padding: EdgeInsets.symmetric(vertical: 64),
+                        padding: const EdgeInsets.symmetric(vertical: 64),
                         child: Center(
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
@@ -206,16 +315,24 @@ class GoalsScreen extends StatelessWidget {
                           ),
                         ),
                       )
-                    else if (controller.loadError != null && goals.isEmpty)
-                      _buildErrorState(context, controller.loadError!)
-                    else if (goals.isEmpty)
+                    else if (widget.controller.loadError != null &&
+                        allGoals.isEmpty)
+                      _buildErrorState(context, widget.controller.loadError!)
+                    else if (allGoals.isEmpty)
                       _buildEmptyState(context)
+                    else if (visibleGoals.isEmpty)
+                      _sectionIndex == 0
+                          ? _buildNoActiveGoalsState(
+                              context,
+                              completedCount: completedGoals.length,
+                            )
+                          : _buildNoCompletedGoalsState(context)
                     else
-                      ...List<Widget>.generate(goals.length, (index) {
-                        final goal = goals[index];
+                      ...List<Widget>.generate(visibleGoals.length, (index) {
+                        final goal = visibleGoals[index];
                         return Padding(
                           padding: EdgeInsets.only(
-                            bottom: index == goals.length - 1
+                            bottom: index == visibleGoals.length - 1
                                 ? 0
                                 : NexusSpacing.md,
                           ),
@@ -223,11 +340,22 @@ class GoalsScreen extends StatelessWidget {
                             index: index,
                             child: _GoalListCard(
                               goal: goal,
-                              controller: controller,
-                              onSetFeatured: () => _setFeatured(goal),
-                              onPlan: onOpenPlanner == null
+                              controller: widget.controller,
+                              onSetFeatured: goal.isActive
+                                  ? () => _setFeatured(goal)
+                                  : null,
+                              onPlan: widget.onOpenPlanner == null
                                   ? null
-                                  : () => onOpenPlanner!(goal),
+                                  : () => widget.onOpenPlanner!(goal),
+                              onHistory: widget.onOpenGoalHistory == null
+                                  ? null
+                                  : () => widget.onOpenGoalHistory!(goal),
+                              onWithdraw:
+                                  goal.isCompleted &&
+                                      widget.exchangeRateController != null &&
+                                      goal.savedMinor > 0
+                                  ? () => _openWithdrawal(context, goal)
+                                  : null,
                               onEdit: () =>
                                   _openStudio(context, existingGoal: goal),
                               onDelete: () => _confirmDelete(context, goal),
@@ -269,9 +397,8 @@ class GoalsScreen extends StatelessWidget {
           ),
           const SizedBox(height: NexusSpacing.xl),
           PressableScale(
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: context.nexusColors.ctaBackground,
@@ -302,6 +429,107 @@ class GoalsScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildNoActiveGoalsState(
+    BuildContext context, {
+    required int completedCount,
+  }) {
+    return Container(
+      key: const ValueKey('goals-active-empty'),
+      padding: const EdgeInsets.all(NexusSpacing.xl),
+      decoration: BoxDecoration(
+        color: context.nexusColors.surface,
+        borderRadius: NexusRadii.borderMd,
+        border: Border.all(color: context.nexusColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Все текущие цели выполнены',
+            style: context.nexusType.headlineMedium,
+          ),
+          const SizedBox(height: NexusSpacing.sm),
+          Text(
+            'Создайте новую цель или откройте раздел «Выполнено», чтобы посмотреть историю и письма.',
+            style: context.nexusType.bodyMedium,
+          ),
+          const SizedBox(height: NexusSpacing.xl),
+          PressableScale(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.nexusColors.ctaBackground,
+                  foregroundColor: context.nexusColors.ctaForeground,
+                  minimumSize: const Size(double.infinity, 50),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                  textStyle: const TextStyle(
+                    fontFamily: NexusTypography.sansFamily,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  elevation: 0,
+                ),
+                onPressed: () => _openStudio(context),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Создать цель'),
+              ),
+            ),
+          ),
+          const SizedBox(height: NexusSpacing.sm),
+          PressableScale(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: OutlinedButton(
+                key: const ValueKey('goals-switch-to-completed'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: context.nexusColors.surface,
+                  foregroundColor: context.nexusColors.textPrimary,
+                  minimumSize: const Size(double.infinity, 44),
+                  side: BorderSide(color: context.nexusColors.hairline),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                ),
+                onPressed: () => _selectSection(1),
+                child: Text('Открыть выполненные ($completedCount)'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoCompletedGoalsState(BuildContext context) {
+    return Container(
+      key: const ValueKey('goals-completed-empty'),
+      padding: const EdgeInsets.all(NexusSpacing.xl),
+      decoration: BoxDecoration(
+        color: context.nexusColors.surface,
+        borderRadius: NexusRadii.borderMd,
+        border: Border.all(color: context.nexusColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Пока нет выполненных целей',
+            style: context.nexusType.headlineMedium,
+          ),
+          const SizedBox(height: NexusSpacing.sm),
+          Text(
+            'Когда цель достигнет 100%, она появится здесь вместе с историей операций, планом и письмом себе.',
+            style: context.nexusType.bodyMedium,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildErrorState(BuildContext context, String message) {
     return Container(
       padding: const EdgeInsets.all(NexusSpacing.xl),
@@ -323,13 +551,148 @@ class GoalsScreen extends StatelessWidget {
           ),
           const SizedBox(height: NexusSpacing.md),
           TextButton(
-            onPressed: controller.load,
+            onPressed: widget.controller.load,
             child: Text(
               'Повторить',
               style: TextStyle(color: context.nexusColors.textPrimary),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _GoalsSectionToggle extends StatelessWidget {
+  const _GoalsSectionToggle({
+    required this.selectedIndex,
+    required this.activeCount,
+    required this.completedCount,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final int activeCount;
+  final int completedCount;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: context.nexusColors.surface,
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
+        border: Border.all(color: context.nexusColors.hairline),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _SegmentTab(
+              key: const ValueKey('goals-segment-active'),
+              label: 'Активные',
+              count: activeCount,
+              selected: selectedIndex == 0,
+              onTap: () => onSelected(0),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _SegmentTab(
+              key: const ValueKey('goals-segment-completed'),
+              label: 'Выполнено',
+              count: completedCount,
+              selected: selectedIndex == 1,
+              onTap: () => onSelected(1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentTab extends StatelessWidget {
+  const _SegmentTab({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = NexusMotion.resolveDecorative(
+      context,
+      const Duration(milliseconds: 180),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label: $count',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: const BorderRadius.all(Radius.circular(9)),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: NexusMotion.curve,
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected
+                  ? context.nexusColors.elevatedSurface
+                  : Colors.transparent,
+              borderRadius: const BorderRadius.all(Radius.circular(9)),
+              border: Border.all(
+                color: selected
+                    ? context.nexusColors.primary.withValues(alpha: 0.42)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: NexusTypography.sansFamily,
+                        fontSize: 13,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: selected
+                            ? context.nexusColors.textPrimary
+                            : context.nexusColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$count',
+                      maxLines: 1,
+                      style:
+                          (selected
+                                  ? context.nexusType.monoAccent
+                                  : context.nexusType.monoMeta)
+                              .copyWith(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -343,14 +706,18 @@ class _GoalListCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onPlan,
+    required this.onHistory,
+    required this.onWithdraw,
   });
 
   final SavingsGoal goal;
   final GoalsController controller;
-  final VoidCallback onSetFeatured;
+  final VoidCallback? onSetFeatured;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback? onPlan;
+  final VoidCallback? onHistory;
+  final VoidCallback? onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -399,10 +766,15 @@ class _GoalListCard extends StatelessWidget {
     }
 
     return Container(
+      key: ValueKey('goal-card-${goal.id}'),
       decoration: BoxDecoration(
         color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: context.nexusColors.hairline),
+        border: Border.all(
+          color: goal.isCompleted
+              ? context.nexusColors.primary.withValues(alpha: 0.28)
+              : context.nexusColors.hairline,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -412,7 +784,7 @@ class _GoalListCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (goal.isFeatured) ...<Widget>[
+                if (goal.isActive && goal.isFeatured) ...<Widget>[
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
@@ -425,7 +797,37 @@ class _GoalListCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text('На главной', style: context.nexusType.monoAccent),
+                      Text(
+                        'На главной',
+                        style: context.nexusType.bodySmall.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: context.nexusColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: NexusSpacing.sm),
+                ] else if (goal.isCompleted) ...<Widget>[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 14,
+                        color: context.nexusColors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        progress.isOverfunded
+                            ? 'Выполнено · сверх цели'
+                            : 'Выполнено',
+                        style: context.nexusType.bodySmall.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: context.nexusColors.primary,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: NexusSpacing.sm),
@@ -541,12 +943,28 @@ class _GoalListCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: NexusSpacing.sm,
-              vertical: NexusSpacing.xs,
+              vertical: 2,
             ),
             child: Wrap(
               spacing: NexusSpacing.xs,
-              runSpacing: NexusSpacing.xs,
+              runSpacing: 0,
               children: <Widget>[
+                if (goal.isCompleted && onHistory != null)
+                  _CardActionButton(
+                    key: ValueKey('goal-open-history-${goal.id}'),
+                    icon: Icons.receipt_long_outlined,
+                    label: 'История',
+                    onTap: onHistory!,
+                    minimumHeight: 48,
+                  ),
+                if (onWithdraw != null)
+                  _CardActionButton(
+                    key: ValueKey('goal-withdraw-${goal.id}'),
+                    icon: Icons.remove_circle_outline_rounded,
+                    label: 'Забрать',
+                    onTap: onWithdraw!,
+                    minimumHeight: 48,
+                  ),
                 if (onPlan != null)
                   _CardActionButton(
                     key: ValueKey('goal-open-planner-${goal.id}'),
@@ -574,22 +992,28 @@ class _GoalListCard extends StatelessWidget {
                       style: context.nexusType.bodySmall,
                     ),
                   ),
-                if (!goal.isFeatured)
+                if (goal.isActive && !goal.isFeatured && onSetFeatured != null)
                   _CardActionButton(
+                    key: ValueKey('goal-set-featured-${goal.id}'),
                     icon: Icons.star_outline_rounded,
                     label: 'На главную',
-                    onTap: onSetFeatured,
+                    onTap: onSetFeatured!,
+                    minimumHeight: 48,
                   ),
                 _CardActionButton(
+                  key: ValueKey('goal-edit-${goal.id}'),
                   icon: Icons.edit_outlined,
                   label: 'Изменить',
                   onTap: onEdit,
+                  minimumHeight: 48,
                 ),
                 _CardActionButton(
+                  key: ValueKey('goal-delete-${goal.id}'),
                   icon: Icons.delete_outline_rounded,
                   label: 'Удалить',
                   isDestructive: true,
                   onTap: onDelete,
+                  minimumHeight: 48,
                 ),
               ],
             ),

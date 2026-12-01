@@ -105,9 +105,18 @@ class SavingsGoal {
 
   final FutureMeStatus? futureMe;
 
+  /// Authoritative integer completion status in the goal's accounting currency.
+  ///
+  /// Exactly 100% (`savedMinor == targetMinor`) and overfunded
+  /// (`savedMinor > targetMinor`) are completed; anything strictly below
+  /// `targetMinor` (including 99.99%) remains active.
+  bool get isCompleted => savedMinor >= targetMinor;
+
+  /// Whether the goal is still unfinished (`savedMinor < targetMinor`).
+  bool get isActive => !isCompleted;
+
   bool get canOpenFutureMe =>
-      futureMe != null &&
-      (savedMinor >= targetMinor || futureMe!.revealedAt != null);
+      futureMe != null && (isCompleted || futureMe!.revealedAt != null);
 
   /// Whether this goal is currently featured on the Home screen.
   final bool isFeatured;

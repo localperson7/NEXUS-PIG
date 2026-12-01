@@ -4,6 +4,7 @@ import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
+import 'package:nexus_pig/features/goals/domain/goal_lifecycle.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
@@ -58,6 +59,7 @@ class GoalsController extends ChangeNotifier {
   final Map<String, Set<String>> _reversedIdsByGoal = <String, Set<String>>{};
   final Set<String> _goalsWithTransactions = <String>{};
   bool _isDemoPreviewActive = false;
+  String? _celebrationHeldGoalId;
   bool _disposed = false;
 
   /// Whether an asynchronous load from local storage is in flight.
@@ -69,25 +71,53 @@ class GoalsController extends ChangeNotifier {
   /// Immutable list of persisted user goals (featured first, then newest).
   List<SavingsGoal> get goals => List<SavingsGoal>.unmodifiable(_goals);
 
+  /// Unfinished persisted goals (`savedMinor < targetMinor`).
+  List<SavingsGoal> get activeGoals => GoalLifecycle.activeGoals(_goals);
+
+  /// Completed persisted goals (`savedMinor >= targetMinor`).
+  List<SavingsGoal> get completedGoals => GoalLifecycle.completedGoals(_goals);
+
   /// Whether the user has at least one real persisted goal.
   bool get hasGoals => _goals.isNotEmpty;
+
+  /// Whether at least one persisted goal is still unfinished.
+  bool get hasActiveGoals => _goals.any(GoalLifecycle.isActive);
+
+  /// Whether at least one goal exists and every persisted goal is completed.
+  bool get allGoalsCompleted => _goals.isNotEmpty && !hasActiveGoals;
+
+  /// Goal ID temporarily held on Home until Goal Celebration is dismissed.
+  String? get celebrationHeldGoalId => _celebrationHeldGoalId;
 
   /// Whether the user explicitly enabled demo preview mode from Empty State.
   ///
   /// Always `false` when at least one real goal exists.
   bool get isDemoPreviewActive => _goals.isEmpty && _isDemoPreviewActive;
 
-  /// Currently featured goal, falling back to the first goal if any exist.
+  /// Currently featured unfinished goal (or the goal temporarily held during
+  /// Goal Celebration). Returns `null` when no unfinished goals exist and no
+  /// celebration hold is active.
   SavingsGoal? get featuredGoal {
     if (_goals.isEmpty) {
       return null;
     }
+    final heldId = _celebrationHeldGoalId;
+    if (heldId != null) {
+      for (final goal in _goals) {
+        if (goal.id == heldId) {
+          return goal;
+        }
+      }
+    }
     for (final goal in _goals) {
-      if (goal.isFeatured) {
+      if (goal.isFeatured && goal.isActive) {
         return goal;
       }
     }
-    return _goals.first;
+    return GoalLifecycle.selectBestActiveGoal(
+      _goals,
+      today: currentCalendarDate,
+    );
   }
 
   /// Whether persisted goals span more than one currency.
@@ -181,6 +211,11 @@ class GoalsController extends ChangeNotifier {
         await txRepo.reconcileGoalBalances(engine);
       }
 
+      await repository.reconcileFeaturedGoal(
+        today: currentCalendarDate,
+        holdFeaturedGoalId: _celebrationHeldGoalId,
+      );
+
       final loaded = await repository.listGoals();
       _goals = loaded;
       if (_goals.isNotEmpty) {
@@ -194,6 +229,25 @@ class GoalsController extends ChangeNotifier {
       _isLoading = false;
       _notifySafely();
     }
+  }
+
+  /// Releases the temporary celebration hold on Home and persists automatic
+  /// featured-goal rotation to the highest-priority remaining active goal (or
+  /// clears featured status when every goal is completed).
+  Future<void> completeCelebrationRotation({String? completedGoalId}) async {
+    if (_disposed) return;
+    if (completedGoalId == null || _celebrationHeldGoalId == completedGoalId) {
+      _celebrationHeldGoalId = null;
+    }
+    _notifySafely();
+    await repository.reconcileFeaturedGoal(
+      today: currentCalendarDate,
+      holdFeaturedGoalId: _celebrationHeldGoalId,
+    );
+    if (_disposed) return;
+    _goals = await repository.listGoals();
+    _loadError = null;
+    _notifySafely();
   }
 
   bool get supportsFutureMe => repository is FutureMeGoalsRepository;
@@ -270,7 +324,7 @@ class GoalsController extends ChangeNotifier {
       currency: preview.currency,
       deadline: normalizedDeadline,
       imagePath: importedImageRef,
-      isFeatured: makeFeatured || _goals.isEmpty,
+      isFeatured: makeFeatured || !hasActiveGoals,
       createdAt: now,
       updatedAt: now,
     );
@@ -363,6 +417,11 @@ class GoalsController extends ChangeNotifier {
       nextImageRef = null;
     }
 
+    final willBeCompleted = existing.savedMinor >= targetMinor;
+    final desiredFeatured = willBeCompleted
+        ? false
+        : (isFeatured ?? existing.isFeatured);
+
     final updatedCandidate = existing.copyWith(
       name: normalizedName,
       targetMinor: targetMinor,
@@ -371,7 +430,7 @@ class GoalsController extends ChangeNotifier {
       clearDeadline: normalizedDeadline == null,
       imagePath: nextImageRef,
       clearImagePath: nextImageRef == null,
-      isFeatured: isFeatured ?? existing.isFeatured,
+      isFeatured: desiredFeatured,
       updatedAt: _clock(),
     );
 
@@ -400,6 +459,10 @@ class GoalsController extends ChangeNotifier {
       }
     }
 
+    await repository.reconcileFeaturedGoal(
+      today: currentCalendarDate,
+      holdFeaturedGoalId: _celebrationHeldGoalId,
+    );
     _goals = await repository.listGoals();
     _isDemoPreviewActive = false;
     _loadError = null;
@@ -410,12 +473,17 @@ class GoalsController extends ChangeNotifier {
 
   /// Records a deposit into [goalId] through the Rust-validated append-only
   /// transaction ledger.
+  ///
+  /// When [deferFeaturedRotation] is `true` and this deposit completes the
+  /// currently featured goal, the completed goal stays held on Home until
+  /// [completeCelebrationRotation] is called after Goal Celebration dismissal.
   Future<TransactionCommitResult> recordDeposit({
     required String goalId,
     required String rawAmount,
     CurrencyDto? requestedCurrency,
     String? rawNote,
     String? idempotencyKey,
+    bool deferFeaturedRotation = false,
   }) {
     return _recordLedgerTransaction(
       goalId: goalId,
@@ -424,6 +492,7 @@ class GoalsController extends ChangeNotifier {
       requestedCurrency: requestedCurrency,
       rawNote: rawNote,
       idempotencyKey: idempotencyKey,
+      deferFeaturedRotation: deferFeaturedRotation,
     );
   }
 
@@ -456,6 +525,7 @@ class GoalsController extends ChangeNotifier {
     required ExchangeRateSnapshot rateSnapshot,
     String? rawNote,
     String? idempotencyKey,
+    bool deferFeaturedRotation = false,
   }) => recordCrossCurrencyTransaction(
     kind: TransactionKindDto.deposit,
     goalId: goalId,
@@ -464,6 +534,7 @@ class GoalsController extends ChangeNotifier {
     rateSnapshot: rateSnapshot,
     rawNote: rawNote,
     idempotencyKey: idempotencyKey,
+    deferFeaturedRotation: deferFeaturedRotation,
   );
 
   /// Records a deposit or withdrawal entered in [originalCurrency] using the
@@ -477,9 +548,11 @@ class GoalsController extends ChangeNotifier {
     required ExchangeRateSnapshot rateSnapshot,
     String? rawNote,
     String? idempotencyKey,
+    bool deferFeaturedRotation = false,
   }) async {
     final txRepo = _requireTransactionsRepository();
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final previousFeaturedId = featuredGoal?.id;
 
     final result = await txRepo.recordCrossCurrencyTransaction(
       kind: kind,
@@ -493,11 +566,12 @@ class GoalsController extends ChangeNotifier {
       timestamp: _clock(),
     );
 
-    _goals = await repository.listGoals();
-    await _refreshTransactionsCacheForGoal(goalId);
-    _isDemoPreviewActive = false;
-    _loadError = null;
-    _notifySafely();
+    await _finalizeTransactionLifecycle(
+      result: result,
+      goalId: goalId,
+      previousFeaturedId: previousFeaturedId,
+      deferFeaturedRotation: deferFeaturedRotation,
+    );
 
     return result;
   }
@@ -512,6 +586,7 @@ class GoalsController extends ChangeNotifier {
   }) async {
     final txRepo = _requireTransactionsRepository();
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final previousFeaturedId = featuredGoal?.id;
 
     final result = await txRepo.reverseTransaction(
       goalId: goalId,
@@ -522,22 +597,27 @@ class GoalsController extends ChangeNotifier {
       timestamp: _clock(),
     );
 
-    _goals = await repository.listGoals();
-    await _refreshTransactionsCacheForGoal(goalId);
-    _loadError = null;
-    _notifySafely();
+    await _finalizeTransactionLifecycle(
+      result: result,
+      goalId: goalId,
+      previousFeaturedId: previousFeaturedId,
+      deferFeaturedRotation: false,
+    );
 
     return result;
   }
 
   /// Deletes the goal matching [id] from SQLite (cascading its ledger rows),
-  /// promotes the next featured goal if needed, and removes its managed image
-  /// if unreferenced.
+  /// promotes the next highest-priority unfinished goal if needed, and removes
+  /// its managed image if unreferenced.
   Future<void> deleteGoal(String id) async {
     final existing = await repository.getGoalById(id);
     final oldImageRef = existing?.imagePath;
+    if (_celebrationHeldGoalId == id) {
+      _celebrationHeldGoalId = null;
+    }
 
-    await repository.deleteGoal(id);
+    await repository.deleteGoal(id, today: currentCalendarDate);
 
     if (oldImageRef != null) {
       final remainingRefs = await repository.countImageReferences(oldImageRef);
@@ -558,9 +638,10 @@ class GoalsController extends ChangeNotifier {
     _notifySafely();
   }
 
-  /// Marks the goal with [id] as the sole featured goal.
+  /// Marks the unfinished goal with [id] as the sole featured goal.
   Future<void> setFeaturedGoal(String id) async {
     await repository.setFeaturedGoal(id);
+    _celebrationHeldGoalId = null;
     _goals = await repository.listGoals();
     _loadError = null;
     _notifySafely();
@@ -586,11 +667,13 @@ class GoalsController extends ChangeNotifier {
     required CurrencyDto? requestedCurrency,
     required String? rawNote,
     required String? idempotencyKey,
+    bool deferFeaturedRotation = false,
   }) async {
     final txRepo = _requireTransactionsRepository();
     final effectiveCurrency =
         requestedCurrency ?? await _resolveGoalCurrency(goalId);
     final effectiveKey = _resolveIdempotencyKey(idempotencyKey);
+    final previousFeaturedId = featuredGoal?.id;
 
     final result = await txRepo.recordTransaction(
       goalId: goalId,
@@ -603,13 +686,38 @@ class GoalsController extends ChangeNotifier {
       timestamp: _clock(),
     );
 
+    await _finalizeTransactionLifecycle(
+      result: result,
+      goalId: goalId,
+      previousFeaturedId: previousFeaturedId,
+      deferFeaturedRotation: deferFeaturedRotation,
+    );
+
+    return result;
+  }
+
+  Future<void> _finalizeTransactionLifecycle({
+    required TransactionCommitResult result,
+    required String goalId,
+    required String? previousFeaturedId,
+    required bool deferFeaturedRotation,
+  }) async {
+    if (deferFeaturedRotation &&
+        result.reachedGoal &&
+        result.updatedGoal.id == previousFeaturedId) {
+      _celebrationHeldGoalId = result.updatedGoal.id;
+    }
+
+    await repository.reconcileFeaturedGoal(
+      today: currentCalendarDate,
+      holdFeaturedGoalId: _celebrationHeldGoalId,
+    );
+
     _goals = await repository.listGoals();
     await _refreshTransactionsCacheForGoal(goalId);
     _isDemoPreviewActive = false;
     _loadError = null;
     _notifySafely();
-
-    return result;
   }
 
   TransactionsRepository _requireTransactionsRepository() {

@@ -26,12 +26,25 @@ abstract class GoalsRepository {
 
   /// Deletes the goal with [id] inside a transaction.
   ///
-  /// If the deleted goal was featured and other goals remain, the most
-  /// recently updated remaining goal is automatically promoted to featured.
-  Future<void> deleteGoal(String id);
+  /// If the deleted goal was featured and unfinished goals remain, the
+  /// highest-priority remaining unfinished goal is promoted automatically.
+  Future<void> deleteGoal(String id, {DateTime? today});
 
-  /// Atomically marks the goal with [id] as the sole featured goal.
+  /// Atomically marks the unfinished goal with [id] as the sole featured goal.
   Future<void> setFeaturedGoal(String id);
+
+  /// Atomically reconciles the persisted `is_featured` selection so that:
+  /// - an existing active (`savedMinor < targetMinor`) featured goal is kept,
+  /// - if the featured goal is completed or missing, the highest-progress
+  ///   active goal is promoted deterministically,
+  /// - if all goals are completed, no goal remains marked featured.
+  ///
+  /// When [holdFeaturedGoalId] is provided and exists, it is retained until
+  /// the celebration lifecycle releases the hold.
+  Future<String?> reconcileFeaturedGoal({
+    required DateTime today,
+    String? holdFeaturedGoalId,
+  });
 
   /// Counts how many goals currently reference [managedImageRef].
   Future<int> countImageReferences(String managedImageRef);

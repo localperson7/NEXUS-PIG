@@ -31,6 +31,7 @@ Future<TransactionCommitResult?> showSavingsTransactionSheet({
   required ExchangeRateController exchangeRateController,
   required String initialGoalId,
   required TransactionKindDto initialKind,
+  bool deferFeaturedRotation = false,
 }) {
   final duration = NexusMotion.resolve(context, NexusMotion.sheetOpen);
   return showModalBottomSheet<TransactionCommitResult>(
@@ -48,6 +49,7 @@ Future<TransactionCommitResult?> showSavingsTransactionSheet({
       exchangeRateController: exchangeRateController,
       initialGoalId: initialGoalId,
       initialKind: initialKind,
+      deferFeaturedRotation: deferFeaturedRotation,
     ),
   );
 }
@@ -58,12 +60,14 @@ class _SavingsTransactionSheetContent extends StatefulWidget {
     required this.exchangeRateController,
     required this.initialGoalId,
     required this.initialKind,
+    required this.deferFeaturedRotation,
   });
 
   final GoalsController controller;
   final ExchangeRateController exchangeRateController;
   final String initialGoalId;
   final TransactionKindDto initialKind;
+  final bool deferFeaturedRotation;
 
   @override
   State<_SavingsTransactionSheetContent> createState() =>
@@ -273,6 +277,7 @@ class _SavingsTransactionSheetContentState
           rateSnapshot: crossSnapshot!,
           rawNote: _noteController.text,
           idempotencyKey: _pendingIdempotencyKey,
+          deferFeaturedRotation: isDeposit && widget.deferFeaturedRotation,
         );
       } else if (isDeposit) {
         result = await widget.controller.recordDeposit(
@@ -281,6 +286,7 @@ class _SavingsTransactionSheetContentState
           requestedCurrency: goal.currency,
           rawNote: _noteController.text,
           idempotencyKey: _pendingIdempotencyKey,
+          deferFeaturedRotation: widget.deferFeaturedRotation,
         );
       } else {
         result = await widget.controller.recordWithdrawal(

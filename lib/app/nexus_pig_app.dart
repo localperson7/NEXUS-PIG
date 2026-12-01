@@ -13,6 +13,7 @@ import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart'
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
+import 'package:nexus_pig/features/goals/domain/goal_lifecycle.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/goals/presentation/goals_screen.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
@@ -226,6 +227,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late int _activeTabIndex;
+  final ValueNotifier<int> _goalsSectionNotifier = ValueNotifier<int>(0);
   HistoryController? _history;
   bool _historyVisited = false;
   bool _settingsVisited = false;
@@ -254,6 +256,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _goalsSectionNotifier.dispose();
     _history?.dispose();
     super.dispose();
   }
@@ -266,6 +269,18 @@ class _AppShellState extends State<AppShell> {
       _historyVisited |= index == 2;
       _settingsVisited |= index == 3;
     });
+  }
+
+  void _openGoalsTab({int section = 0}) {
+    _goalsSectionNotifier.value = section;
+    _selectTab(1);
+  }
+
+  void _openGoalHistory(SavingsGoal goal) {
+    final history = _history;
+    if (history == null) return;
+    history.setGoal(goal.id);
+    _selectTab(2);
   }
 
   Future<void> _changeDisplayCurrency(CurrencyDto? currency) async {
@@ -315,15 +330,19 @@ class _AppShellState extends State<AppShell> {
         imagePicker: widget.imagePicker,
         onSettingsTap: () => _selectTab(3),
         onDisplayCurrencyChanged: _changeDisplayCurrency,
-        onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
+        onOpenGoalsTab: () => _openGoalsTab(section: 0),
+        onOpenCompletedGoals: () => _openGoalsTab(section: 1),
         onShowMessage: _showSnackBar,
         onOpenPlanner: widget.plannerRepository == null ? null : _openPlanner,
       ),
       GoalsScreen(
         controller: widget.controller,
+        exchangeRateController: widget.exchangeRateController,
         imagePicker: widget.imagePicker,
+        sectionNotifier: _goalsSectionNotifier,
         onShowMessage: _showSnackBar,
         onOpenPlanner: widget.plannerRepository == null ? null : _openPlanner,
+        onOpenGoalHistory: _history == null ? null : _openGoalHistory,
       ),
       if (_historyVisited)
         HistoryScreen(
@@ -424,7 +443,9 @@ class _InMemoryGoalsRepository implements GoalsRepository {
 
   @override
   Future<SavingsGoal> createGoal(SavingsGoal goal) async {
-    final shouldBeFeatured = goal.isFeatured || _goals.isEmpty;
+    final hasActiveFeatured = _goals.any((g) => g.isFeatured && g.isActive);
+    final shouldBeFeatured =
+        goal.isActive && (goal.isFeatured || !hasActiveFeatured);
     if (shouldBeFeatured) {
       for (var i = 0; i < _goals.length; i++) {
         _goals[i] = _goals[i].copyWith(isFeatured: false);
@@ -441,26 +462,82 @@ class _InMemoryGoalsRepository implements GoalsRepository {
     if (index == -1) {
       throw StateError('Goal not found: ${goal.id}');
     }
-    _goals[index] = goal;
-    return goal;
+    final desiredFeatured = goal.isActive && goal.isFeatured;
+    if (desiredFeatured) {
+      for (var i = 0; i < _goals.length; i++) {
+        if (i != index && _goals[i].isFeatured) {
+          _goals[i] = _goals[i].copyWith(isFeatured: false);
+        }
+      }
+    }
+    _goals[index] = goal.copyWith(isFeatured: desiredFeatured);
+    if (!desiredFeatured) {
+      await reconcileFeaturedGoal(today: goal.updatedAt);
+    }
+    return _goals[index];
   }
 
   @override
-  Future<void> deleteGoal(String id) async {
+  Future<void> deleteGoal(String id, {DateTime? today}) async {
     final index = _goals.indexWhere((g) => g.id == id);
     if (index == -1) return;
     final wasFeatured = _goals[index].isFeatured;
     _goals.removeAt(index);
-    if (wasFeatured && _goals.isNotEmpty) {
-      _goals[0] = _goals[0].copyWith(isFeatured: true);
+    if (wasFeatured) {
+      await reconcileFeaturedGoal(today: today ?? DateTime.now());
     }
   }
 
   @override
   Future<void> setFeaturedGoal(String id) async {
+    final target = await getGoalById(id);
+    if (target == null) {
+      throw StateError('Goal not found: $id');
+    }
+    if (target.isCompleted) {
+      throw const GoalValidationException(
+        'Выполненную цель нельзя закрепить на Главной.',
+      );
+    }
     for (var i = 0; i < _goals.length; i++) {
       _goals[i] = _goals[i].copyWith(isFeatured: _goals[i].id == id);
     }
+  }
+
+  @override
+  Future<String?> reconcileFeaturedGoal({
+    required DateTime today,
+    String? holdFeaturedGoalId,
+  }) async {
+    final targetId = GoalLifecycle.resolveFeaturedGoalId(
+      _goals,
+      today: today,
+      holdFeaturedGoalId: holdFeaturedGoalId,
+    );
+    for (var i = 0; i < _goals.length; i++) {
+      final shouldFeature = targetId != null && _goals[i].id == targetId;
+      if (_goals[i].isFeatured != shouldFeature) {
+        _goals[i] = _goals[i].copyWith(isFeatured: shouldFeature);
+      }
+    }
+    return targetId;
+  }
+
+  SavingsGoal _updateSavedBalance(
+    String id,
+    int savedMinor,
+    DateTime updatedAt,
+  ) {
+    final index = _goals.indexWhere((g) => g.id == id);
+    if (index == -1) {
+      throw StateError('Goal not found: $id');
+    }
+    final updated = _goals[index].copyWith(
+      savedMinor: savedMinor,
+      updatedAt: updatedAt,
+    );
+    _goals[index] = updated;
+    return updated;
   }
 
   @override
@@ -534,6 +611,12 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
       );
     }
 
+    final previousProgress = engine.computeGoalProgress(
+      savedMinor: goal.savedMinor,
+      targetMinor: goal.targetMinor,
+      currency: goal.currency,
+    );
+
     final validated = engine.validateTransaction(
       rawAmount: rawAmount,
       kind: kind,
@@ -557,17 +640,17 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
     );
     _entries.add(tx);
 
-    final updated = await _goalsRepo.updateGoal(
-      goal.copyWith(
-        savedMinor: validated.resultingProgress.savedMinor,
-        updatedAt: now,
-      ),
+    final updated = _goalsRepo._updateSavedBalance(
+      goalId,
+      validated.resultingProgress.savedMinor,
+      now,
     );
 
     return TransactionCommitResult(
       transaction: tx,
       updatedGoal: updated,
       progress: validated.resultingProgress,
+      previousProgress: previousProgress,
       wasDuplicate: false,
     );
   }
@@ -628,6 +711,12 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
       );
     }
 
+    final previousProgress = engine.computeGoalProgress(
+      savedMinor: goal.savedMinor,
+      targetMinor: goal.targetMinor,
+      currency: goal.currency,
+    );
+
     final validated = engine.validateCrossCurrencyTransaction(
       kind: kind,
       rawAmount: rawAmount,
@@ -661,17 +750,17 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
     );
     _entries.add(tx);
 
-    final updated = await _goalsRepo.updateGoal(
-      goal.copyWith(
-        savedMinor: validated.resultingProgress.savedMinor,
-        updatedAt: now,
-      ),
+    final updated = _goalsRepo._updateSavedBalance(
+      goalId,
+      validated.resultingProgress.savedMinor,
+      now,
     );
 
     return TransactionCommitResult(
       transaction: tx,
       updatedGoal: updated,
       progress: validated.resultingProgress,
+      previousProgress: previousProgress,
       wasDuplicate: false,
     );
   }
@@ -730,11 +819,10 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
     );
     _entries.add(tx);
 
-    final updated = await _goalsRepo.updateGoal(
-      goal.copyWith(
-        savedMinor: plan.resultingProgress.savedMinor,
-        updatedAt: now,
-      ),
+    final updated = _goalsRepo._updateSavedBalance(
+      goalId,
+      plan.resultingProgress.savedMinor,
+      now,
     );
 
     return TransactionCommitResult(

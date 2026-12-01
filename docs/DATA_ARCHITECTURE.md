@@ -1,4 +1,4 @@
-# NEXUS PIG — Local-First Data Architecture (Stages 02–06C)
+# NEXUS PIG — Local-First Data Architecture (Stages 02–06C.1)
 
 ## 1. Privacy & Local-First Guarantees
 
@@ -171,3 +171,16 @@ Flutter’s `ThemeData` and the `NexusColors` theme extension share the same sem
 - **SQLite v7.** The additive migration creates `future_me_letters` in the normal SQLite upgrade transaction. Its primary key `goal_id` references `goals(id)` with cascading delete. The row keeps `body`, `created_at_ms`, `updated_at_ms`, and optional `revealed_at_ms`. Existing application tables and financial records are retained. Goal metadata and letter edits are written together. Goal edits leave the ledger-controlled `saved_minor` column alone.
 - **Letter access.** Goal projections contain presence and reveal timestamps. Letter text is queried only by the explicit editor, reader or export. Editing and deletion of an existing letter are available while the goal is incomplete and the letter is unopened. An unopened letter can be revealed while funded and locks again if a withdrawal takes the balance below target. A deliberately revealed letter remains accessible, including after a withdrawal. The first reveal time is stored once in a transaction. When a completed goal has no letter, the user can write one and open it immediately after saving, with its actual creation date.
 - **Export.** [JSON schema v2](EXPORT_FORMAT.md) includes the private letter text and its real timestamps. Both SQLite and the user-selected JSON file contain the text locally. The app does not encrypt the letter separately.
+
+## 12. Smart Goal Lifecycle & Automatic Featured Rotation (Stage 06C.1)
+
+- **No schema migration required (remains SQLite v7).** Completion is derived deterministically from the authoritative integer accounting balance in each goal's native currency (`saved_minor >= target_minor`). Exact 100% and overfunded (>100%) goals are completed; goals below 100% (including 99.99%) remain active. Display-currency overrides and exchange rates never determine completion.
+- **Non-destructive completion.** Completed goals are never deleted and retain all ledger entries, savings plan revisions, managed cover images, and Future Me letters. They are presented under **Goals → Completed** (`Выполнено`) with full access to History (filtered by goal), Withdrawal/Correction, Savings Planner, Future Me (without replaying celebration), Edit, and Delete.
+- **Deterministic featured-goal ranking (`GoalLifecycle`).** Only active (`saved_minor < target_minor`) goals are eligible to be featured on Home. When automatic selection or fallback runs (after featured completion, deletion, target edit completing the featured goal, or startup reconciliation of a stale persisted `is_featured` flag), active goals are ranked deterministically with zero floating-point math:
+  1. Highest exact completion ratio `saved_minor / target_minor`, compared via overflow-safe `BigInt` cross-multiplication (`a.savedMinor * b.targetMinor` vs `b.savedMinor * a.targetMinor`).
+  2. Earliest valid upcoming deadline (`deadline != null && deadline >= today`). Goals without deadlines remain fully eligible.
+  3. Earlier `created_at_ms`.
+  4. Stable lexicographical `id`.
+- **Manual selection preservation & celebration sequencing.** A user's manually pinned active featured goal is preserved even when another active goal has a higher completion ratio. When a deposit completes the currently featured goal in the UI, `GoalsController` holds the completed goal on Home until `GoalCelebration` (and any optional Future Me reveal) is dismissed, then atomically reconciles `is_featured` in SQLite and scrolls Home smoothly to the next active goal (or to the All-Goals-Completed state when no unfinished goals remain).
+- **Reactivation without focus theft.** If a withdrawal, reversal, or target increase drops a completed goal below 100%, it returns to Active while preserving all history and revealed Future Me letters. It does not steal Home focus from an already-valid active featured goal, can be manually pinned again, and is only promoted automatically if Home previously had no active featured goal.
+

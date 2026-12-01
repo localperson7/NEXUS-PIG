@@ -1,6 +1,7 @@
 import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
 import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
+import 'package:nexus_pig/features/goals/domain/goal_lifecycle.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:sqflite/sqflite.dart';
@@ -49,26 +50,19 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
 
   Future<SavingsGoal> _createGoal(SavingsGoal goal, FutureMeEdit? edit) {
     return _db.transaction((txn) async {
-      final totalCount =
+      final activeFeaturedCount =
           Sqflite.firstIntValue(
             await txn.rawQuery(
-              'SELECT COUNT(*) FROM ${GoalsDatabase.goalsTable}',
-            ),
-          ) ??
-          0;
-
-      final featuredCount =
-          Sqflite.firstIntValue(
-            await txn.rawQuery(
-              'SELECT COUNT(*) FROM ${GoalsDatabase.goalsTable} WHERE is_featured = 1',
+              'SELECT COUNT(*) FROM ${GoalsDatabase.goalsTable} '
+              'WHERE is_featured = 1 AND saved_minor < target_minor',
             ),
           ) ??
           0;
 
       final shouldBeFeatured =
-          goal.isFeatured || totalCount == 0 || featuredCount == 0;
+          goal.isActive && (goal.isFeatured || activeFeaturedCount == 0);
 
-      if (shouldBeFeatured && totalCount > 0) {
+      if (shouldBeFeatured) {
         await txn.update(GoalsDatabase.goalsTable, const <String, Object?>{
           'is_featured': 0,
         }, where: 'is_featured = 1');
@@ -121,7 +115,10 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
       }
       if (edit != null) await _writeLetter(txn, existing, edit, goal.updatedAt);
 
-      if (goal.isFeatured) {
+      final willBeCompleted = existing.savedMinor >= goal.targetMinor;
+      final desiredFeatured = !willBeCompleted && goal.isFeatured;
+
+      if (desiredFeatured) {
         await txn.update(
           GoalsDatabase.goalsTable,
           const <String, Object?>{'is_featured': 0},
@@ -130,52 +127,17 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
         );
       }
 
+      final rowToUpdate = _toRow(goal.copyWith(isFeatured: desiredFeatured))
+        ..remove('saved_minor');
       await txn.update(
         GoalsDatabase.goalsTable,
-        _toRow(goal)..remove('saved_minor'),
+        rowToUpdate,
         where: 'id = ?',
         whereArgs: <Object>[goal.id],
       );
 
-      // Ensure the single-featured-goal invariant still holds if this goal was
-      // updated with isFeatured == false.
-      if (!goal.isFeatured) {
-        final featuredCount =
-            Sqflite.firstIntValue(
-              await txn.rawQuery(
-                'SELECT COUNT(*) FROM ${GoalsDatabase.goalsTable} WHERE is_featured = 1',
-              ),
-            ) ??
-            0;
-
-        if (featuredCount == 0) {
-          final fallbackRows = await txn.query(
-            GoalsDatabase.goalsTable,
-            columns: const <String>['id'],
-            where: 'id != ?',
-            whereArgs: <Object>[goal.id],
-            orderBy: 'updated_at_ms DESC, created_at_ms DESC',
-            limit: 1,
-          );
-
-          if (fallbackRows.isNotEmpty) {
-            final promotedId = fallbackRows.first['id'] as String;
-            await txn.update(
-              GoalsDatabase.goalsTable,
-              const <String, Object?>{'is_featured': 1},
-              where: 'id = ?',
-              whereArgs: <Object>[promotedId],
-            );
-          } else {
-            // Sole remaining goal must stay featured.
-            await txn.update(
-              GoalsDatabase.goalsTable,
-              const <String, Object?>{'is_featured': 1},
-              where: 'id = ?',
-              whereArgs: <Object>[goal.id],
-            );
-          }
-        }
+      if (!desiredFeatured) {
+        await _reconcileFeaturedInTxn(txn, today: goal.updatedAt);
       }
 
       return (await readGoal(txn, goal.id))!;
@@ -183,7 +145,7 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
   }
 
   @override
-  Future<void> deleteGoal(String id) async {
+  Future<void> deleteGoal(String id, {DateTime? today}) async {
     await _db.transaction((Transaction txn) async {
       final rows = await txn.query(
         GoalsDatabase.goalsTable,
@@ -206,21 +168,7 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
       );
 
       if (wasFeatured) {
-        final nextRows = await txn.query(
-          GoalsDatabase.goalsTable,
-          columns: const <String>['id'],
-          orderBy: 'updated_at_ms DESC, created_at_ms DESC',
-          limit: 1,
-        );
-        if (nextRows.isNotEmpty) {
-          final promotedId = nextRows.first['id'] as String;
-          await txn.update(
-            GoalsDatabase.goalsTable,
-            const <String, Object?>{'is_featured': 1},
-            where: 'id = ?',
-            whereArgs: <Object>[promotedId],
-          );
-        }
+        await _reconcileFeaturedInTxn(txn, today: today ?? DateTime.now());
       }
     });
   }
@@ -228,16 +176,14 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
   @override
   Future<void> setFeaturedGoal(String id) async {
     await _db.transaction((Transaction txn) async {
-      final existing = await txn.query(
-        GoalsDatabase.goalsTable,
-        columns: const <String>['id'],
-        where: 'id = ?',
-        whereArgs: <Object>[id],
-        limit: 1,
-      );
-
-      if (existing.isEmpty) {
+      final existing = await readGoal(txn, id);
+      if (existing == null) {
         throw StateError('Цель с идентификатором "$id" не найдена.');
+      }
+      if (existing.isCompleted) {
+        throw const GoalValidationException(
+          'Выполненную цель нельзя закрепить на Главной.',
+        );
       }
 
       await txn.update(
@@ -257,6 +203,64 @@ class SqliteGoalsRepository implements FutureMeGoalsRepository {
         whereArgs: <Object>[id],
       );
     });
+  }
+
+  @override
+  Future<String?> reconcileFeaturedGoal({
+    required DateTime today,
+    String? holdFeaturedGoalId,
+  }) {
+    return _db.transaction(
+      (txn) => _reconcileFeaturedInTxn(
+        txn,
+        today: today,
+        holdFeaturedGoalId: holdFeaturedGoalId,
+      ),
+    );
+  }
+
+  Future<String?> _reconcileFeaturedInTxn(
+    Transaction txn, {
+    required DateTime today,
+    String? holdFeaturedGoalId,
+  }) async {
+    final rows = await txn.rawQuery(
+      '$_goalProjection ORDER BY g.is_featured DESC, g.updated_at_ms DESC, g.created_at_ms DESC',
+    );
+    final goals = rows.map(_fromRow).toList(growable: false);
+    final targetId = GoalLifecycle.resolveFeaturedGoalId(
+      goals,
+      today: today,
+      holdFeaturedGoalId: holdFeaturedGoalId,
+    );
+
+    if (targetId == null) {
+      await txn.update(GoalsDatabase.goalsTable, const <String, Object?>{
+        'is_featured': 0,
+      }, where: 'is_featured = 1');
+      return null;
+    }
+
+    final alreadyExact =
+        goals.where((g) => g.isFeatured).length == 1 &&
+        goals.any((g) => g.id == targetId && g.isFeatured);
+    if (alreadyExact) {
+      return targetId;
+    }
+
+    await txn.update(
+      GoalsDatabase.goalsTable,
+      const <String, Object?>{'is_featured': 0},
+      where: 'id != ? AND is_featured = 1',
+      whereArgs: <Object>[targetId],
+    );
+    await txn.update(
+      GoalsDatabase.goalsTable,
+      const <String, Object?>{'is_featured': 1},
+      where: 'id = ? AND is_featured != 1',
+      whereArgs: <Object>[targetId],
+    );
+    return targetId;
   }
 
   @override

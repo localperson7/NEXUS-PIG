@@ -17,7 +17,6 @@ import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
-import 'package:nexus_pig/features/home/presentation/widgets/featured_goal_card.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/piggy_bank_visualizer.dart';
 import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
 import 'package:nexus_pig/features/savings/presentation/widgets/recent_transactions_section.dart';
@@ -708,19 +707,26 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('celebration-title')), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('celebration-done')));
+        await _pumpUntil(
+          tester,
+          () =>
+              goalsController.goals.every((g) => !g.isFeatured) &&
+              find
+                  .byKey(const ValueKey('home-all-completed-state'))
+                  .evaluate()
+                  .isNotEmpty,
+        );
         await tester.pumpAndSettle();
 
-        final progress = goalsController.progressForGoal(
-          goalsController.featuredGoal!,
-        );
+        // Sole goal reached 100% -> rotated off Home into Goals -> Completed.
+        expect(goalsController.featuredGoal, isNull);
+        expect(goalsController.allGoalsCompleted, isTrue);
+        final completedGoal = goalsController.completedGoals.single;
+        final progress = goalsController.progressForGoal(completedGoal);
         expect(progress.isCompleted, isTrue);
         expect(progress.clampedProgressBps, 10000);
-        expect(find.text('✓ 100%'), findsOneWidget);
         expect(
-          find.descendant(
-            of: find.byType(FeaturedGoalCard),
-            matching: find.text('Цель достигнута'),
-          ),
+          find.byKey(const ValueKey('home-all-completed-state')),
           findsOneWidget,
         );
 
@@ -743,21 +749,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(goalsController.featuredGoal?.savedMinor, 17000000);
+        expect(goalsController.featuredGoal, isNull);
+        expect(goalsController.allGoalsCompleted, isTrue);
+        expect(goalsController.completedGoals.single.savedMinor, 17000000);
         expect(
           goalsController
-              .progressForGoal(goalsController.featuredGoal!)
+              .progressForGoal(goalsController.completedGoals.single)
               .isCompleted,
           isTrue,
         );
-        expect(find.text('✓ 100%'), findsOneWidget);
         expect(
-          find.descendant(
-            of: find.byType(FeaturedGoalCard),
-            matching: find.text('Цель достигнута'),
-          ),
+          find.byKey(const ValueKey('home-all-completed-state')),
           findsOneWidget,
         );
+        await tester.tap(
+          find.byKey(const ValueKey('home-open-completed-goals')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('100%'), findsOneWidget);
+        expect(find.text('Выполнено'), findsWidgets);
         expect(tester.takeException(), isNull);
       },
     );

@@ -390,41 +390,42 @@ void main() {
 
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('celebration-title')), findsOneWidget);
+        // Featured goal stays held during Goal Celebration until dismissal.
+        expect(controller.featuredGoal?.name, 'Google Pixel 11 Pro');
+        expect(controller.featuredGoal?.savedMinor, 17000000);
+
         await tester.tap(find.byKey(const ValueKey('celebration-done')));
+        await _pumpUntil(
+          tester,
+          () =>
+              controller.celebrationHeldGoalId == null &&
+              controller.goals.any(
+                (g) => g.name == 'MacBook Pro' && g.isFeatured,
+              ),
+        );
         await tester.pumpAndSettle();
 
-        final completedProgress = controller.progressForGoal(
-          controller.featuredGoal!,
+        // After celebration dismissal, completed Pixel rotates off Home into
+        // Goals -> Completed, and active MacBook Pro becomes featured on Home.
+        final pixelGoal = controller.completedGoals.singleWhere(
+          (g) => g.name == 'Google Pixel 11 Pro',
         );
+        final pixelGoalId = pixelGoal.id;
+        final completedProgress = controller.progressForGoal(pixelGoal);
         expect(completedProgress.isCompleted, isTrue);
         expect(completedProgress.isOverfunded, isFalse);
         expect(completedProgress.clampedProgressBps, 10000);
-
-        piggy = tester.widget<PiggyBankVisualizer>(
-          find.byType(PiggyBankVisualizer),
-        );
-        expect(piggy.clampedProgressBps, 10000);
-        expect(piggy.isCompleted, isTrue);
-        expect(
-          find.descendant(
-            of: find.byType(HomeScreen),
-            matching: find.text('17 000 000'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(FeaturedGoalCard),
-            matching: find.text('Цель достигнута'),
-          ),
-          findsOneWidget,
-        );
+        expect(controller.featuredGoal?.name, 'MacBook Pro');
 
         await _clearSnackBars(tester);
 
-        // Deposit another 2 550 000 -> 19 550 000 UZS (115% overfunded).
+        // Deposit another 2 550 000 into Pixel -> 19 550 000 UZS (115% overfunded).
         await tester.ensureVisible(addMoneyBtn);
         await tester.tap(addMoneyBtn);
+        await tester.pumpAndSettle();
+
+        // Select Google Pixel 11 Pro inside the transaction sheet.
+        await tester.tap(find.text('Google Pixel 11 Pro').last);
         await tester.pumpAndSettle();
 
         await tester.enterText(find.byType(TextFormField).at(0), '2 550 000');
@@ -435,44 +436,30 @@ void main() {
         await _pumpUntil(
           tester,
           () =>
-              controller.featuredGoal?.savedMinor == 19550000 &&
+              controller.goals
+                      .firstWhere((g) => g.id == pixelGoalId)
+                      .savedMinor ==
+                  19550000 &&
               find.widgetWithText(FilledButton, 'Пополнить').evaluate().isEmpty,
         );
 
-        final overfundedProgress = controller.progressForGoal(
-          controller.featuredGoal!,
+        final overfundedPixel = controller.goals.firstWhere(
+          (g) => g.id == pixelGoalId,
         );
+        final overfundedProgress = controller.progressForGoal(overfundedPixel);
         expect(overfundedProgress.isCompleted, isTrue);
         expect(overfundedProgress.isOverfunded, isTrue);
         expect(overfundedProgress.clampedProgressBps, 10000);
         expect(overfundedProgress.rawProgressBps, BigInt.from(11500));
 
-        piggy = tester.widget<PiggyBankVisualizer>(
-          find.byType(PiggyBankVisualizer),
-        );
-        expect(piggy.clampedProgressBps, 10000);
-        expect(piggy.isOverfunded, isTrue);
-        expect(
-          find.descendant(
-            of: find.byType(HomeScreen),
-            matching: find.text('19 550 000'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(FeaturedGoalCard),
-            matching: find.text('Сверх цели'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(FeaturedGoalCard),
-            matching: find.text('115%'),
-          ),
-          findsOneWidget,
-        );
+        // Verify completed overfunded card under Goals -> Completed.
+        await tester.tap(find.text('Цели'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('goals-segment-completed')));
+        await tester.pumpAndSettle();
+        expect(find.text('Google Pixel 11 Pro'), findsOneWidget);
+        expect(find.text('Выполнено · сверх цели'), findsOneWidget);
+        expect(find.text('115%'), findsOneWidget);
 
         // ---------------------------------------------------------------------
         // 6. Multi-goal isolation & full app restart persistence
@@ -483,7 +470,6 @@ void main() {
         expect(usdGoalBeforeRestart.name, 'MacBook Pro');
         expect(usdGoalBeforeRestart.savedMinor, 0);
 
-        final pixelGoalId = controller.featuredGoal!.id;
         final txCountBeforeRestart = controller
             .recentTransactionsForGoal(pixelGoalId)
             .length;
@@ -522,8 +508,10 @@ void main() {
         database = reopenedDb;
 
         expect(restartedController.loadError, isNull);
-        expect(restartedController.featuredGoal?.id, pixelGoalId);
-        expect(restartedController.featuredGoal?.savedMinor, 19550000);
+        expect(restartedController.featuredGoal?.name, 'MacBook Pro');
+        final pixelAfterRestart = restartedController.completedGoals
+            .singleWhere((g) => g.id == pixelGoalId);
+        expect(pixelAfterRestart.savedMinor, 19550000);
         expect(
           restartedController.recentTransactionsForGoal(pixelGoalId).length,
           5,
@@ -539,32 +527,17 @@ void main() {
 
         expect(
           find.descendant(
-            of: find.byType(HomeScreen),
-            matching: find.text('19 550 000'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
             of: find.byType(FeaturedGoalCard),
-            matching: find.text('Сверх цели'),
+            matching: find.text('MacBook Pro'),
           ),
           findsOneWidget,
         );
-        expect(
-          find.descendant(
-            of: find.byType(FeaturedGoalCard),
-            matching: find.text('115%'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(RecentTransactionsSection),
-            matching: find.text('Отменено'),
-          ),
-          findsOneWidget,
-        );
+        await tester.tap(find.text('Цели'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('goals-segment-completed')));
+        await tester.pumpAndSettle();
+        expect(find.text('Выполнено · сверх цели'), findsOneWidget);
+        expect(find.text('115%'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

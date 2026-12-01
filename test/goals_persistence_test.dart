@@ -77,10 +77,16 @@ class _FailingWriteRepository implements GoalsRepository {
   Future<SavingsGoal?> getGoalById(String id) async => null;
 
   @override
-  Future<void> deleteGoal(String id) async {}
+  Future<void> deleteGoal(String id, {DateTime? today}) async {}
 
   @override
   Future<void> setFeaturedGoal(String id) async {}
+
+  @override
+  Future<String?> reconcileFeaturedGoal({
+    required DateTime today,
+    String? holdFeaturedGoalId,
+  }) async => null;
 
   @override
   Future<int> countImageReferences(String managedImageRef) async => 0;
@@ -317,7 +323,7 @@ void main() {
     );
 
     test(
-      'deleting featured goal removes its managed image and promotes most recently updated remaining goal',
+      'deleting featured goal removes its managed image and promotes highest-priority remaining active goal',
       () async {
         final imgA = File(p.join(tempDir.path, 'a.webp'));
         await imgA.writeAsBytes(_minimalWebpBytes());
@@ -347,20 +353,21 @@ void main() {
         expect(controller.featuredGoal?.id, goalA.id);
         expect(await imageStore.resolveReadableFile(imgRefA), isNotNull);
 
-        // Delete featured goal A -> C (most recently updated) must be promoted.
+        // Delete featured goal A -> with equal 0% progress and no deadlines,
+        // B (earlier createdAt) must be promoted deterministically.
         await controller.deleteGoal(goalA.id);
 
         expect(await imageStore.resolveReadableFile(imgRefA), isNull);
         expect(controller.goals.length, 2);
-        expect(controller.featuredGoal?.id, goalC.id);
-        expect(controller.goals.first.id, goalC.id);
+        expect(controller.featuredGoal?.id, goalB.id);
+        expect(controller.goals.first.id, goalB.id);
         expect(controller.goals.first.isFeatured, isTrue);
-        expect(controller.goals.last.id, goalB.id);
+        expect(controller.goals.last.id, goalC.id);
         expect(controller.goals.last.isFeatured, isFalse);
 
-        // Explicitly switch featured goal to B.
-        await controller.setFeaturedGoal(goalB.id);
-        expect(controller.featuredGoal?.id, goalB.id);
+        // Explicitly switch featured goal to C.
+        await controller.setFeaturedGoal(goalC.id);
+        expect(controller.featuredGoal?.id, goalC.id);
         expect(controller.goals.where((g) => g.isFeatured).length, 1);
       },
     );

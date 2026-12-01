@@ -38,6 +38,7 @@ class HomeScreen extends StatefulWidget {
     required this.onSettingsTap,
     required this.onOpenGoalsTab,
     required this.onShowMessage,
+    this.onOpenCompletedGoals,
     this.onOpenPlanner,
     this.onDisplayCurrencyChanged,
   });
@@ -47,6 +48,7 @@ class HomeScreen extends StatefulWidget {
   final GoalImagePicker imagePicker;
   final VoidCallback onSettingsTap;
   final VoidCallback onOpenGoalsTab;
+  final VoidCallback? onOpenCompletedGoals;
   final ValueChanged<String> onShowMessage;
   final ValueChanged<SavingsGoal>? onOpenPlanner;
   final ValueChanged<CurrencyDto?>? onDisplayCurrencyChanged;
@@ -56,7 +58,32 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final ScrollController _scrollController = ScrollController();
   int _depositAnimationToken = 0;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToTopAfterRotation() {
+    if (!mounted || !_scrollController.hasClients) return;
+    if (_scrollController.offset <= 0) return;
+    final duration = NexusMotion.resolveDecorative(
+      context,
+      const Duration(milliseconds: 220),
+    );
+    if (duration == Duration.zero) {
+      _scrollController.jumpTo(0);
+    } else {
+      _scrollController.animateTo(
+        0,
+        duration: duration,
+        curve: NexusMotion.curve,
+      );
+    }
+  }
 
   void _setDisplayCurrency(CurrencyDto? currency) {
     final onChanged =
@@ -99,6 +126,7 @@ class _HomeScreenState extends State<HomeScreen> {
       exchangeRateController: widget.exchangeRateController,
       initialGoalId: goal.id,
       initialKind: kind,
+      deferFeaturedRotation: true,
     );
     if (result == null || !mounted) return;
 
@@ -111,10 +139,17 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _depositAnimationToken++);
       }
       if (result.reachedGoal) {
-        ScaffoldMessenger.of(this.context)
-          ..clearSnackBars()
-          ..removeCurrentSnackBar();
-        await showGoalCelebration(this.context, result, widget.controller);
+        try {
+          ScaffoldMessenger.of(this.context)
+            ..clearSnackBars()
+            ..removeCurrentSnackBar();
+          await showGoalCelebration(this.context, result, widget.controller);
+        } finally {
+          await widget.controller.completeCelebrationRotation(
+            completedGoalId: result.updatedGoal.id,
+          );
+          _scrollToTopAfterRotation();
+        }
       } else {
         widget.onShowMessage('Пополнено на $formatted.');
       }
@@ -198,24 +233,50 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
+        final featured = widget.controller.featuredGoal;
+        final String contentKey;
+        final Widget content;
+        if (widget.controller.hasGoals) {
+          if (featured != null) {
+            contentKey = 'home-goal-${featured.id}';
+            content = _buildRealGoalsHome(context, piggyHeight);
+          } else {
+            contentKey = 'home-all-completed';
+            content = _buildAllCompletedHome(context, piggyHeight);
+          }
+        } else if (widget.controller.isDemoPreviewActive) {
+          contentKey = 'home-demo';
+          content = _buildDemoPreviewHome(context, piggyHeight);
+        } else {
+          contentKey = 'home-empty';
+          content = _buildEmptyStateHome(context, piggyHeight);
+        }
+
+        final switchDuration = NexusMotion.resolveDecorative(
+          context,
+          const Duration(milliseconds: 240),
+        );
+
         return SafeArea(
           bottom: false,
           child: SingleChildScrollView(
+            controller: _scrollController,
             physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
               NexusSpacing.md,
               horizontalPadding,
-              NexusSpacing.xxl,
+              NexusSpacing.xxxl,
             ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
-                child: widget.controller.hasGoals
-                    ? _buildRealGoalsHome(context, piggyHeight)
-                    : widget.controller.isDemoPreviewActive
-                    ? _buildDemoPreviewHome(context, piggyHeight)
-                    : _buildEmptyStateHome(context, piggyHeight),
+                child: AnimatedSwitcher(
+                  duration: switchDuration,
+                  switchInCurve: NexusMotion.curve,
+                  switchOutCurve: NexusMotion.curve,
+                  child: KeyedSubtree(key: ValueKey<String>(contentKey), child: content),
+                ),
               ),
             ),
           ),
@@ -479,10 +540,117 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildAllCompletedHome(BuildContext context, double piggyHeight) {
+    final completedCount = widget.controller.completedGoals.length;
+    final completedCountLabel = MoneyFormatter.formatGoalCountRu(completedCount);
+
+    return Column(
+      key: const ValueKey('home-all-completed-state'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        StaggeredEntrance(
+          index: 0,
+          duration: NexusMotion.pageEntrance,
+          child: HomeHeader(
+            onSettingsTap: widget.onSettingsTap,
+            onAddGoalTap: () => _openGoalStudio(context),
+          ),
+        ),
+        const SizedBox(height: NexusSpacing.xxl),
+        StaggeredEntrance(
+          index: 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: NexusSpacing.md,
+                runSpacing: 4,
+                children: <Widget>[
+                  Text('Ваши накопления', style: context.nexusType.bodySmall),
+                  Text(
+                    'Выполнено: $completedCount',
+                    style: context.nexusType.monoAccent,
+                  ),
+                ],
+              ),
+              const SizedBox(height: NexusSpacing.sm),
+              Text(
+                'Все цели достигнуты',
+                style: TextStyle(
+                  fontFamily: NexusTypography.sansFamily,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w500,
+                  height: 1.15,
+                  letterSpacing: -0.6,
+                  color: context.nexusColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: NexusSpacing.sm),
+              Text(
+                'Завершено $completedCountLabel. Создайте следующую цель или откройте выполненные.',
+                style: context.nexusType.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: NexusSpacing.lg),
+        StaggeredEntrance(
+          index: 2,
+          child: PiggyBankVisualizer(
+            clampedProgressBps: 10000,
+            rawProgressBps: 10000,
+            isCompleted: true,
+            height: piggyHeight,
+          ),
+        ),
+        const SizedBox(height: NexusSpacing.xl),
+        StaggeredEntrance(
+          index: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              PressableScale(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 50),
+                  child: FilledButton.icon(
+                    key: const ValueKey('home-all-completed-create'),
+                    style: _primaryCtaStyle,
+                    onPressed: () => _openGoalStudio(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Создать цель'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: NexusSpacing.sm),
+              PressableScale(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: OutlinedButton(
+                    key: const ValueKey('home-open-completed-goals'),
+                    style: _secondaryCtaStyle,
+                    onPressed:
+                        widget.onOpenCompletedGoals ?? widget.onOpenGoalsTab,
+                    child: Text('Выполненные цели ($completedCount)'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: NexusSpacing.xl),
+        StaggeredEntrance(index: 4, child: _buildLocalFirstFooter()),
+      ],
+    );
+  }
+
   Widget _buildRealGoalsHome(BuildContext context, double piggyHeight) {
     final featured = widget.controller.featuredGoal!;
     final featuredProgress = widget.controller.progressForGoal(featured);
     final goalCount = widget.controller.goals.length;
+    final activeCount = widget.controller.activeGoals.length;
+    final completedCount = widget.controller.completedGoals.length;
     final recentTransactions = widget.controller.recentTransactionsForGoal(
       featured.id,
     );
@@ -540,9 +708,12 @@ class _HomeScreenState extends State<HomeScreen> {
           'Цель достигнута · сверх цели $approxPrefix+$extraFormatted';
     } else if (featuredProgress.isCompleted) {
       heroSubtitle = 'Цель достигнута · из $approxPrefix$targetFormatted';
-    } else if (goalCount == 1) {
+    } else if (activeCount == 1 && completedCount == 0) {
       heroSubtitle =
           '${MoneyFormatter.formatActiveGoalCountRu(1)} · из $approxPrefix$targetFormatted';
+    } else if (completedCount > 0) {
+      heroSubtitle =
+          'Главная цель · ${MoneyFormatter.formatActiveGoalCountRu(activeCount)} · выполнено $completedCount';
     } else if (widget.controller.hasMixedCurrencies) {
       heroSubtitle =
           'Главная цель · всего ${MoneyFormatter.formatGoalCountRu(goalCount)} · разные валюты';

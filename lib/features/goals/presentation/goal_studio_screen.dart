@@ -152,7 +152,10 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   bool get _shouldShowFeaturedToggle {
     final existing = widget.existingGoal;
     if (existing == null) {
-      return widget.controller.hasGoals;
+      return widget.controller.hasActiveGoals;
+    }
+    if (existing.isCompleted) {
+      return false;
     }
     return !existing.isFeatured;
   }
@@ -458,7 +461,9 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
           deadline: deadline,
           newSourceImagePath: _pickedImagePath,
           removeImage: _removeExistingImage && _pickedImagePath == null,
-          isFeatured: _makeFeatured || existing.isFeatured,
+          isFeatured: existing.isCompleted
+              ? false
+              : (_makeFeatured || existing.isFeatured),
           futureMe: _letterEdit,
         );
         if (!mounted) return;

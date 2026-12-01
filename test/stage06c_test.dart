@@ -69,20 +69,30 @@ void main() {
       final firstReveal = fixture.goals.featuredGoal!.futureMe!.revealedAt;
       expect(firstReveal, fixture.now.toUtc());
 
+      final completedGoalId = fixture.goals.featuredGoal!.id;
       await tapAndSettle(tester, stageKey('celebration-close'));
       expect(celebration, findsNothing);
-      await tapAndSettle(tester, stageKey('home-future-me'));
+      expect(stageKey('home-all-completed-state'), findsOneWidget);
+      await tapAndSettle(tester, stageKey('home-open-completed-goals'));
+      await tapAndSettle(tester, stageKey('goal-open-letter-$completedGoalId'));
       expect(find.text(_letter, findRichText: true), findsOneWidget);
       await restart();
       expect(celebration, findsNothing);
       expect(find.text(_letter, findRichText: true), findsNothing);
-      expect(fixture.goals.featuredGoal!.futureMe!.revealedAt, firstReveal);
+      expect(
+        fixture.goals.completedGoals.single.futureMe!.revealedAt,
+        firstReveal,
+      );
 
       await tapAndSettle(tester, stageNav('История'));
       expect(find.byType(HistoryScreen), findsOneWidget);
       expect(find.text(_letter, findRichText: true), findsNothing);
       await tapAndSettle(tester, stageNav('Главная'));
-      await tapAndSettle(tester, stageKey('home-open-planner'));
+      await tapAndSettle(tester, stageKey('home-open-completed-goals'));
+      await tapAndSettle(
+        tester,
+        stageKey('goal-open-planner-$completedGoalId'),
+      );
       expect(find.byType(SavingsPlannerScreen), findsOneWidget);
       expect(find.text(_letter, findRichText: true), findsNothing);
       final export = await tester.runAsync(
@@ -172,7 +182,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapAndSettle(tester, find.text('Сохранить изменения'));
       expect(celebration, findsNothing);
-      final goal = f.goals.featuredGoal!;
+      final goal = f.goals.completedGoals.single;
       expect(goal.futureMe, isNull);
       expect(goal.savedMinor, 990000);
       expect(goal.targetMinor, 990000);
@@ -321,7 +331,7 @@ void main() {
     await f.goals.recordDeposit(goalId: complete.id, rawAmount: '50');
     f.now = f.now.add(const Duration(days: 12));
     final withLateLetter = await f.goals.updateGoal(
-      existing: f.goals.featuredGoal!,
+      existing: f.goals.completedGoals.single,
       rawName: complete.name,
       rawTargetAmount: '50',
       currency: CurrencyDto.uzs,
