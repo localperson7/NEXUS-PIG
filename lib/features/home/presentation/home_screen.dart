@@ -128,7 +128,15 @@ class _HomeScreenState extends State<HomeScreen> {
       initialKind: kind,
       deferFeaturedRotation: true,
     );
-    if (result == null || !mounted) return;
+    if (result == null || !mounted) {
+      // A completing deposit can be committed while the sheet is being
+      // dismissed, so the receipt may never arrive. Never leave the finished
+      // goal pinned to Home because of a hold nobody will release.
+      if (widget.controller.celebrationHeldGoalId != null) {
+        await widget.controller.completeCelebrationRotation();
+      }
+      return;
+    }
 
     final tx = result.transaction;
     final formatted = MoneyFormatter.formatAmount(tx.amountMinor, tx.currency);
@@ -275,7 +283,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   duration: switchDuration,
                   switchInCurve: NexusMotion.curve,
                   switchOutCurve: NexusMotion.curve,
-                  child: KeyedSubtree(key: ValueKey<String>(contentKey), child: content),
+                  child: KeyedSubtree(
+                    key: ValueKey<String>(contentKey),
+                    child: content,
+                  ),
                 ),
               ),
             ),
@@ -542,7 +553,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildAllCompletedHome(BuildContext context, double piggyHeight) {
     final completedCount = widget.controller.completedGoals.length;
-    final completedCountLabel = MoneyFormatter.formatGoalCountRu(completedCount);
+    final completedCountLabel = MoneyFormatter.formatGoalCountRu(
+      completedCount,
+    );
 
     return Column(
       key: const ValueKey('home-all-completed-state'),

@@ -130,5 +130,5 @@ flutter_rust_bridge_codegen generate
 - [x] **Stage 06B** — Settings Studio (утверждён)
 - [x] **Stage 06B.1** — Theme Studio (утверждён)
 - [x] **Stage 06C** — Goal Celebration и Future Me (утверждён)
-- [x] **Stage 06C.1** — Smart Goal Lifecycle: автоматическая ротация главной цели и раздел «Цели → Выполнено» (ожидает приёмки владельцем)
-- [ ] **Stage 07** — Финальная интеграция и подготовка релиза
+- [x] **Stage 06C.1** — Smart Goal Lifecycle: автоматическая ротация главной цели и раздел «Цели → Выполнено» (утверждён)
+- [x] **Stage 07** — Финальная стабилизация и Release Candidate (ожидает приёмки владельцем; публичный релиз Android/iOS требует сборки и проверки в Android SDK / Xcode)

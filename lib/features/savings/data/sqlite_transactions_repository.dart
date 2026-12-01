@@ -7,7 +7,7 @@ import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
-    show CurrencyDto, LedgerEntryDto, TransactionKindDto;
+    show CurrencyDto, GoalProgressDto, LedgerEntryDto, TransactionKindDto;
 import 'package:sqflite/sqflite.dart';
 
 /// Transactional SQLite implementation of [TransactionsRepository].
@@ -104,7 +104,11 @@ class SqliteTransactionsRepository implements TransactionsRepository {
       );
 
       // 5. Build new append-only ledger entry and replay full history via Rust.
-      final committedAt = _utcMillis(timestamp ?? DateTime.now());
+      final committedAt = await _monotonicCommitTimeInTxn(
+        txn,
+        goal.id,
+        timestamp ?? DateTime.now(),
+      );
       final newTransaction = SavingsTransaction(
         id: SavingsGoal.generateId(),
         goalId: goal.id,
@@ -242,7 +246,11 @@ class SqliteTransactionsRepository implements TransactionsRepository {
       );
 
       // 5. Persist fixed converted accounting amount + original & rate snapshot.
-      final committedAt = _utcMillis(timestamp ?? DateTime.now());
+      final committedAt = await _monotonicCommitTimeInTxn(
+        txn,
+        goal.id,
+        timestamp ?? DateTime.now(),
+      );
       final isCross = originalCurrency != goal.currency;
       final newTransaction = SavingsTransaction(
         id: SavingsGoal.generateId(),
@@ -387,7 +395,11 @@ class SqliteTransactionsRepository implements TransactionsRepository {
 
       // 5. Build compensating entry (carrying historical cross-currency audit
       //    reference if the reversed deposit was cross-currency) and replay.
-      final committedAt = _utcMillis(timestamp ?? DateTime.now());
+      final committedAt = await _monotonicCommitTimeInTxn(
+        txn,
+        goal.id,
+        timestamp ?? DateTime.now(),
+      );
       final reversalTransaction = SavingsTransaction(
         id: SavingsGoal.generateId(),
         goalId: goal.id,
@@ -455,13 +467,22 @@ class SqliteTransactionsRepository implements TransactionsRepository {
       final goalRows = await txn.query(GoalsDatabase.goalsTable);
       for (final row in goalRows) {
         final goal = SqliteGoalsRepository.goalFromRow(row);
-        final ledger = await _loadChronologicalInTxn(txn, goal.id);
-        final progress = engine.replayGoalLedger(
-          goalId: goal.id,
-          targetMinor: goal.targetMinor,
-          goalCurrency: goal.currency,
-          entries: _toLedgerEntries(ledger),
-        );
+        GoalProgressDto progress;
+        try {
+          progress = await _replayInTxn(txn, goal, engine);
+        } on GoalValidationException {
+          // Builds before Stage 07 could stamp an entry earlier than the
+          // entries it follows after the device clock moved back. Insertion
+          // order (rowid) is the order in which each balance was validated,
+          // so restore chronological timestamps from it and replay again.
+          final healed = await _healLedgerOrderInTxn(txn, goal, engine);
+          if (!healed) {
+            // Leave this goal's stored balance untouched instead of
+            // blocking every other goal from loading.
+            continue;
+          }
+          progress = await _replayInTxn(txn, goal, engine);
+        }
 
         if (progress.savedMinor != goal.savedMinor) {
           await txn.update(
@@ -475,6 +496,61 @@ class SqliteTransactionsRepository implements TransactionsRepository {
     });
   }
 
+  Future<GoalProgressDto> _replayInTxn(
+    Transaction txn,
+    SavingsGoal goal,
+    SavingsCalculationEngine engine,
+  ) async {
+    final ledger = await _loadChronologicalInTxn(txn, goal.id);
+    return engine.replayGoalLedger(
+      goalId: goal.id,
+      targetMinor: goal.targetMinor,
+      goalCurrency: goal.currency,
+      entries: _toLedgerEntries(ledger),
+    );
+  }
+
+  /// Raises out-of-order `created_at_ms` values to the running maximum in
+  /// insertion order, but only if the insertion-order ledger is itself valid.
+  Future<bool> _healLedgerOrderInTxn(
+    Transaction txn,
+    SavingsGoal goal,
+    SavingsCalculationEngine engine,
+  ) async {
+    final rows = await txn.query(
+      GoalsDatabase.transactionsTable,
+      where: 'goal_id = ?',
+      whereArgs: <Object>[goal.id],
+      orderBy: 'rowid ASC',
+    );
+    final inserted = rows.map(_fromRow).toList(growable: false);
+    try {
+      engine.replayGoalLedger(
+        goalId: goal.id,
+        targetMinor: goal.targetMinor,
+        goalCurrency: goal.currency,
+        entries: _toLedgerEntries(inserted),
+      );
+    } on GoalValidationException {
+      return false;
+    }
+    var runningMax = 0;
+    for (final tx in inserted) {
+      final ms = tx.createdAt.millisecondsSinceEpoch;
+      if (ms < runningMax) {
+        await txn.update(
+          GoalsDatabase.transactionsTable,
+          <String, Object?>{'created_at_ms': runningMax},
+          where: 'id = ?',
+          whereArgs: <Object>[tx.id],
+        );
+      } else {
+        runningMax = ms;
+      }
+    }
+    return true;
+  }
+
   static String _requireIdempotencyKey(String idempotencyKey) {
     final normalizedKey = idempotencyKey.trim();
     if (normalizedKey.isEmpty) {
@@ -485,6 +561,31 @@ class SqliteTransactionsRepository implements TransactionsRepository {
       );
     }
     return normalizedKey;
+  }
+
+  /// Returns [desired] unless it would sort before the goal's newest ledger
+  /// entry (for example after the device clock was moved back). Replay,
+  /// History and the planner all order by `created_at_ms, rowid`, so a new
+  /// entry must never be stamped earlier than an entry that already exists,
+  /// or the ledger could become impossible to replay on the next launch.
+  Future<DateTime> _monotonicCommitTimeInTxn(
+    Transaction txn,
+    String goalId,
+    DateTime desired,
+  ) async {
+    final rows = await txn.rawQuery(
+      'SELECT MAX(created_at_ms) AS latest FROM ${GoalsDatabase.transactionsTable} '
+      'WHERE goal_id = ?',
+      <Object>[goalId],
+    );
+    final latest = rows.isEmpty
+        ? null
+        : (rows.first['latest'] as num?)?.toInt();
+    final desiredUtc = _utcMillis(desired);
+    if (latest != null && desiredUtc.millisecondsSinceEpoch < latest) {
+      return DateTime.fromMillisecondsSinceEpoch(latest, isUtc: true);
+    }
+    return desiredUtc;
   }
 
   static DateTime _utcMillis(DateTime dt) =>

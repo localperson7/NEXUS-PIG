@@ -223,8 +223,10 @@ class GoalsController extends ChangeNotifier {
       }
 
       await _refreshAllTransactionsCaches();
-    } catch (error) {
-      _loadError = 'Не удалось загрузить сохранённые цели: $error';
+    } on GoalValidationException catch (error) {
+      _loadError = error.message;
+    } catch (_) {
+      _loadError = 'Не удалось загрузить сохранённые цели. Попробуйте ещё раз.';
     } finally {
       _isLoading = false;
       _notifySafely();
