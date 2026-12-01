@@ -3,23 +3,23 @@ import 'dart:io'
 
 import 'package:flutter/widgets.dart';
 import 'package:nexus_pig/app/nexus_pig_app.dart';
-import 'package:nexus_pig/features/exchange/domain/exchange_rate_provider.dart';
-import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
-import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
 import 'package:nexus_pig/features/settings/state/settings_controller.dart';
+import 'package:nexus_pig/features/web/web_exchange_rate_provider.dart';
 import 'package:nexus_pig/features/web/web_local_persistence.dart';
 import 'package:nexus_pig/features/web/web_savings_engine.dart';
+import 'package:nexus_pig/features/web/web_savings_planner_engine.dart';
 
 Future<void> bootstrapApp() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   const engine = WebSavingsEngine();
-  final store = WebLocalStore();
+  const plannerEngine = WebSavingsPlannerEngine();
+  final store = await WebLocalStore.open();
   final goalsRepo = WebGoalsRepository(store);
   final txRepo = WebTransactionsRepository(store);
   final controller = GoalsController(
@@ -31,7 +31,7 @@ Future<void> bootstrapApp() async {
   await controller.load();
 
   final exchangeRateController = ExchangeRateController(
-    provider: const _WebOfflineExchangeRateProvider(),
+    provider: WebCbuExchangeRateProvider(),
     cache: WebExchangeRateCache(store),
     engine: engine,
   );
@@ -46,6 +46,11 @@ Future<void> bootstrapApp() async {
     NexusPigApp(
       controller: controller,
       exchangeRateController: exchangeRateController,
+      plannerRepository: WebSavingsPlanRepository(
+        store,
+        engine: plannerEngine,
+      ),
+      plannerEngine: plannerEngine,
       historyRepository: WebHistoryRepository(store),
       settingsController: settings,
       appInfo: appInfo,
@@ -78,24 +83,4 @@ class _WebNoopImagePicker implements GoalImagePicker {
 
   @override
   Future<String?> pickImagePath() async => null;
-}
-
-class _WebOfflineExchangeRateProvider implements ExchangeRateProvider {
-  const _WebOfflineExchangeRateProvider();
-
-  @override
-  String get providerId => 'cbu_web_offline';
-
-  @override
-  String get providerLabel => 'ЦБ РУз (веб-режим)';
-
-  @override
-  Future<List<ExchangeRateSnapshot>> fetchAllPairs(
-    SavingsCalculationEngine engine,
-  ) async {
-    throw const ExchangeRateFetchException(
-      'Прямое обновление курсов ЦБ РУз в браузере ограничено CORS-политикой. '
-      'Используйте учёт в валюте цели или нативное приложение.',
-    );
-  }
 }

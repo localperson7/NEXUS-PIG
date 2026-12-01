@@ -19,9 +19,9 @@ void main() {
     late WebExportService exportService;
     late WebSavingsEngine engine;
 
-    setUp(() {
+    setUp(() async {
       storage = PlatformWebStorage();
-      store = WebLocalStore(storage: storage);
+      store = await WebLocalStore.open(storage: storage);
       goalsRepo = WebGoalsRepository(store);
       txRepo = WebTransactionsRepository(store);
       historyRepo = WebHistoryRepository(store);
@@ -99,7 +99,7 @@ void main() {
       expect(revealed!.body, 'Поздравляю с покупкой!');
       expect(revealed.revealedAt, isNotNull);
 
-      final reloadedStore = WebLocalStore(storage: storage);
+      final reloadedStore = await WebLocalStore.open(storage: storage);
       final reloadedGoals = await WebGoalsRepository(reloadedStore).listGoals();
       expect(reloadedGoals.length, 2);
       expect(reloadedGoals.first.id, 'goal-b');
@@ -186,7 +186,7 @@ void main() {
       final doc = await exportService.buildDocument();
       expect(doc['format'], 'nexus-pig-export');
       expect(doc['schema_version'], 2);
-      expect((doc['app']! as Map<String, Object?>)['database_schema'], 'web-v1');
+      expect((doc['app']! as Map<String, Object?>)['database_schema'], 'indexeddb-v1');
       expect((doc['goals']! as List).length, 1);
       expect((doc['transactions']! as List).length, 2);
     });

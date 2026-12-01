@@ -5,6 +5,7 @@ import 'package:nexus_pig/core/platform/platform_int.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/planner/domain/savings_plan.dart';
+import 'package:nexus_pig/features/planner/domain/savings_planner_engine.dart';
 import 'package:nexus_pig/features/planner/domain/savings_plan_repository.dart';
 import 'package:nexus_pig/src/rust/api/planner.dart';
 
@@ -15,8 +16,10 @@ class SavingsPlannerController extends ChangeNotifier
     required this.repository,
     required this.goalsController,
     required this.goalId,
+    SavingsPlannerEngine? engine,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+  }) : _engine = engine ?? const RustSavingsPlannerEngine(),
+       _clock = clock ?? DateTime.now {
     goalsController.addListener(_onGoalsChanged);
     WidgetsBinding.instance.addObserver(this);
     unawaited(reload());
@@ -25,6 +28,7 @@ class SavingsPlannerController extends ChangeNotifier
   final SavingsPlanRepository repository;
   final GoalsController goalsController;
   final String goalId;
+  final SavingsPlannerEngine _engine;
   final DateTime Function() _clock;
 
   SavingsPlanContext? _context;
@@ -233,8 +237,8 @@ class SavingsPlannerController extends ChangeNotifier
     _calculatedDate = localToday;
     _recommendation = until == null
         ? null
-        : calculateSavingsPlanApi(
-            input: PlannerInputDto(
+        : _engine.calculatePlan(
+            PlannerInputDto(
               targetMinor: toPlatformInt64(data.targetMinor),
               savedMinor: toPlatformInt64(data.savedMinor),
               currency: data.currency,
@@ -262,8 +266,8 @@ class SavingsPlannerController extends ChangeNotifier
         ),
       );
     }
-    _progress = evaluateSavingsPlanApi(
-      input: PlannerProgressInputDto(
+    _progress = _engine.evaluatePlan(
+      PlannerProgressInputDto(
         baseline: PlannerInputDto(
           targetMinor: toPlatformInt64(saved.baselineTargetMinor),
           savedMinor: toPlatformInt64(saved.baselineSavedMinor),

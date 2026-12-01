@@ -11,26 +11,40 @@ import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/history/domain/history_models.dart';
 import 'package:nexus_pig/features/history/domain/history_repository.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
+import 'package:nexus_pig/features/planner/domain/savings_plan.dart';
+import 'package:nexus_pig/features/planner/domain/savings_plan_repository.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
 import 'package:nexus_pig/features/settings/domain/app_settings.dart';
 import 'package:nexus_pig/features/settings/domain/data_export_port.dart';
+import 'package:nexus_pig/features/web/web_savings_planner_engine.dart';
 import 'package:nexus_pig/src/rust/api/history.dart';
+import 'package:nexus_pig/src/rust/api/planner.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart';
 
 import 'web_storage_bridge_stub.dart'
     if (dart.library.js_interop) 'web_storage_bridge_web.dart';
 
-/// Atomic browser-local JSON store (`localStorage`) for the iPhone / Web PWA.
-///
-/// Persists goals, append-only transactions, Future Me letters, cached
-/// exchange rates, and settings under [storageKey] using schema version `1`.
+class _StoredSavingsPlan {
+  const _StoredSavingsPlan({
+    required this.plan,
+    required this.baselineTransactionId,
+  });
+
+  final SavedSavingsPlan plan;
+  final String? baselineTransactionId;
+}
+
+/// Atomic browser-local IndexedDB store (`nexus_pig_db`) with safe idempotent
+/// migration from legacy `localStorage` (`nexus_pig_store_v1`).
 class WebLocalStore {
   WebLocalStore({PlatformWebStorage? storage})
     : _storage = storage ?? PlatformWebStorage() {
-    _loadFromStorage();
+    _loadLegacySyncForTests();
   }
+
+  WebLocalStore._empty(this._storage);
 
   static const String storageKey = 'nexus_pig_store_v1';
   static const int schemaVersion = 1;
@@ -39,72 +53,336 @@ class WebLocalStore {
 
   final List<SavingsGoal> _goals = <SavingsGoal>[];
   final List<SavingsTransaction> _transactions = <SavingsTransaction>[];
+  final List<_StoredSavingsPlan> _savingsPlans = <_StoredSavingsPlan>[];
   final Map<String, FutureMeLetter> _letters = <String, FutureMeLetter>{};
   final List<ExchangeRateSnapshot> _rates = <ExchangeRateSnapshot>[];
   final Map<String, String> _settings = <String, String>{};
+  bool _migrationComplete = false;
+  int? _migratedAtMs;
 
-  void _loadFromStorage() {
+  /// Opens IndexedDB, runs safe idempotent migration from `localStorage` if
+  /// needed (preserving the original `localStorage` backup), and hydrates state.
+  static Future<WebLocalStore> open({PlatformWebStorage? storage}) async {
+    final driver = storage ?? PlatformWebStorage();
+    await driver.open();
+    final store = WebLocalStore._empty(driver);
+    await store._initializeAsync();
+    return store;
+  }
+
+  Future<void> _initializeAsync() async {
+    final stores = await _storage.readAllStores();
+    final metaRows = stores['meta'] ?? const <Map<String, Object?>>[];
+    for (final row in metaRows) {
+      if (row['key'] == 'migration_v1_complete' && row['value'] == true) {
+        _migrationComplete = true;
+      }
+      if (row['key'] == 'migrated_at_ms' && row['value'] is num) {
+        _migratedAtMs = (row['value'] as num).toInt();
+      }
+    }
+
+    if (_migrationComplete) {
+      _hydrateFromIndexedDb(stores);
+      return;
+    }
+
+    final legacyRaw = _storage.getItem(storageKey);
+    if (legacyRaw != null && legacyRaw.trim().isNotEmpty) {
+      // Strictly validate legacy JSON before touching IndexedDB.
+      _parseAndValidateLegacyPayload(legacyRaw);
+      final expectedCounts = <String, int>{
+        'goals': _goals.length,
+        'transactions': _transactions.length,
+        'savings_plans': _savingsPlans.length,
+        'future_me_letters': _letters.length,
+        'exchange_rates': _rates.length,
+        'settings': _settings.length,
+      };
+
+      // Write data stores first (without marking migration complete yet) and
+      // verify counts inside IndexedDB before committing migration_v1_complete.
+      await _storage.writeAllStores(
+        _serializeStores(includeMigrationMeta: false),
+        isMigration: true,
+      );
+      final actualCounts = await _storage.readStoreCounts();
+      for (final entry in expectedCounts.entries) {
+        if ((actualCounts[entry.key] ?? -1) != entry.value) {
+          throw WebStorageMigrationException(
+            'Verification count mismatch for ${entry.key}: '
+            'expected ${entry.value}, got ${actualCounts[entry.key]}.',
+          );
+        }
+      }
+
+      _migrationComplete = true;
+      _migratedAtMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      await _storage.writeAllStores(
+        _serializeStores(includeMigrationMeta: true),
+        isMigration: false,
+      );
+      // Keep original localStorage `nexus_pig_store_v1` untouched as backup.
+      return;
+    }
+
+    _hydrateFromIndexedDb(stores);
+    _migrationComplete = true;
+    await _storage.writeAllStores(_serializeStores(includeMigrationMeta: true));
+  }
+
+  void _loadLegacySyncForTests() {
     final raw = _storage.getItem(storageKey);
     if (raw == null || raw.trim().isEmpty) return;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return;
-      final goalsJson = decoded['goals'];
-      if (goalsJson is List) {
-        for (final item in goalsJson) {
-          if (item is Map<String, dynamic>) {
-            _goals.add(_goalFromJson(item));
-          }
-        }
-      }
-      final txJson = decoded['transactions'];
-      if (txJson is List) {
-        for (final item in txJson) {
-          if (item is Map<String, dynamic>) {
-            _transactions.add(_txFromJson(item));
-          }
-        }
-      }
-      final lettersJson = decoded['future_me_letters'];
-      if (lettersJson is Map<String, dynamic>) {
-        lettersJson.forEach((goalId, value) {
-          if (value is Map<String, dynamic>) {
-            _letters[goalId] = _letterFromJson(value);
-          }
-        });
-      }
-      final ratesJson = decoded['exchange_rates'];
-      if (ratesJson is List) {
-        for (final item in ratesJson) {
-          if (item is Map<String, dynamic>) {
-            _rates.add(_rateFromJson(item));
-          }
-        }
-      }
-      final settingsJson = decoded['settings'];
-      if (settingsJson is Map<String, dynamic>) {
-        settingsJson.forEach((k, v) {
-          if (v is String) _settings[k] = v;
-        });
-      }
+      _parseAndValidateLegacyPayload(raw);
     } catch (_) {
-      // Never crash startup on malformed browser storage; preserve empty state.
+      // Never crash sync test constructor on malformed storage.
     }
   }
 
-  void _commit() {
-    final payload = <String, Object?>{
-      'schema_version': schemaVersion,
-      'goals': _goals.map(_goalToJson).toList(growable: false),
-      'transactions': _transactions.map(_txToJson).toList(growable: false),
-      'future_me_letters': <String, Object?>{
-        for (final entry in _letters.entries)
-          entry.key: _letterToJson(entry.value),
-      },
-      'exchange_rates': _rates.map(_rateToJson).toList(growable: false),
-      'settings': _settings,
-    };
-    _storage.setItem(storageKey, jsonEncode(payload));
+  void _parseAndValidateLegacyPayload(String raw) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException catch (error) {
+      throw WebStorageMigrationException(
+        'Legacy localStorage JSON is malformed: ${error.message}',
+      );
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const WebStorageMigrationException(
+        'Legacy localStorage root must be a JSON object.',
+      );
+    }
+
+    final goals = <SavingsGoal>[];
+    final transactions = <SavingsTransaction>[];
+    final plans = <_StoredSavingsPlan>[];
+    final letters = <String, FutureMeLetter>{};
+    final rates = <ExchangeRateSnapshot>[];
+    final settings = <String, String>{};
+
+    try {
+      final lettersJson = decoded['future_me_letters'];
+      if (lettersJson != null) {
+        if (lettersJson is! Map<String, dynamic>) {
+          throw const WebStorageMigrationException(
+            'Invalid future_me_letters structure.',
+          );
+        }
+        lettersJson.forEach((goalId, value) {
+          if (value is! Map<String, dynamic>) {
+            throw const WebStorageMigrationException('Invalid letter entry.');
+          }
+          letters[goalId] = _letterFromJson(value);
+        });
+      }
+
+      final goalsJson = decoded['goals'];
+      if (goalsJson != null) {
+        if (goalsJson is! List) {
+          throw const WebStorageMigrationException('Invalid goals list.');
+        }
+        for (final item in goalsJson) {
+          if (item is! Map<String, dynamic>) {
+            throw const WebStorageMigrationException('Invalid goal entry.');
+          }
+          final letter = letters[item['id'] as String];
+          goals.add(_goalFromJson(item, letter: letter));
+        }
+      }
+
+      final txJson = decoded['transactions'];
+      if (txJson != null) {
+        if (txJson is! List) {
+          throw const WebStorageMigrationException(
+            'Invalid transactions list.',
+          );
+        }
+        for (final item in txJson) {
+          if (item is! Map<String, dynamic>) {
+            throw const WebStorageMigrationException('Invalid tx entry.');
+          }
+          transactions.add(_txFromJson(item));
+        }
+      }
+
+      final plansJson = decoded['savings_plans'];
+      if (plansJson != null) {
+        if (plansJson is! List) {
+          throw const WebStorageMigrationException(
+            'Invalid savings_plans list.',
+          );
+        }
+        for (final item in plansJson) {
+          if (item is! Map<String, dynamic>) {
+            throw const WebStorageMigrationException('Invalid plan entry.');
+          }
+          plans.add(_planFromJson(item));
+        }
+      }
+
+      final ratesJson = decoded['exchange_rates'];
+      if (ratesJson != null) {
+        if (ratesJson is! List) {
+          throw const WebStorageMigrationException(
+            'Invalid exchange_rates list.',
+          );
+        }
+        for (final item in ratesJson) {
+          if (item is! Map<String, dynamic>) {
+            throw const WebStorageMigrationException('Invalid rate entry.');
+          }
+          rates.add(_rateFromJson(item));
+        }
+      }
+
+      final settingsJson = decoded['settings'];
+      if (settingsJson != null) {
+        if (settingsJson is! Map<String, dynamic>) {
+          throw const WebStorageMigrationException('Invalid settings map.');
+        }
+        settingsJson.forEach((k, v) {
+          if (v is String) settings[k] = v;
+        });
+      }
+    } on WebStorageMigrationException {
+      rethrow;
+    } catch (error) {
+      throw WebStorageMigrationException(
+        'Legacy localStorage validation failed: $error',
+      );
+    }
+
+    _goals
+      ..clear()
+      ..addAll(goals);
+    _transactions
+      ..clear()
+      ..addAll(transactions);
+    _savingsPlans
+      ..clear()
+      ..addAll(plans);
+    _letters
+      ..clear()
+      ..addAll(letters);
+    _rates
+      ..clear()
+      ..addAll(rates);
+    _settings
+      ..clear()
+      ..addAll(settings);
+  }
+
+  void _hydrateFromIndexedDb(Map<String, List<Map<String, Object?>>> stores) {
+    _goals.clear();
+    _transactions.clear();
+    _savingsPlans.clear();
+    _letters.clear();
+    _rates.clear();
+    _settings.clear();
+
+    for (final row in stores['future_me_letters'] ?? const <Map<String, Object?>>[]) {
+      final goalId = row['goal_id'] as String?;
+      if (goalId != null) {
+        _letters[goalId] = _letterFromJson(Map<String, dynamic>.from(row));
+      }
+    }
+    for (final row in stores['goals'] ?? const <Map<String, Object?>>[]) {
+      final id = row['id'] as String;
+      _goals.add(
+        _goalFromJson(Map<String, dynamic>.from(row), letter: _letters[id]),
+      );
+    }
+    for (final row in stores['transactions'] ?? const <Map<String, Object?>>[]) {
+      _transactions.add(_txFromJson(Map<String, dynamic>.from(row)));
+    }
+    for (final row in stores['savings_plans'] ?? const <Map<String, Object?>>[]) {
+      _savingsPlans.add(_planFromJson(Map<String, dynamic>.from(row)));
+    }
+    for (final row in stores['exchange_rates'] ?? const <Map<String, Object?>>[]) {
+      _rates.add(_rateFromJson(Map<String, dynamic>.from(row)));
+    }
+    for (final row in stores['settings'] ?? const <Map<String, Object?>>[]) {
+      final key = row['key'];
+      final value = row['value'];
+      if (key is String && value is String) {
+        _settings[key] = value;
+      }
+    }
+  }
+
+  Map<String, List<Map<String, Object?>>> _serializeStores({
+    required bool includeMigrationMeta,
+  }) => <String, List<Map<String, Object?>>>{
+    'goals': _goals.map(_goalToJson).toList(growable: false),
+    'transactions': _transactions.map(_txToJson).toList(growable: false),
+    'savings_plans': _savingsPlans
+        .map((p) => _planToJson(p.plan, p.baselineTransactionId))
+        .toList(growable: false),
+    'future_me_letters': <Map<String, Object?>>[
+      for (final entry in _letters.entries)
+        <String, Object?>{'goal_id': entry.key, ..._letterToJson(entry.value)},
+    ],
+    'exchange_rates': _rates.map(_rateToJson).toList(growable: false),
+    'settings': <Map<String, Object?>>[
+      for (final entry in _settings.entries)
+        <String, Object?>{'key': entry.key, 'value': entry.value},
+    ],
+    'meta': <Map<String, Object?>>[
+      <String, Object?>{'key': 'schema_version', 'value': schemaVersion},
+      if (includeMigrationMeta)
+        <String, Object?>{
+          'key': 'migration_v1_complete',
+          'value': _migrationComplete,
+        },
+      if (includeMigrationMeta && _migratedAtMs != null)
+        <String, Object?>{'key': 'migrated_at_ms', 'value': _migratedAtMs},
+    ],
+  };
+
+  /// Runs [action] and atomically persists to IndexedDB; restores in-memory
+  /// state if persistence fails so memory never diverges from storage.
+  Future<T> _runAtomic<T>(T Function() action) async {
+    final prevGoals = List<SavingsGoal>.from(_goals);
+    final prevTransactions = List<SavingsTransaction>.from(_transactions);
+    final prevPlans = List<_StoredSavingsPlan>.from(_savingsPlans);
+    final prevLetters = Map<String, FutureMeLetter>.from(_letters);
+    final prevRates = List<ExchangeRateSnapshot>.from(_rates);
+    final prevSettings = Map<String, String>.from(_settings);
+
+    try {
+      final result = action();
+      await _commit();
+      return result;
+    } catch (_) {
+      _goals
+        ..clear()
+        ..addAll(prevGoals);
+      _transactions
+        ..clear()
+        ..addAll(prevTransactions);
+      _savingsPlans
+        ..clear()
+        ..addAll(prevPlans);
+      _letters
+        ..clear()
+        ..addAll(prevLetters);
+      _rates
+        ..clear()
+        ..addAll(prevRates);
+      _settings
+        ..clear()
+        ..addAll(prevSettings);
+      rethrow;
+    }
+  }
+
+  Future<void> _commit() async {
+    await _storage.writeAllStores(
+      _serializeStores(includeMigrationMeta: true),
+    );
   }
 
   static Map<String, Object?> _goalToJson(SavingsGoal g) => <String, Object?>{
@@ -120,9 +398,12 @@ class WebLocalStore {
     'updated_at_ms': g.updatedAt.millisecondsSinceEpoch,
   };
 
-  SavingsGoal _goalFromJson(Map<String, dynamic> j) {
+  SavingsGoal _goalFromJson(
+    Map<String, dynamic> j, {
+    FutureMeLetter? letter,
+  }) {
     final id = j['id'] as String;
-    final letter = _letters[id];
+    final resolvedLetter = letter ?? _letters[id];
     return SavingsGoal(
       id: id,
       name: j['name'] as String,
@@ -131,9 +412,12 @@ class WebLocalStore {
       currency: currencyDtoFromDbCode(j['currency'] as String),
       deadline: SavingsGoal.parseDeadlineIso(j['deadline_iso'] as String?),
       imagePath: j['image_ref'] as String?,
-      futureMe: letter == null
+      futureMe: resolvedLetter == null
           ? null
-          : (createdAt: letter.createdAt, revealedAt: letter.revealedAt),
+          : (
+              createdAt: resolvedLetter.createdAt,
+              revealedAt: resolvedLetter.revealedAt,
+            ),
       isFeatured: j['is_featured'] == true,
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (j['created_at_ms'] as num).toInt(),
@@ -235,6 +519,8 @@ class WebLocalStore {
 
   static Map<String, Object?> _rateToJson(ExchangeRateSnapshot s) =>
       <String, Object?>{
+        'pair_key':
+            '${currencyDtoToDbCode(s.sourceCurrency)}->${currencyDtoToDbCode(s.targetCurrency)}',
         'source': currencyDtoToDbCode(s.sourceCurrency),
         'target': currencyDtoToDbCode(s.targetCurrency),
         'num': s.rateNumerator.toString(),
@@ -268,6 +554,59 @@ class WebLocalStore {
           isUtc: true,
         ),
       );
+
+  static Map<String, Object?> _planToJson(
+    SavedSavingsPlan p,
+    String? baselineTransactionId,
+  ) => <String, Object?>{
+    'id': p.id,
+    'goal_id': p.goalId,
+    'revision': p.revision,
+    'created_at_ms': p.createdAt.millisecondsSinceEpoch,
+    'baseline_date_iso': SavingsGoal.formatDeadlineIso(p.baselineDate),
+    'baseline_target_minor': p.baselineTargetMinor.toString(),
+    'baseline_saved_minor': p.baselineSavedMinor.toString(),
+    'currency': currencyDtoToDbCode(p.currency),
+    'start_date_iso': SavingsGoal.formatDeadlineIso(p.startDate),
+    'deadline_iso': SavingsGoal.formatDeadlineIso(p.deadline),
+    'frequency': p.frequency.name,
+    'schedule_version': 1,
+    'original_regular_minor': p.originalRegularMinor.toString(),
+    'follows_goal_deadline': p.followsGoalDeadline,
+    'baseline_transaction_id': baselineTransactionId,
+  };
+
+  static _StoredSavingsPlan _planFromJson(Map<String, dynamic> j) {
+    final freqName = j['frequency'] as String;
+    final frequency = PlannerFrequencyDto.values.firstWhere(
+      (f) => f.name == freqName,
+    );
+    return _StoredSavingsPlan(
+      plan: SavedSavingsPlan(
+        id: j['id'] as String,
+        goalId: j['goal_id'] as String,
+        revision: (j['revision'] as num).toInt(),
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+          (j['created_at_ms'] as num).toInt(),
+          isUtc: true,
+        ),
+        baselineDate: SavingsGoal.parseDeadlineIso(
+          j['baseline_date_iso'] as String,
+        )!,
+        baselineTargetMinor: int.parse(j['baseline_target_minor'].toString()),
+        baselineSavedMinor: int.parse(j['baseline_saved_minor'].toString()),
+        currency: currencyDtoFromDbCode(j['currency'] as String),
+        startDate: SavingsGoal.parseDeadlineIso(j['start_date_iso'] as String)!,
+        deadline: SavingsGoal.parseDeadlineIso(j['deadline_iso'] as String)!,
+        frequency: frequency,
+        originalRegularMinor: int.parse(j['original_regular_minor'].toString()),
+        followsGoalDeadline:
+            j['follows_goal_deadline'] == true ||
+            j['follows_goal_deadline'] == 1,
+      ),
+      baselineTransactionId: j['baseline_transaction_id'] as String?,
+    );
+  }
 
   SavingsGoal _hydrateLetterMeta(SavingsGoal g) {
     final letter = _letters[g.id];
@@ -333,10 +672,11 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
       }
     }
     final stored = goal.copyWith(isFeatured: shouldBeFeatured);
-    _store._goals.add(stored);
-    if (edit != null) _applyLetterEdit(stored, edit, stored.createdAt);
-    _store._commit();
-    return _store._hydrateLetterMeta(stored);
+    return _store._runAtomic(() {
+      _store._goals.add(stored);
+      if (edit != null) _applyLetterEdit(stored, edit, stored.createdAt);
+      return _store._hydrateLetterMeta(stored);
+    });
   }
 
   @override
@@ -380,7 +720,7 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
     if (!desiredFeatured) {
       await reconcileFeaturedGoal(today: goal.updatedAt);
     } else {
-      _store._commit();
+      await _store._commit();
     }
     return _store._hydrateLetterMeta(_store._goals[idx]);
   }
@@ -408,15 +748,28 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
   Future<void> deleteGoal(String id, {DateTime? today}) async {
     final idx = _store._goals.indexWhere((g) => g.id == id);
     if (idx == -1) return;
-    final wasFeatured = _store._goals[idx].isFeatured;
-    _store._goals.removeAt(idx);
-    _store._transactions.removeWhere((t) => t.goalId == id);
-    _store._letters.remove(id);
-    if (wasFeatured) {
-      await reconcileFeaturedGoal(today: today ?? DateTime.now());
-    } else {
-      _store._commit();
-    }
+    return _store._runAtomic(() {
+      final wasFeatured = _store._goals[idx].isFeatured;
+      _store._goals.removeAt(idx);
+      _store._transactions.removeWhere((t) => t.goalId == id);
+      _store._savingsPlans.removeWhere((p) => p.plan.goalId == id);
+      _store._letters.remove(id);
+      if (wasFeatured) {
+        final targetId = GoalLifecycle.resolveFeaturedGoalId(
+          _store._goals,
+          today: today ?? DateTime.now(),
+        );
+        for (var i = 0; i < _store._goals.length; i++) {
+          final shouldFeature =
+              targetId != null && _store._goals[i].id == targetId;
+          if (_store._goals[i].isFeatured != shouldFeature) {
+            _store._goals[i] = _store._goals[i].copyWith(
+              isFeatured: shouldFeature,
+            );
+          }
+        }
+      }
+    });
   }
 
   @override
@@ -428,12 +781,13 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
         'Выполненную цель нельзя закрепить на Главной.',
       );
     }
-    for (var i = 0; i < _store._goals.length; i++) {
-      _store._goals[i] = _store._goals[i].copyWith(
-        isFeatured: _store._goals[i].id == id,
-      );
-    }
-    _store._commit();
+    await _store._runAtomic(() {
+      for (var i = 0; i < _store._goals.length; i++) {
+        _store._goals[i] = _store._goals[i].copyWith(
+          isFeatured: _store._goals[i].id == id,
+        );
+      }
+    });
   }
 
   @override
@@ -446,14 +800,18 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
       today: today,
       holdFeaturedGoalId: holdFeaturedGoalId,
     );
-    for (var i = 0; i < _store._goals.length; i++) {
-      final shouldFeature = targetId != null && _store._goals[i].id == targetId;
-      if (_store._goals[i].isFeatured != shouldFeature) {
-        _store._goals[i] = _store._goals[i].copyWith(isFeatured: shouldFeature);
+    return _store._runAtomic(() {
+      for (var i = 0; i < _store._goals.length; i++) {
+        final shouldFeature =
+            targetId != null && _store._goals[i].id == targetId;
+        if (_store._goals[i].isFeatured != shouldFeature) {
+          _store._goals[i] = _store._goals[i].copyWith(
+            isFeatured: shouldFeature,
+          );
+        }
       }
-    }
-    _store._commit();
-    return targetId;
+      return targetId;
+    });
   }
 
   @override
@@ -474,13 +832,14 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
     final current = _store._letters[goalId];
     if (current == null) return null;
     if (current.revealedAt == null) {
-      _store._letters[goalId] = FutureMeLetter(
-        body: current.body,
-        createdAt: current.createdAt,
-        updatedAt: current.updatedAt,
-        revealedAt: now.toUtc(),
-      );
-      _store._commit();
+      await _store._runAtomic(() {
+        _store._letters[goalId] = FutureMeLetter(
+          body: current.body,
+          createdAt: current.createdAt,
+          updatedAt: current.updatedAt,
+          revealedAt: now.toUtc(),
+        );
+      });
     }
     return _store._letters[goalId];
   }
@@ -577,13 +936,14 @@ class WebTransactionsRepository implements TransactionsRepository {
       createdAt: committedAt,
       idempotencyKey: idempotencyKey,
     );
-    _store._transactions.add(tx);
     final updated = goal.copyWith(
       savedMinor: validated.resultingProgress.savedMinor.toInt(),
       updatedAt: committedAt,
     );
-    _store._goals[idx] = updated;
-    _store._commit();
+    await _store._runAtomic(() {
+      _store._transactions.add(tx);
+      _store._goals[idx] = updated;
+    });
 
     return TransactionCommitResult(
       transaction: tx,
@@ -688,13 +1048,14 @@ class WebTransactionsRepository implements TransactionsRepository {
       rateEffectiveAt: isCross ? rateSnapshot.effectiveAt : null,
       rateRetrievedAt: isCross ? rateSnapshot.retrievedAt : null,
     );
-    _store._transactions.add(tx);
     final updated = goal.copyWith(
       savedMinor: validated.resultingProgress.savedMinor.toInt(),
       updatedAt: committedAt,
     );
-    _store._goals[idx] = updated;
-    _store._commit();
+    await _store._runAtomic(() {
+      _store._transactions.add(tx);
+      _store._goals[idx] = updated;
+    });
 
     return TransactionCommitResult(
       transaction: tx,
@@ -773,13 +1134,14 @@ class WebTransactionsRepository implements TransactionsRepository {
       rateEffectiveAt: targetTx?.rateEffectiveAt,
       rateRetrievedAt: targetTx?.rateRetrievedAt,
     );
-    _store._transactions.add(tx);
     final updated = goal.copyWith(
       savedMinor: plan.resultingProgress.savedMinor.toInt(),
       updatedAt: committedAt,
     );
-    _store._goals[idx] = updated;
-    _store._commit();
+    await _store._runAtomic(() {
+      _store._transactions.add(tx);
+      _store._goals[idx] = updated;
+    });
 
     return TransactionCommitResult(
       transaction: tx,
@@ -810,7 +1172,7 @@ class WebTransactionsRepository implements TransactionsRepository {
         continue;
       }
     }
-    if (changed) _store._commit();
+    if (changed) await _store._commit();
   }
 
   DateTime _monotonicStamp(String goalId, DateTime desired) {
@@ -1015,8 +1377,9 @@ class WebSettingsRepository implements SettingsRepository {
 
   @override
   Future<void> write(String key, String value) async {
-    _store._settings[key] = value;
-    _store._commit();
+    await _store._runAtomic(() {
+      _store._settings[key] = value;
+    });
   }
 }
 
@@ -1042,10 +1405,11 @@ class WebExchangeRateCache implements ExchangeRateCache {
 
   @override
   Future<void> saveAll(List<ExchangeRateSnapshot> snapshots) async {
-    _store._rates
-      ..clear()
-      ..addAll(snapshots);
-    _store._commit();
+    await _store._runAtomic(() {
+      _store._rates
+        ..clear()
+        ..addAll(snapshots);
+    });
   }
 }
 
@@ -1073,14 +1437,18 @@ class WebExportService implements DataExportPort {
         'name': 'NEXUS PIG',
         'version': appInfo.versionLabel,
         'rust_core': appInfo.rustCoreVersion,
-        'database_schema': 'web-v1',
+        'database_schema': 'indexeddb-v1',
       },
       'currencies': const <String, int>{'UZS': 0, 'USD': 2, 'EUR': 2},
       'preferences': AppSettings.fromStored(_store._settings).toJson(),
       'includes_goal_images': false,
       'goals': _store._goals.map(WebLocalStore._goalToJson).toList(),
       'transactions': _store._transactions.map(WebLocalStore._txToJson).toList(),
-      'savings_plans': const <Object>[],
+      'savings_plans': _store._savingsPlans
+          .map(
+            (p) => WebLocalStore._planToJson(p.plan, p.baselineTransactionId),
+          )
+          .toList(),
       'future_me_letters': <Object?>[
         for (final entry in _store._letters.entries)
           <String, Object?>{
@@ -1101,7 +1469,7 @@ class WebExportService implements DataExportPort {
       path: name,
       goals: (doc['goals']! as List).length,
       transactions: (doc['transactions']! as List).length,
-      plans: 0,
+      plans: (doc['savings_plans']! as List).length,
     );
   }
 
@@ -1115,4 +1483,174 @@ class WebDownloadLocationPicker implements ExportLocationPicker {
 
   @override
   Future<String?> pickSavePath(String suggestedName) async => suggestedName;
+}
+
+class WebSavingsPlanRepository implements SavingsPlanRepository {
+  WebSavingsPlanRepository(
+    this._store, {
+    this.engine = const WebSavingsPlannerEngine(),
+  });
+
+  final WebLocalStore _store;
+  final WebSavingsPlannerEngine engine;
+
+  @override
+  Future<SavingsPlanContext> load(String goalId) async {
+    final goal = _findGoal(goalId);
+    final latest = _latestPlan(goalId);
+    final latestTxId = _latestTransactionId(goalId);
+    final events = latest == null || latest.plan.currency != goal.currency
+        ? const <SavingsPlanLedgerEvent>[]
+        : _loadLedgerEvents(goal, latest.baselineTransactionId);
+    return SavingsPlanContext(
+      goalId: goal.id,
+      goalName: goal.name,
+      targetMinor: goal.targetMinor,
+      savedMinor: goal.savedMinor,
+      currency: goal.currency,
+      goalDeadline: goal.deadline,
+      plan: latest?.plan,
+      transactions: events,
+      latestTransactionId: latestTxId,
+    );
+  }
+
+  @override
+  Future<List<SavedSavingsPlan>> history(String goalId) async {
+    final items = _store._savingsPlans
+        .where((p) => p.plan.goalId == goalId)
+        .map((p) => p.plan)
+        .toList()
+      ..sort((a, b) => b.revision.compareTo(a.revision));
+    return List<SavedSavingsPlan>.unmodifiable(items);
+  }
+
+  @override
+  Future<SavedSavingsPlan> save({
+    required SavingsPlanContext expected,
+    required DateTime now,
+    required DateTime startDate,
+    required DateTime deadline,
+    required PlannerFrequencyDto frequency,
+    required int originalRegularMinor,
+    required bool updateGoalDeadline,
+  }) async {
+    final goal = _findGoal(expected.goalId);
+    final currentPlan = _latestPlan(goal.id);
+    final latestTxId = _latestTransactionId(goal.id);
+    if (goal.targetMinor != expected.targetMinor ||
+        goal.savedMinor != expected.savedMinor ||
+        goal.currency != expected.currency ||
+        goal.deadline != expected.goalDeadline ||
+        currentPlan?.plan.id != expected.plan?.id ||
+        latestTxId != expected.latestTransactionId) {
+      throw const SavingsPlanConflictException();
+    }
+
+    final baselineDate = SavingsGoal.normalizeDateOnly(now);
+    final normalizedStart = SavingsGoal.normalizeDateOnly(startDate);
+    final normalizedDeadline = SavingsGoal.normalizeDateOnly(deadline);
+    final recommendation = engine.calculatePlan(
+      PlannerInputDto(
+        targetMinor: toPlatformInt64(goal.targetMinor),
+        savedMinor: toPlatformInt64(goal.savedMinor),
+        currency: goal.currency,
+        today: plannerDateCode(baselineDate),
+        startDate: plannerDateCode(normalizedStart),
+        deadline: plannerDateCode(normalizedDeadline),
+        frequency: frequency,
+      ),
+    );
+    if (!recommendation.isFeasible ||
+        recommendation.regularMinor.toInt() != originalRegularMinor) {
+      throw const SavingsPlanConflictException();
+    }
+
+    final followsGoalDeadline =
+        updateGoalDeadline || goal.deadline == normalizedDeadline;
+    final saved = SavedSavingsPlan(
+      id: SavingsGoal.generateId(),
+      goalId: goal.id,
+      revision: (currentPlan?.plan.revision ?? 0) + 1,
+      createdAt: now.toUtc(),
+      baselineDate: baselineDate,
+      baselineTargetMinor: goal.targetMinor,
+      baselineSavedMinor: goal.savedMinor,
+      currency: goal.currency,
+      startDate: normalizedStart,
+      deadline: normalizedDeadline,
+      frequency: frequency,
+      originalRegularMinor: recommendation.regularMinor.toInt(),
+      followsGoalDeadline: followsGoalDeadline,
+    );
+
+    return _store._runAtomic(() {
+      if (updateGoalDeadline && goal.deadline != normalizedDeadline) {
+        final idx = _store._goals.indexWhere((g) => g.id == goal.id);
+        if (idx != -1) {
+          _store._goals[idx] = _store._goals[idx].copyWith(
+            deadline: normalizedDeadline,
+            updatedAt: now.toUtc(),
+          );
+        }
+      }
+      _store._savingsPlans.add(
+        _StoredSavingsPlan(plan: saved, baselineTransactionId: latestTxId),
+      );
+      return saved;
+    });
+  }
+
+  SavingsGoal _findGoal(String goalId) {
+    for (final g in _store._goals) {
+      if (g.id == goalId) return _store._hydrateLetterMeta(g);
+    }
+    throw const SavingsPlanGoalNotFoundException();
+  }
+
+  _StoredSavingsPlan? _latestPlan(String goalId) {
+    _StoredSavingsPlan? latest;
+    for (final item in _store._savingsPlans) {
+      if (item.plan.goalId == goalId &&
+          (latest == null || item.plan.revision > latest.plan.revision)) {
+        latest = item;
+      }
+    }
+    return latest;
+  }
+
+  String? _latestTransactionId(String goalId) {
+    for (var i = _store._transactions.length - 1; i >= 0; i--) {
+      if (_store._transactions[i].goalId == goalId) {
+        return _store._transactions[i].id;
+      }
+    }
+    return null;
+  }
+
+  List<SavingsPlanLedgerEvent> _loadLedgerEvents(
+    SavingsGoal goal,
+    String? baselineTransactionId,
+  ) {
+    var afterBaseline = baselineTransactionId == null;
+    final events = <SavingsPlanLedgerEvent>[];
+    for (final tx in _store._transactions) {
+      if (tx.goalId != goal.id) continue;
+      if (!afterBaseline) {
+        if (tx.id == baselineTransactionId) {
+          afterBaseline = true;
+        }
+        continue;
+      }
+      events.add(
+        SavingsPlanLedgerEvent(
+          createdAt: tx.createdAt,
+          deltaMinor: tx.kind == TransactionKindDto.deposit
+              ? tx.amountMinor
+              : -tx.amountMinor,
+        ),
+      );
+    }
+    return List<SavingsPlanLedgerEvent>.unmodifiable(events);
+  }
 }

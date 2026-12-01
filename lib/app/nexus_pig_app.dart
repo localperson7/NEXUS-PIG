@@ -23,6 +23,7 @@ import 'package:nexus_pig/features/history/state/history_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
+import 'package:nexus_pig/features/planner/domain/savings_planner_engine.dart';
 import 'package:nexus_pig/features/planner/domain/savings_plan_repository.dart';
 import 'package:nexus_pig/features/planner/presentation/savings_planner_screen.dart';
 import 'package:nexus_pig/features/planner/state/savings_planner_controller.dart';
@@ -43,6 +44,7 @@ class NexusPigApp extends StatefulWidget {
     this.controller,
     this.exchangeRateController,
     this.plannerRepository,
+    this.plannerEngine,
     this.historyRepository,
     this.settingsController,
     this.appInfo,
@@ -57,6 +59,7 @@ class NexusPigApp extends StatefulWidget {
   final GoalsController? controller;
   final ExchangeRateController? exchangeRateController;
   final SavingsPlanRepository? plannerRepository;
+  final SavingsPlannerEngine? plannerEngine;
   final HistoryRepository? historyRepository;
   final SettingsController? settingsController;
   final AppInfo? appInfo;
@@ -143,6 +146,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
         exchangeRateController: _effectiveExchangeRateController,
         imagePicker: _effectiveImagePicker,
         plannerRepository: widget.plannerRepository,
+        plannerEngine: widget.plannerEngine,
         historyRepository: widget.historyRepository,
         plannerClock: widget.plannerClock,
         initialTabIndex: widget.initialTabIndex,
@@ -203,6 +207,7 @@ class AppShell extends StatefulWidget {
     required this.exchangeRateController,
     required this.imagePicker,
     this.plannerRepository,
+    this.plannerEngine,
     this.historyRepository,
     this.plannerClock,
     this.initialTabIndex = 0,
@@ -216,6 +221,7 @@ class AppShell extends StatefulWidget {
   final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
   final SavingsPlanRepository? plannerRepository;
+  final SavingsPlannerEngine? plannerEngine;
   final HistoryRepository? historyRepository;
   final DateTime Function()? plannerClock;
   final int initialTabIndex;
@@ -314,6 +320,7 @@ class _AppShellState extends State<AppShell> {
           goalId: goal.id,
           repository: repository,
           goalsController: widget.controller,
+          engine: widget.plannerEngine,
           clock: widget.plannerClock,
         ),
       ),
@@ -386,12 +393,14 @@ class _PlannerRoute extends StatefulWidget {
     required this.goalId,
     required this.repository,
     required this.goalsController,
+    required this.engine,
     required this.clock,
   });
 
   final String goalId;
   final SavingsPlanRepository repository;
   final GoalsController goalsController;
+  final SavingsPlannerEngine? engine;
   final DateTime Function()? clock;
 
   @override
@@ -403,6 +412,7 @@ class _PlannerRouteState extends State<_PlannerRoute> {
     repository: widget.repository,
     goalsController: widget.goalsController,
     goalId: widget.goalId,
+    engine: widget.engine,
     clock: widget.clock,
   );
 

@@ -74,8 +74,8 @@ class CbuExchangeRateProvider implements ExchangeRateProvider {
             (pair) => ExchangeRateSnapshot(
               sourceCurrency: pair.sourceCurrency,
               targetCurrency: pair.targetCurrency,
-              rateNumerator: pair.rateNumerator,
-              rateDenominator: pair.rateDenominator,
+              rateNumerator: pair.rateNumerator.toInt(),
+              rateDenominator: pair.rateDenominator.toInt(),
               rateDisplay: pair.rateDisplay,
               providerId: providerId,
               providerLabel: providerLabel,
