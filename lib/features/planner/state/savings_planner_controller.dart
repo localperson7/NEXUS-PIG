@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:nexus_pig/core/platform/platform_int.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
-import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
 import 'package:nexus_pig/features/planner/domain/savings_plan.dart';
+import 'package:nexus_pig/features/planner/domain/savings_plan_repository.dart';
 import 'package:nexus_pig/src/rust/api/planner.dart';
 
 /// Keeps a draft separate from the saved revision and recalculates through Rust.
@@ -21,7 +22,7 @@ class SavingsPlannerController extends ChangeNotifier
     unawaited(reload());
   }
 
-  final SqliteSavingsPlanRepository repository;
+  final SavingsPlanRepository repository;
   final GoalsController goalsController;
   final String goalId;
   final DateTime Function() _clock;
@@ -234,8 +235,8 @@ class SavingsPlannerController extends ChangeNotifier
         ? null
         : calculateSavingsPlanApi(
             input: PlannerInputDto(
-              targetMinor: data.targetMinor,
-              savedMinor: data.savedMinor,
+              targetMinor: toPlatformInt64(data.targetMinor),
+              savedMinor: toPlatformInt64(data.savedMinor),
               currency: data.currency,
               today: plannerDateCode(localToday),
               startDate: plannerDateCode(start),
@@ -257,15 +258,15 @@ class SavingsPlannerController extends ChangeNotifier
       events.add(
         PlannerTransactionDto(
           date: plannerDateCode(day),
-          deltaMinor: event.deltaMinor,
+          deltaMinor: toPlatformInt64(event.deltaMinor),
         ),
       );
     }
     _progress = evaluateSavingsPlanApi(
       input: PlannerProgressInputDto(
         baseline: PlannerInputDto(
-          targetMinor: saved.baselineTargetMinor,
-          savedMinor: saved.baselineSavedMinor,
+          targetMinor: toPlatformInt64(saved.baselineTargetMinor),
+          savedMinor: toPlatformInt64(saved.baselineSavedMinor),
           currency: saved.currency,
           today: plannerDateCode(saved.baselineDate),
           startDate: plannerDateCode(saved.startDate),
@@ -273,8 +274,8 @@ class SavingsPlannerController extends ChangeNotifier
           frequency: saved.frequency,
         ),
         currentDate: plannerDateCode(localToday),
-        currentTargetMinor: data.targetMinor,
-        currentSavedMinor: data.savedMinor,
+        currentTargetMinor: toPlatformInt64(data.targetMinor),
+        currentSavedMinor: toPlatformInt64(data.savedMinor),
         transactions: events,
       ),
     );

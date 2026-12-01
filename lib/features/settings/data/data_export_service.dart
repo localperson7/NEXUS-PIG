@@ -7,39 +7,10 @@ import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/settings/data/sqlite_settings_repository.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
 import 'package:nexus_pig/features/settings/domain/app_settings.dart';
+import 'package:nexus_pig/features/settings/domain/data_export_port.dart';
 import 'package:path/path.dart' as p;
 
-/// The chosen file already exists and the user has not agreed to replace it.
-class ExportTargetExistsException implements Exception {
-  const ExportTargetExistsException(this.path);
-  final String path;
-}
-
-/// Writing the export failed. Stored records are never affected.
-class ExportWriteException implements Exception {
-  const ExportWriteException(this.message);
-  final String message;
-}
-
-/// Counts of what one export contained.
-class ExportSummary {
-  const ExportSummary({
-    required this.path,
-    required this.goals,
-    required this.transactions,
-    required this.plans,
-  });
-
-  final String path;
-  final int goals;
-  final int transactions;
-  final int plans;
-}
-
-/// Asks the user where to save a file. Null means the user cancelled.
-abstract class ExportLocationPicker {
-  Future<String?> pickSavePath(String suggestedName);
-}
+export 'package:nexus_pig/features/settings/domain/data_export_port.dart';
 
 /// System save dialog from `package:file_selector`.
 class FileSelectorExportLocationPicker implements ExportLocationPicker {
@@ -72,7 +43,7 @@ class FileSelectorExportLocationPicker implements ExportLocationPicker {
 /// Format `nexus-pig-export`, schema version 2, documented in
 /// `docs/EXPORT_FORMAT.md`. Financial integers are decimal strings to preserve
 /// the signed 64-bit SQLite values in every JSON reader.
-class DataExportService {
+class DataExportService implements DataExportPort {
   DataExportService(
     this._database, {
     required this.appInfo,
@@ -92,6 +63,7 @@ class DataExportService {
     'EUR': 2,
   };
 
+  @override
   String suggestedFileName() {
     final now = _clock();
     String two(int v) => v.toString().padLeft(2, '0');
@@ -99,6 +71,7 @@ class DataExportService {
   }
 
   /// Reads one consistent snapshot of the records.
+  @override
   Future<Map<String, Object?>> buildDocument() async {
     return _database.rawDatabase.transaction((txn) async {
       final goals = await txn.query(
@@ -153,6 +126,7 @@ class DataExportService {
   /// Framework (`ACTION_CREATE_DOCUMENT`), requiring no storage permissions.
   ///
   /// Returns `null` if the user cancels the system document picker.
+  @override
   Future<ExportSummary?> exportToAndroidSaf({MethodChannel? channel}) async {
     final document = await buildDocument();
     final json = const JsonEncoder.withIndent('  ').convert(document);
@@ -185,6 +159,7 @@ class DataExportService {
 
   /// Publishes a complete export in the chosen directory. On Linux the
   /// no-overwrite path uses an atomic hard link, and the file is private.
+  @override
   Future<ExportSummary> writeTo(String path, {bool overwrite = false}) async {
     final target = File(p.absolute(path));
     Directory? staging;

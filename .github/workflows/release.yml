@@ -1,0 +1,140 @@
+name: Multi-Platform Release Draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsqlite3-dev fuse libfuse2
+      - name: Install appimagetool
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -L "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" -o "$HOME/.local/bin/appimagetool"
+          chmod +x "$HOME/.local/bin/appimagetool"
+      - name: Build Linux release & AppImage
+        run: |
+          VERSION="${{ inputs.version || '1.0.0' }}"
+          flutter pub get
+          flutter build linux --release
+          ./packaging/linux/build_appimage.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: dist/NEXUS-PIG-*-linux-x86_64.AppImage*
+
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Build Windows release
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release
+          $bundle = "build/windows/x64/runner/Release"
+          if (-not (Test-Path "$bundle/nexus_pig.exe")) { throw "Missing nexus_pig.exe" }
+          if (-not (Test-Path "$bundle/nexus_pig_core.dll")) { throw "Missing nexus_pig_core.dll" }
+          if (-not (Test-Path "$bundle/flutter_windows.dll")) { throw "Missing flutter_windows.dll" }
+      - name: Package portable ZIP and Inno Setup installer
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.0" }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $zipPath = "dist/NEXUS-PIG-$version-windows-x64.zip"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath $zipPath -Force
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (Test-Path $iscc) {
+            & $iscc "/DAppVersion=$version" "packaging\windows\nexus_pig.iss"
+          }
+          Get-ChildItem dist | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -FilePath "$($_.FullName).sha256" -Encoding ascii
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: dist/*
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Build Android APK (internal test / unsigned unless keystore secrets provided)
+        run: |
+          VERSION="${{ inputs.version || '1.0.0' }}"
+          flutter pub get
+          flutter build apk --release
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/NEXUS-PIG-${VERSION}-android-internal-test.apk"
+          (cd dist && sha256sum "NEXUS-PIG-${VERSION}-android-internal-test.apk" > "NEXUS-PIG-${VERSION}-android-internal-test.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/NEXUS-PIG-*.apk*
+
+  draft-release:
+    needs: [linux-appimage, windows-exe, android-apk]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate combined SHA256SUMS.txt
+        run: |
+          cat artifacts/*.sha256 > artifacts/SHA256SUMS.txt || true
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" artifacts/* \
+            --draft \
+            --title "NEXUS PIG ${{ github.ref_name }}" \
+            --notes "Draft release for NEXUS PIG ${{ github.ref_name }}. See README.md for installation, signing status, and iPhone PWA details."

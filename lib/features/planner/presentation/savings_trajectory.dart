@@ -39,18 +39,22 @@ class _SavingsTrajectoryState extends State<SavingsTrajectory> {
     final deadline = plannerDateCode(widget.deadline);
     final progress = widget.progress;
     final planned = {
-      for (final point in progress.planned) point.date: point.amountMinor,
+      for (final point in progress.planned) point.date: point.amountMinor.toInt(),
     };
     final actual = {
-      for (final point in progress.actual) point.date: point.amountMinor,
+      for (final point in progress.actual) point.date: point.amountMinor.toInt(),
     };
     final dates = {today, deadline, ...planned.keys, ...actual.keys}.toList()
       ..sort();
     final selected = dates.indexOf(_selected ?? today);
     final index = selected == -1 ? dates.indexOf(today) : selected;
     final focus = dates[index];
-    final planAtFocus = focus == today ? progress.plannedMinor : planned[focus];
-    final actualAtFocus = focus == today ? progress.actualMinor : actual[focus];
+    final planAtFocus = focus == today
+        ? progress.plannedMinor.toInt()
+        : planned[focus];
+    final actualAtFocus = focus == today
+        ? progress.actualMinor.toInt()
+        : actual[focus];
     final scale = _TimeScale(first: dates.first, last: dates.last);
     String? formatAmount(int? amount) => amount == null
         ? null
@@ -283,15 +287,15 @@ class _TrajectoryPainter extends CustomPainter {
       size.height - _plotInset,
     );
     final maxAmount = [
-      for (final point in planned) point.amountMinor,
-      for (final point in actual) point.amountMinor,
+      for (final point in planned) point.amountMinor.toInt(),
+      for (final point in actual) point.amountMinor.toInt(),
       1,
     ].reduce(math.max);
     double x(int date) => plot.left + scale.fraction(date) * plot.width;
     double y(int amount) =>
         plot.bottom - (amount / maxAmount).clamp(0.0, 1.0) * plot.height;
     Offset offset(PlannerPointDto point) =>
-        Offset(x(point.date), y(point.amountMinor));
+        Offset(x(point.date), y(point.amountMinor.toInt()));
     final guide = Paint()..color = colors.hairline;
     for (var step = 0; step < 3; step++) {
       final ordinate = plot.top + step * plot.height / 2;
@@ -336,7 +340,7 @@ class _TrajectoryPainter extends CustomPainter {
     _drawDashes(canvas, _stepPath(planned.map(offset)), planBrush);
     final actualPath = _stepPath(actual.map(offset));
     if (actual.isNotEmpty && actual.last.date < today) {
-      actualPath.lineTo(todayX, y(actual.last.amountMinor));
+      actualPath.lineTo(todayX, y(actual.last.amountMinor.toInt()));
     }
     canvas.drawPath(actualPath, actualBrush);
     if (planAtFocus case final amount?) {

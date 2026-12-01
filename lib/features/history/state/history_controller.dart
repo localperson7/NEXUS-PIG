@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
-import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
 import 'package:nexus_pig/features/history/domain/history_models.dart';
+import 'package:nexus_pig/features/history/domain/history_repository.dart';
 import 'package:nexus_pig/src/rust/api/history.dart';
 
 /// Owns the current filters, pages and summary while the History tab is alive.
@@ -11,13 +11,13 @@ class HistoryController extends ChangeNotifier {
   HistoryController({
     required this.repository,
     required this.goalsController,
-    this.pageSize = SqliteHistoryRepository.defaultPageSize,
+    this.pageSize = 30,
     this.searchDebounce = const Duration(milliseconds: 220),
   }) {
     goalsController.addListener(_onLedgerChanged);
   }
 
-  final SqliteHistoryRepository repository;
+  final HistoryRepository repository;
   final GoalsController goalsController;
   final int pageSize;
   final Duration searchDebounce;

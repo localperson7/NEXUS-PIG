@@ -1,3 +1,4 @@
+import 'package:nexus_pig/core/platform/platform_int.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
     show CurrencyDto, LedgerEntryDto, TransactionKindDto;
 
@@ -143,7 +144,7 @@ class SavingsTransaction {
       id: id,
       goalId: goalId,
       kind: kind,
-      amountMinor: amountMinor,
+      amountMinor: toPlatformInt64(amountMinor),
       currency: currency,
       reversedTransactionId: reversedTransactionId,
     );

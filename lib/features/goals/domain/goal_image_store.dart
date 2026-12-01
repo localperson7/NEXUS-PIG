@@ -1,4 +1,5 @@
-import 'dart:io';
+import 'dart:io'
+    if (dart.library.js_interop) '../../../core/platform/io_file_stub.dart';
 
 /// Thrown when importing a user-selected goal image fails validation or I/O.
 class GoalImageImportException implements Exception {

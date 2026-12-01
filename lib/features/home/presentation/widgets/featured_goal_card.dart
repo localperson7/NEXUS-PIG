@@ -63,15 +63,15 @@ class FeaturedGoalCard extends StatelessWidget {
     final approxPrefix = isConverted ? '≈ ' : '';
 
     final targetText = MoneyFormatter.formatAmount(
-      displayTargetMinor,
+      displayTargetMinor.toInt(),
       displayCurrency,
     );
     final remainingText = MoneyFormatter.formatAmount(
-      displayRemainingMinor,
+      displayRemainingMinor.toInt(),
       displayCurrency,
     );
     final overfundedText = MoneyFormatter.formatAmount(
-      displayOverfundedMinor,
+      displayOverfundedMinor.toInt(),
       displayCurrency,
     );
     final goalCountLabel = MoneyFormatter.formatGoalCountRu(goalCount);

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:nexus_pig/core/platform/platform_int.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
@@ -163,8 +164,8 @@ class GoalsController extends ChangeNotifier {
       for (final goal in _goals)
         if (goal.currency == currency)
           GoalInputDto(
-            targetMinor: goal.targetMinor,
-            savedMinor: goal.savedMinor,
+            targetMinor: toPlatformInt64(goal.targetMinor),
+            savedMinor: toPlatformInt64(goal.savedMinor),
             currency: goal.currency,
           ),
     ];
@@ -321,7 +322,7 @@ class GoalsController extends ChangeNotifier {
     final newGoal = SavingsGoal(
       id: SavingsGoal.generateId(),
       name: preview.normalizedName,
-      targetMinor: preview.targetMinor,
+      targetMinor: preview.targetMinor.toInt(),
       savedMinor: 0, // New goals always start with zero invented savings.
       currency: preview.currency,
       deadline: normalizedDeadline,

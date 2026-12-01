@@ -706,7 +706,7 @@ class _SavingsTransactionSheetContentState
                         _buildQuickChips(
                           goal: goal,
                           inputCurrency: activeCurrency,
-                          remainingMinor: progress.remainingMinor,
+                          remainingMinor: progress.remainingMinor.toInt(),
                           isDeposit: isDeposit,
                         ),
 
@@ -992,13 +992,13 @@ class _SavingsTransactionSheetContentState
 
     final originalText = validated != null
         ? MoneyFormatter.formatAmount(
-            validated.originalAmountMinor,
+            validated.originalAmountMinor.toInt(),
             validated.originalCurrency,
           )
         : '—';
     final convertedText = validated != null
         ? MoneyFormatter.formatAmount(
-            validated.convertedAmountMinor,
+            validated.convertedAmountMinor.toInt(),
             validated.goalCurrency,
           )
         : '—';
@@ -1045,7 +1045,7 @@ class _SavingsTransactionSheetContentState
               label: 'Останется в копилке',
               value: validated != null
                   ? MoneyFormatter.formatAmount(
-                      validated.resultingSavedMinor,
+                      validated.resultingSavedMinor.toInt(),
                       validated.goalCurrency,
                     )
                   : '—',
@@ -1249,7 +1249,7 @@ class _SavingsTransactionSheetContentState
     );
     if (progress.isOverfunded) {
       final extra = MoneyFormatter.formatAmount(
-        progress.overfundedMinor,
+        progress.overfundedMinor.toInt(),
         goal.currency,
       );
       return 'Накоплено $savedText · сверх цели +$extra';
@@ -1258,7 +1258,7 @@ class _SavingsTransactionSheetContentState
       return 'Накоплено $savedText · цель достигнута';
     }
     final remaining = MoneyFormatter.formatAmount(
-      progress.remainingMinor,
+      progress.remainingMinor.toInt(),
       goal.currency,
     );
     return 'Накоплено $savedText · осталось $remaining';
@@ -1270,7 +1270,7 @@ class _SavingsTransactionSheetContentState
   ) {
     if (progress.isOverfunded) {
       final extra = MoneyFormatter.formatAmount(
-        progress.overfundedMinor,
+        progress.overfundedMinor.toInt(),
         currency,
       );
       final rawPct = MoneyFormatter.formatProgressBps(
@@ -1282,7 +1282,7 @@ class _SavingsTransactionSheetContentState
       return 'Цель будет достигнута · 100%';
     }
     final afterSaved = MoneyFormatter.formatAmount(
-      progress.savedMinor,
+      progress.savedMinor.toInt(),
       currency,
     );
     final pct = MoneyFormatter.formatProgressBps(progress.clampedProgressBps);

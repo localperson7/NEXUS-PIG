@@ -1,6 +1,7 @@
 import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/history/domain/history_models.dart';
+import 'package:nexus_pig/features/history/domain/history_repository.dart';
 import 'package:nexus_pig/features/savings/data/sqlite_transactions_repository.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/src/rust/api/history.dart';
@@ -12,7 +13,7 @@ import 'package:sqflite/sqflite.dart';
 /// so equal timestamps keep a stable order and memory stays bounded. Kind,
 /// goal and date filters run in SQL. SQLite's `LIKE` only folds ASCII case, so
 /// the Cyrillic-aware text search runs in Dart over bounded batches.
-class SqliteHistoryRepository {
+class SqliteHistoryRepository implements HistoryRepository {
   SqliteHistoryRepository(this._database);
 
   final GoalsDatabase _database;
@@ -26,6 +27,7 @@ class SqliteHistoryRepository {
   Database get _db => _database.rawDatabase;
 
   /// Loads the next page of entries matching [filter] after [cursor].
+  @override
   Future<HistoryPage> loadPage(
     HistoryFilter filter, {
     HistoryCursor? cursor,
@@ -64,6 +66,7 @@ class SqliteHistoryRepository {
 
   /// Counts every matching record and totals the original, unreversed amounts.
   /// A reversal is resolved against the full ledger, even outside the filter.
+  @override
   Future<List<CurrencyTotalsDto>> summarize(
     HistoryFilter filter, {
     bool Function()? isCurrent,
@@ -106,6 +109,7 @@ class SqliteHistoryRepository {
   }
 
   /// Whether the ledger has any row at all, ignoring filters.
+  @override
   Future<bool> hasAnyTransactions() async {
     final rows = await _db.rawQuery('SELECT 1 FROM $_t LIMIT 1');
     return rows.isNotEmpty;
@@ -122,6 +126,7 @@ class SqliteHistoryRepository {
       'EXISTS (SELECT 1 FROM $_t r WHERE r.reversed_transaction_id = t.id)';
 
   /// Reloads one entry, for example after it was reversed.
+  @override
   Future<HistoryEntry?> findEntry(String transactionId) async {
     final rows = await _db.rawQuery(
       'SELECT $_entryColumns FROM $_t t JOIN $_g g ON g.id = t.goal_id '

@@ -528,23 +528,26 @@ class _Recommendation extends StatelessWidget {
               MoneyFormatter.formatDeadlineRu(plannerDateFromCode(next)),
             ),
             if (result!.nextMinor != result.regularMinor)
-              _DetailRow('Сумма взноса', _amount(result.nextMinor, currency)),
+              _DetailRow(
+                'Сумма взноса',
+                _amount(result.nextMinor.toInt(), currency),
+              ),
             _DetailRow('Осталось взносов', '${result.contributionCount}'),
             if (result.finalMinor != result.regularMinor) ...[
               const SizedBox(height: 4),
-              if (result.finalMinor == 0)
+              if (result.finalMinor.toInt() == 0)
                 _Feedback(
                   'Дат со взносом: ${result.regularCount} из ${result.contributionCount}',
                 )
               else ...[
                 _DetailRow(
                   'В начале',
-                  '${result.regularCount} × ${_amount(result.regularMinor, currency)}',
+                  '${result.regularCount} × ${_amount(result.regularMinor.toInt(), currency)}',
                 ),
                 _DetailRow(
                   'Затем',
                   '${result.contributionCount - result.regularCount} × '
-                      '${_amount(result.finalMinor, currency)}',
+                      '${_amount(result.finalMinor.toInt(), currency)}',
                 ),
               ],
             ],
@@ -587,7 +590,7 @@ class _RecommendationValue extends StatelessWidget {
       );
     }
     final number = MoneyFormatter.formatNumberOnly(
-      value.regularMinor,
+      value.regularMinor.toInt(),
       currency,
     );
     final varies = value.finalMinor != value.regularMinor;
@@ -612,7 +615,7 @@ class _RecommendationValue extends StatelessWidget {
             ],
           ),
           semanticsLabel:
-              '${varies ? 'до ' : ''}${_amount(value.regularMinor, currency)}',
+              '${varies ? 'до ' : ''}${_amount(value.regularMinor.toInt(), currency)}',
           style: context.nexusType.displayAmount.copyWith(
             fontSize: number.length > 14 ? 26 : 40,
             letterSpacing: -0.7,
@@ -644,7 +647,7 @@ class _Progress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final difference = progress.differenceMinor;
+    final difference = progress.differenceMinor.toInt();
     final (label, color, icon) = switch (progress.status) {
       PlannerStatusDto.onTrack => (
         difference < 0 ? 'По плану · взнос до конца дня' : 'По плану',
@@ -698,11 +701,11 @@ class _Progress extends StatelessWidget {
         const SizedBox(height: 8),
         _DetailRow(
           'По плану к концу дня',
-          _amount(progress.plannedMinor, currency),
+          _amount(progress.plannedMinor.toInt(), currency),
         ),
         _DetailRow(
           'Фактически накоплено',
-          _amount(progress.actualMinor, currency),
+          _amount(progress.actualMinor.toInt(), currency),
         ),
         _DetailRow(
           'Разница',

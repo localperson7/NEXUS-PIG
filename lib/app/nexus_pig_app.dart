@@ -1,11 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/motion/nexus_motion.dart';
+import 'dart:io'
+    if (dart.library.js_interop) 'package:nexus_pig/core/platform/io_file_stub.dart';
 import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
-import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_cache.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_provider.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
@@ -17,20 +17,20 @@ import 'package:nexus_pig/features/goals/domain/goal_lifecycle.dart';
 import 'package:nexus_pig/features/goals/domain/goal_repository.dart';
 import 'package:nexus_pig/features/goals/presentation/goals_screen.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
-import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
+import 'package:nexus_pig/features/history/domain/history_repository.dart';
 import 'package:nexus_pig/features/history/presentation/history_screen.dart';
 import 'package:nexus_pig/features/history/state/history_controller.dart';
 import 'package:nexus_pig/features/home/domain/savings_engine.dart';
 import 'package:nexus_pig/features/home/presentation/home_screen.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/bottom_nav_bar.dart';
-import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
+import 'package:nexus_pig/features/planner/domain/savings_plan_repository.dart';
 import 'package:nexus_pig/features/planner/presentation/savings_planner_screen.dart';
 import 'package:nexus_pig/features/planner/state/savings_planner_controller.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/features/savings/domain/transactions_repository.dart';
-import 'package:nexus_pig/features/settings/data/data_export_service.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
 import 'package:nexus_pig/features/settings/domain/app_settings.dart';
+import 'package:nexus_pig/features/settings/domain/data_export_port.dart';
 import 'package:nexus_pig/features/settings/presentation/settings_screen.dart';
 import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart'
@@ -56,11 +56,11 @@ class NexusPigApp extends StatefulWidget {
 
   final GoalsController? controller;
   final ExchangeRateController? exchangeRateController;
-  final SqliteSavingsPlanRepository? plannerRepository;
-  final SqliteHistoryRepository? historyRepository;
+  final SavingsPlanRepository? plannerRepository;
+  final HistoryRepository? historyRepository;
   final SettingsController? settingsController;
   final AppInfo? appInfo;
-  final DataExportService? exportService;
+  final DataExportPort? exportService;
   final ExportLocationPicker? exportPicker;
   final DateTime Function()? plannerClock;
   final GoalImagePicker? imagePicker;
@@ -138,8 +138,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
         settings: _settings,
         appInfo: widget.appInfo,
         exportService: widget.exportService,
-        exportPicker:
-            widget.exportPicker ?? const FileSelectorExportLocationPicker(),
+        exportPicker: widget.exportPicker ?? const _NoopExportLocationPicker(),
         controller: _effectiveController,
         exchangeRateController: _effectiveExchangeRateController,
         imagePicker: _effectiveImagePicker,
@@ -212,12 +211,12 @@ class AppShell extends StatefulWidget {
   final GoalsController controller;
   final SettingsController settings;
   final AppInfo? appInfo;
-  final DataExportService? exportService;
+  final DataExportPort? exportService;
   final ExportLocationPicker exportPicker;
   final ExchangeRateController exchangeRateController;
   final GoalImagePicker imagePicker;
-  final SqliteSavingsPlanRepository? plannerRepository;
-  final SqliteHistoryRepository? historyRepository;
+  final SavingsPlanRepository? plannerRepository;
+  final HistoryRepository? historyRepository;
   final DateTime Function()? plannerClock;
   final int initialTabIndex;
 
@@ -391,7 +390,7 @@ class _PlannerRoute extends StatefulWidget {
   });
 
   final String goalId;
-  final SqliteSavingsPlanRepository repository;
+  final SavingsPlanRepository repository;
   final GoalsController goalsController;
   final DateTime Function()? clock;
 
@@ -632,7 +631,7 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
       id: SavingsGoal.generateId(),
       goalId: goalId,
       kind: validated.kind,
-      amountMinor: validated.amountMinor,
+      amountMinor: validated.amountMinor.toInt(),
       currency: validated.currency,
       note: validated.normalizedNote,
       createdAt: now,
@@ -642,7 +641,7 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
 
     final updated = _goalsRepo._updateSavedBalance(
       goalId,
-      validated.resultingProgress.savedMinor,
+      validated.resultingProgress.savedMinor.toInt(),
       now,
     );
 
@@ -734,12 +733,12 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
       id: SavingsGoal.generateId(),
       goalId: goalId,
       kind: kind,
-      amountMinor: validated.convertedAmountMinor,
+      amountMinor: validated.convertedAmountMinor.toInt(),
       currency: validated.goalCurrency,
       note: validated.normalizedNote,
       createdAt: now,
       idempotencyKey: idempotencyKey,
-      originalAmountMinor: validated.originalAmountMinor,
+      originalAmountMinor: validated.originalAmountMinor.toInt(),
       originalCurrency: validated.originalCurrency,
       rateNumerator: rateSnapshot.rateNumerator,
       rateDenominator: rateSnapshot.rateDenominator,
@@ -752,7 +751,7 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
 
     final updated = _goalsRepo._updateSavedBalance(
       goalId,
-      validated.resultingProgress.savedMinor,
+      validated.resultingProgress.savedMinor.toInt(),
       now,
     );
 
@@ -810,7 +809,7 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
       id: SavingsGoal.generateId(),
       goalId: goalId,
       kind: plan.reversalKind,
-      amountMinor: plan.amountMinor,
+      amountMinor: plan.amountMinor.toInt(),
       currency: plan.currency,
       note: rawNote,
       createdAt: now,
@@ -821,7 +820,7 @@ class _InMemoryTransactionsRepository implements TransactionsRepository {
 
     final updated = _goalsRepo._updateSavedBalance(
       goalId,
-      plan.resultingProgress.savedMinor,
+      plan.resultingProgress.savedMinor.toInt(),
       now,
     );
 
@@ -879,6 +878,13 @@ class _NoopExchangeRateProvider implements ExchangeRateProvider {
       'Нет подключения к сети. Используйте локальный кэш или повторите позже.',
     );
   }
+}
+
+class _NoopExportLocationPicker implements ExportLocationPicker {
+  const _NoopExportLocationPicker();
+
+  @override
+  Future<String?> pickSavePath(String suggestedName) async => null;
 }
 
 class _NoopGoalImageStore implements GoalImageStore {

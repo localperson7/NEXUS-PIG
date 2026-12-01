@@ -414,12 +414,12 @@ class _HomeScreenState extends State<HomeScreen> {
         .loadDashboard();
     final summary = demo.summary;
     final savedNumber = MoneyFormatter.formatNumberOnly(
-      summary.totalSavedMinor,
+      summary.totalSavedMinor.toInt(),
       summary.currency,
     );
     final currencyCode = MoneyFormatter.currencyCode(summary.currency);
     final totalTargetFormatted = MoneyFormatter.formatAmount(
-      summary.totalTargetMinor,
+      summary.totalTargetMinor.toInt(),
       summary.currency,
     );
     final activeGoalsLabel = MoneyFormatter.formatActiveGoalCountRu(
@@ -695,14 +695,14 @@ class _HomeScreenState extends State<HomeScreen> {
         ? convertedDisplay.displayCurrency
         : featuredProgress.currency;
     final effectiveSavedMinor = convertedDisplay != null
-        ? convertedDisplay.savedMinor
-        : featuredProgress.savedMinor;
+        ? convertedDisplay.savedMinor.toInt()
+        : featuredProgress.savedMinor.toInt();
     final effectiveTargetMinor = convertedDisplay != null
-        ? convertedDisplay.targetMinor
-        : featuredProgress.targetMinor;
+        ? convertedDisplay.targetMinor.toInt()
+        : featuredProgress.targetMinor.toInt();
     final effectiveOverfundedMinor = convertedDisplay != null
-        ? convertedDisplay.overfundedMinor
-        : featuredProgress.overfundedMinor;
+        ? convertedDisplay.overfundedMinor.toInt()
+        : featuredProgress.overfundedMinor.toInt();
     final approxPrefix = convertedDisplay != null ? '≈ ' : '';
 
     final currencyCode = MoneyFormatter.currencyCode(effectiveDisplayCurrency);

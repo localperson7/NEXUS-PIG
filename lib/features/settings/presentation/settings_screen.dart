@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'dart:io' show Platform;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/preferences/app_preferences.dart';
@@ -10,8 +8,8 @@ import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
-import 'package:nexus_pig/features/settings/data/data_export_service.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/domain/data_export_port.dart';
 import 'package:nexus_pig/features/settings/presentation/theme_preference_tile.dart';
 import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
@@ -34,8 +32,8 @@ class SettingsScreen extends StatefulWidget {
   final ValueChanged<CurrencyDto?> onDisplayCurrencyChanged;
   final Future<AppInfo> appInfo;
 
-  /// Null when the app runs without local SQLite storage.
-  final DataExportService? exportService;
+  /// Null when the app runs without local export storage.
+  final DataExportPort? exportService;
   final ExportLocationPicker exportPicker;
 
   @override
@@ -57,7 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     try {
       ExportSummary? summary;
-      if (Platform.isAndroid) {
+      if (isAndroidOsHost) {
         summary = await service.exportToAndroidSaf();
         if (!mounted) return;
         if (summary == null) {

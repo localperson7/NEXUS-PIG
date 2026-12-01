@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEXUS PIG
+Comment=Save smarter. Dream bigger.
+Exec=nexus_pig
+Icon=nexus_pig
+Categories=Finance;Utility;
+Terminal=false
+StartupWMClass=nexus_pig

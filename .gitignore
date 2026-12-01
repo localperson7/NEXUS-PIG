@@ -60,3 +60,9 @@ android/local.properties
 *.db-wal
 *.db-shm
 *.sqlite*
+
+# Release artifacts & unrelated workspace folders
+dist/
+*.AppImage
+*.sha256
+graphify-out/

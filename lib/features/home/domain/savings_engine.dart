@@ -1,5 +1,6 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show AnyhowException, PanicException;
+import 'package:nexus_pig/core/platform/platform_int.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' as rust_api;
 import 'package:nexus_pig/src/rust/api/savings.dart'
     show
@@ -195,8 +196,8 @@ class RustSavingsEngine implements SavingsCalculationEngine {
   }) {
     try {
       return rust_api.computeGoalProgress(
-        savedMinor: savedMinor,
-        targetMinor: targetMinor,
+        savedMinor: toPlatformInt64(savedMinor),
+        targetMinor: toPlatformInt64(targetMinor),
         currency: currency,
       );
     } catch (error) {
@@ -236,7 +237,7 @@ class RustSavingsEngine implements SavingsCalculationEngine {
       return rust_api.parseTargetAmountApi(
         rawInput: rawInput,
         currency: currency,
-      );
+      ).toInt();
     } catch (error) {
       throw _normalizeRustError(error);
     }
@@ -275,8 +276,8 @@ class RustSavingsEngine implements SavingsCalculationEngine {
         kind: kind,
         goalCurrency: goalCurrency,
         requestedCurrency: requestedCurrency,
-        currentSavedMinor: currentSavedMinor,
-        targetMinor: targetMinor,
+        currentSavedMinor: toPlatformInt64(currentSavedMinor),
+        targetMinor: toPlatformInt64(targetMinor),
         rawNote: rawNote,
       );
     } catch (error) {
@@ -294,7 +295,7 @@ class RustSavingsEngine implements SavingsCalculationEngine {
     try {
       return rust_api.replayGoalLedgerApi(
         goalId: goalId,
-        targetMinor: targetMinor,
+        targetMinor: toPlatformInt64(targetMinor),
         goalCurrency: goalCurrency,
         entries: entries,
       );
@@ -314,7 +315,7 @@ class RustSavingsEngine implements SavingsCalculationEngine {
     try {
       return rust_api.planTransactionReversalApi(
         goalId: goalId,
-        targetMinor: targetMinor,
+        targetMinor: toPlatformInt64(targetMinor),
         goalCurrency: goalCurrency,
         entries: entries,
         targetTransactionId: targetTransactionId,
@@ -349,12 +350,12 @@ class RustSavingsEngine implements SavingsCalculationEngine {
   }) {
     try {
       return rust_api.convertMinorAmountApi(
-        amountMinor: amountMinor,
+        amountMinor: toPlatformInt64(amountMinor),
         sourceCurrency: sourceCurrency,
         targetCurrency: targetCurrency,
-        rateNumerator: rateNumerator,
-        rateDenominator: rateDenominator,
-      );
+        rateNumerator: toPlatformInt64(rateNumerator),
+        rateDenominator: toPlatformInt64(rateDenominator),
+      ).toInt();
     } catch (error) {
       throw _normalizeRustError(error);
     }
@@ -373,14 +374,14 @@ class RustSavingsEngine implements SavingsCalculationEngine {
   }) {
     try {
       return rust_api.convertGoalDisplayApi(
-        savedMinor: savedMinor,
-        targetMinor: targetMinor,
-        remainingMinor: remainingMinor,
-        overfundedMinor: overfundedMinor,
+        savedMinor: toPlatformInt64(savedMinor),
+        targetMinor: toPlatformInt64(targetMinor),
+        remainingMinor: toPlatformInt64(remainingMinor),
+        overfundedMinor: toPlatformInt64(overfundedMinor),
         goalCurrency: goalCurrency,
         displayCurrency: displayCurrency,
-        rateNumerator: rateNumerator,
-        rateDenominator: rateDenominator,
+        rateNumerator: toPlatformInt64(rateNumerator),
+        rateDenominator: toPlatformInt64(rateDenominator),
       );
     } catch (error) {
       throw _normalizeRustError(error);
@@ -403,10 +404,10 @@ class RustSavingsEngine implements SavingsCalculationEngine {
         rawAmount: rawAmount,
         originalCurrency: originalCurrency,
         goalCurrency: goalCurrency,
-        currentSavedMinor: currentSavedMinor,
-        targetMinor: targetMinor,
-        rateNumerator: rateNumerator,
-        rateDenominator: rateDenominator,
+        currentSavedMinor: toPlatformInt64(currentSavedMinor),
+        targetMinor: toPlatformInt64(targetMinor),
+        rateNumerator: toPlatformInt64(rateNumerator),
+        rateDenominator: toPlatformInt64(rateDenominator),
         rawNote: rawNote,
       );
     } catch (error) {
@@ -432,10 +433,10 @@ class RustSavingsEngine implements SavingsCalculationEngine {
         rawAmount: rawAmount,
         originalCurrency: originalCurrency,
         goalCurrency: goalCurrency,
-        currentSavedMinor: currentSavedMinor,
-        targetMinor: targetMinor,
-        rateNumerator: rateNumerator,
-        rateDenominator: rateDenominator,
+        currentSavedMinor: toPlatformInt64(currentSavedMinor),
+        targetMinor: toPlatformInt64(targetMinor),
+        rateNumerator: toPlatformInt64(rateNumerator),
+        rateDenominator: toPlatformInt64(rateDenominator),
         rawNote: rawNote,
       );
     } catch (error) {

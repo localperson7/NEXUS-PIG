@@ -1,8 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
+
+import 'app_info_web.dart' if (dart.library.io) 'app_info_io.dart';
+
+bool get isAndroidOsHost => isAndroidHost;
 
 /// Version details read from real build metadata.
 class AppInfo {
@@ -16,7 +18,7 @@ class AppInfo {
   final String? version;
   final String? buildNumber;
 
-  /// Version of the `nexus_pig_core` Rust crate, reported by the crate.
+  /// Version of the `nexus_pig_core` Rust crate (or web BigInt engine).
   final String rustCoreVersion;
 
   String get versionLabel {
@@ -37,30 +39,12 @@ class AppInfo {
       final text = await (bundle ?? rootBundle).loadString('version.json');
       metadata = jsonDecode(text) as Map<String, Object?>;
     } catch (_) {
-      metadata = _readBesideExecutable();
+      metadata = readExecutableVersionMetadata();
     }
     return AppInfo(
       version: metadata?['version'] as String?,
       buildNumber: metadata?['build_number'] as String?,
       rustCoreVersion: rustCoreVersion,
     );
-  }
-
-  static Map<String, Object?>? _readBesideExecutable() {
-    try {
-      if (!(Platform.isLinux || Platform.isWindows)) return null;
-      final file = File(
-        p.join(
-          p.dirname(Platform.resolvedExecutable),
-          'data',
-          'flutter_assets',
-          'version.json',
-        ),
-      );
-      if (!file.existsSync()) return null;
-      return jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
-    } catch (_) {
-      return null;
-    }
   }
 }

@@ -729,19 +729,19 @@ class _GoalListCard extends StatelessWidget {
         : progress.clampedProgressBps;
     final progressLabel = MoneyFormatter.formatProgressBps(displayBps);
     final savedText = MoneyFormatter.formatAmount(
-      progress.savedMinor,
+      progress.savedMinor.toInt(),
       progress.currency,
     );
     final targetText = MoneyFormatter.formatAmount(
-      progress.targetMinor,
+      progress.targetMinor.toInt(),
       progress.currency,
     );
     final remainingText = MoneyFormatter.formatAmount(
-      progress.remainingMinor,
+      progress.remainingMinor.toInt(),
       progress.currency,
     );
     final overfundedText = MoneyFormatter.formatAmount(
-      progress.overfundedMinor,
+      progress.overfundedMinor.toInt(),
       progress.currency,
     );
     final fillDuration = NexusMotion.resolveDecorative(
@@ -757,7 +757,7 @@ class _GoalListCard extends StatelessWidget {
     } else if (progress.isCompleted) {
       statusSummaryText = 'Накоплено $savedText · цель достигнута';
       statusSummaryColor = context.nexusColors.primary;
-    } else if (progress.savedMinor > 0) {
+    } else if (progress.savedMinor.toInt() > 0) {
       statusSummaryText = 'Накоплено $savedText · осталось $remainingText';
       statusSummaryColor = context.nexusColors.textSecondary;
     } else {

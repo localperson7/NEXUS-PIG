@@ -1,9 +1,11 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
+import 'dart:io'
+    if (dart.library.js_interop) 'package:nexus_pig/core/platform/io_file_stub.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
+import 'package:nexus_pig/features/goals/presentation/widgets/platform_image_web.dart'
+    if (dart.library.io) 'package:nexus_pig/features/goals/presentation/widgets/platform_image_io.dart';
 import 'package:nexus_pig/features/home/presentation/widgets/pixel_product_artwork.dart';
 
 /// Displays a goal's local cover photo, demo Pixel artwork, or a refined
@@ -133,13 +135,13 @@ class _GoalArtworkSlotState extends State<GoalArtworkSlot> {
   }
 
   Widget _buildFileImage(File file) {
-    return Image.file(
-      file,
+    return SizedBox(
       width: widget.width,
       height: widget.height,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) =>
-          _buildDefaultIllustration(context),
+      child: buildPlatformFileImage(
+        file.path,
+        fallbackBuilder: _buildDefaultIllustration,
+      ),
     );
   }
 

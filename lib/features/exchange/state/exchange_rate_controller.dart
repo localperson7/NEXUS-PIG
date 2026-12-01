@@ -186,10 +186,10 @@ class ExchangeRateController extends ChangeNotifier {
       return null;
     }
     return engine.convertGoalDisplay(
-      savedMinor: progress.savedMinor,
-      targetMinor: progress.targetMinor,
-      remainingMinor: progress.remainingMinor,
-      overfundedMinor: progress.overfundedMinor,
+      savedMinor: progress.savedMinor.toInt(),
+      targetMinor: progress.targetMinor.toInt(),
+      remainingMinor: progress.remainingMinor.toInt(),
+      overfundedMinor: progress.overfundedMinor.toInt(),
       goalCurrency: progress.currency,
       displayCurrency: displayCurrency,
       rateNumerator: snapshot.rateNumerator,

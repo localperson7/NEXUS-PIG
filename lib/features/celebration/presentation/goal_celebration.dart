@@ -268,7 +268,7 @@ class _GoalCelebrationState extends State<GoalCelebration>
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            MoneyFormatter.formatAmount(progress.savedMinor, progress.currency),
+            MoneyFormatter.formatAmount(progress.savedMinor.toInt(), progress.currency),
             maxLines: 1,
             style: context.nexusType.displayAmount.copyWith(
               fontSize: 28,
@@ -279,7 +279,7 @@ class _GoalCelebrationState extends State<GoalCelebration>
         if (progress.isOverfunded) ...[
           const SizedBox(height: 4),
           Text(
-            'Сверх цели +${MoneyFormatter.formatAmount(progress.overfundedMinor, progress.currency)}',
+            'Сверх цели +${MoneyFormatter.formatAmount(progress.overfundedMinor.toInt(), progress.currency)}',
             textAlign: TextAlign.center,
             style: context.nexusType.bodyMedium,
           ),

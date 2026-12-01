@@ -2,13 +2,14 @@ import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/goals/data/sqlite_goals_repository.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
 import 'package:nexus_pig/features/planner/domain/savings_plan.dart';
+import 'package:nexus_pig/features/planner/domain/savings_plan_repository.dart';
 import 'package:nexus_pig/features/savings/domain/savings_transaction.dart';
 import 'package:nexus_pig/src/rust/api/planner.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show TransactionKindDto;
 import 'package:sqflite/sqflite.dart';
 
 /// Persists plan revisions independently of the append-only savings ledger.
-class SqliteSavingsPlanRepository {
+class SqliteSavingsPlanRepository implements SavingsPlanRepository {
   SqliteSavingsPlanRepository(this._goalsDatabase);
 
   final GoalsDatabase _goalsDatabase;
@@ -17,6 +18,7 @@ class SqliteSavingsPlanRepository {
   // and uses the last day in shorter months.
   static const _scheduleVersion = 1;
 
+  @override
   Future<SavingsPlanContext> load(String goalId) {
     return _goalsDatabase.rawDatabase.transaction((txn) async {
       final goal = await _loadGoal(txn, goalId);
@@ -45,6 +47,7 @@ class SqliteSavingsPlanRepository {
   }
 
   /// Returns all accepted revisions for this goal, newest first.
+  @override
   Future<List<SavedSavingsPlan>> history(String goalId) async {
     final rows = await _goalsDatabase.rawDatabase.query(
       GoalsDatabase.savingsPlansTable,
@@ -59,6 +62,7 @@ class SqliteSavingsPlanRepository {
   ///
   /// The optional goal deadline edit and the new revision share one database
   /// transaction. The ledger is read-only in this operation.
+  @override
   Future<SavedSavingsPlan> save({
     required SavingsPlanContext expected,
     required DateTime now,
