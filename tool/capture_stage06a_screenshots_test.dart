@@ -12,7 +12,7 @@ import '../test/support/history_app_fixture.dart';
 
 const _stage = String.fromEnvironment(
   'SCREENSHOT_STAGE',
-  defaultValue: 'stage06a_final',
+  defaultValue: 'stage06b1_final/regression/stage06a',
 );
 Future<void> capture(WidgetTester tester, String name) async {
   expect(tester.takeException(), isNull);

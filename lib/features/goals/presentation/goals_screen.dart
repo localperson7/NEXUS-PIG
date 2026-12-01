@@ -53,33 +53,30 @@ class GoalsScreen extends StatelessWidget {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: NexusColors.elevatedSurface,
-          shape: const RoundedRectangleBorder(
+          backgroundColor: context.nexusColors.elevatedSurface,
+          shape: RoundedRectangleBorder(
             borderRadius: NexusRadii.borderMd,
-            side: BorderSide(color: NexusColors.hairline),
+            side: BorderSide(color: context.nexusColors.hairline),
           ),
-          title: const Text(
-            'Удалить цель?',
-            style: NexusTypography.headlineMedium,
-          ),
+          title: Text('Удалить цель?', style: context.nexusType.headlineMedium),
           content: Text(
             'Цель «${goal.name}» и её локальная копия фото будут удалены с устройства.',
-            style: NexusTypography.bodyMedium,
+            style: context.nexusType.bodyMedium,
           ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text(
+              child: Text(
                 'Отмена',
-                style: TextStyle(color: NexusColors.textSecondary),
+                style: TextStyle(color: context.nexusColors.textSecondary),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text(
+              child: Text(
                 'Удалить',
                 style: TextStyle(
-                  color: NexusColors.error,
+                  color: context.nexusColors.error,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -144,14 +141,14 @@ class GoalsScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
-                              const Text(
+                              Text(
                                 'Цели',
-                                style: NexusTypography.headlineMedium,
+                                style: context.nexusType.headlineMedium,
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 goalCountLabel,
-                                style: NexusTypography.monoMeta,
+                                style: context.nexusType.monoMeta,
                               ),
                             ],
                           ),
@@ -165,8 +162,10 @@ class GoalsScreen extends StatelessWidget {
                                 height: 36,
                                 child: FilledButton.icon(
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: NexusColors.ctaBackground,
-                                    foregroundColor: NexusColors.ctaForeground,
+                                    backgroundColor:
+                                        context.nexusColors.ctaBackground,
+                                    foregroundColor:
+                                        context.nexusColors.ctaForeground,
                                     minimumSize: const Size(0, 36),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -197,17 +196,17 @@ class GoalsScreen extends StatelessWidget {
                     const SizedBox(height: NexusSpacing.xl),
 
                     if (controller.isLoading && goals.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 64),
                         child: Center(
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: NexusColors.primary,
+                            color: context.nexusColors.primary,
                           ),
                         ),
                       )
                     else if (controller.loadError != null && goals.isEmpty)
-                      _buildErrorState(controller.loadError!)
+                      _buildErrorState(context, controller.loadError!)
                     else if (goals.isEmpty)
                       _buildEmptyState(context)
                     else
@@ -249,23 +248,23 @@ class GoalsScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(NexusSpacing.xl),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const GoalArtworkSlot(width: 56, height: 64, borderRadius: 10),
           const SizedBox(height: NexusSpacing.lg),
-          const Text(
+          Text(
             'Пока нет сохранённых целей',
-            style: NexusTypography.headlineMedium,
+            style: context.nexusType.headlineMedium,
           ),
           const SizedBox(height: NexusSpacing.sm),
-          const Text(
+          Text(
             'Создайте первую финансовую цель — все данные и выбранные фото хранятся только локально на устройстве.',
-            style: NexusTypography.bodyMedium,
+            style: context.nexusType.bodyMedium,
           ),
           const SizedBox(height: NexusSpacing.xl),
           PressableScale(
@@ -274,8 +273,8 @@ class GoalsScreen extends StatelessWidget {
               height: 50,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: NexusColors.ctaBackground,
-                  foregroundColor: NexusColors.ctaForeground,
+                  backgroundColor: context.nexusColors.ctaBackground,
+                  foregroundColor: context.nexusColors.ctaForeground,
                   minimumSize: const Size(double.infinity, 50),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   shape: const RoundedRectangleBorder(
@@ -302,29 +301,31 @@ class GoalsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildErrorState(String message) {
+  Widget _buildErrorState(BuildContext context, String message) {
     return Container(
       padding: const EdgeInsets.all(NexusSpacing.xl),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: NexusColors.error.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: context.nexusColors.error.withValues(alpha: 0.4),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
             message,
-            style: NexusTypography.bodyMedium.copyWith(
-              color: NexusColors.error,
+            style: context.nexusType.bodyMedium.copyWith(
+              color: context.nexusColors.error,
             ),
           ),
           const SizedBox(height: NexusSpacing.md),
           TextButton(
             onPressed: controller.load,
-            child: const Text(
+            child: Text(
               'Повторить',
-              style: TextStyle(color: NexusColors.textPrimary),
+              style: TextStyle(color: context.nexusColors.textPrimary),
             ),
           ),
         ],
@@ -384,23 +385,23 @@ class _GoalListCard extends StatelessWidget {
     final Color statusSummaryColor;
     if (progress.isOverfunded) {
       statusSummaryText = 'Накоплено $savedText · сверх цели +$overfundedText';
-      statusSummaryColor = NexusColors.primary;
+      statusSummaryColor = context.nexusColors.primary;
     } else if (progress.isCompleted) {
       statusSummaryText = 'Накоплено $savedText · цель достигнута';
-      statusSummaryColor = NexusColors.primary;
+      statusSummaryColor = context.nexusColors.primary;
     } else if (progress.savedMinor > 0) {
       statusSummaryText = 'Накоплено $savedText · осталось $remainingText';
-      statusSummaryColor = NexusColors.textSecondary;
+      statusSummaryColor = context.nexusColors.textSecondary;
     } else {
       statusSummaryText = 'Осталось $remainingText';
-      statusSummaryColor = NexusColors.textSecondary;
+      statusSummaryColor = context.nexusColors.textSecondary;
     }
 
     return Container(
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,16 +418,13 @@ class _GoalListCard extends StatelessWidget {
                       Container(
                         width: 6,
                         height: 6,
-                        decoration: const BoxDecoration(
-                          color: NexusColors.primary,
+                        decoration: BoxDecoration(
+                          color: context.nexusColors.primary,
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Text(
-                        'На главной',
-                        style: NexusTypography.monoAccent,
-                      ),
+                      Text('На главной', style: context.nexusType.monoAccent),
                     ],
                   ),
                   const SizedBox(height: NexusSpacing.sm),
@@ -448,7 +446,7 @@ class _GoalListCard extends StatelessWidget {
                         children: <Widget>[
                           Text(
                             goal.name,
-                            style: NexusTypography.titleMedium,
+                            style: context.nexusType.titleMedium,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -460,7 +458,7 @@ class _GoalListCard extends StatelessWidget {
                               goal.deadline != null
                                   ? 'Цель $targetText · до ${MoneyFormatter.formatDeadlineRu(goal.deadline!)}'
                                   : 'Цель $targetText',
-                              style: NexusTypography.bodySmall,
+                              style: context.nexusType.bodySmall,
                               maxLines: 1,
                             ),
                           ),
@@ -483,8 +481,9 @@ class _GoalListCard extends StatelessWidget {
                                         child: Stack(
                                           children: <Widget>[
                                             Container(
-                                              color:
-                                                  NexusColors.surfaceHighlight,
+                                              color: context
+                                                  .nexusColors
+                                                  .surfaceHighlight,
                                             ),
                                             FractionallySizedBox(
                                               widthFactor: animatedValue.clamp(
@@ -492,10 +491,12 @@ class _GoalListCard extends StatelessWidget {
                                                 1.0,
                                               ),
                                               child: Container(
-                                                decoration: const BoxDecoration(
+                                                decoration: BoxDecoration(
                                                   borderRadius:
                                                       NexusRadii.borderPill,
-                                                  color: NexusColors.primary,
+                                                  color: context
+                                                      .nexusColors
+                                                      .primary,
                                                 ),
                                               ),
                                             ),
@@ -509,7 +510,7 @@ class _GoalListCard extends StatelessWidget {
                               const SizedBox(width: 10),
                               Text(
                                 progressLabel,
-                                style: NexusTypography.monoAccent,
+                                style: context.nexusType.monoAccent,
                               ),
                             ],
                           ),
@@ -524,7 +525,7 @@ class _GoalListCard extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     statusSummaryText,
-                    style: NexusTypography.caption.copyWith(
+                    style: context.nexusType.caption.copyWith(
                       fontSize: 12,
                       color: statusSummaryColor,
                       fontFeatures: NexusTypography.tabularFeatures,
@@ -597,7 +598,9 @@ class _CardActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isDestructive ? NexusColors.error : NexusColors.textSecondary;
+    final color = isDestructive
+        ? context.nexusColors.error
+        : context.nexusColors.textSecondary;
     return InkWell(
       onTap: onTap,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
@@ -615,7 +618,7 @@ class _CardActionButton extends StatelessWidget {
                 const SizedBox(width: 5),
                 Text(
                   label,
-                  style: NexusTypography.bodySmall.copyWith(
+                  style: context.nexusType.bodySmall.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: color,

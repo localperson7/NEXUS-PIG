@@ -21,7 +21,7 @@ import 'package:path/path.dart' as p;
 
 const String _stage = String.fromEnvironment(
   'SCREENSHOT_STAGE',
-  defaultValue: 'stage04_iter_a',
+  defaultValue: 'stage06b1_final/regression/stage04',
 );
 
 /// Deterministic test-fixture provider explicitly labeled as test data so

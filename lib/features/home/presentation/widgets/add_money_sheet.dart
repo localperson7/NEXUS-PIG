@@ -13,7 +13,7 @@ Future<bool?> showAddMoneySheet(BuildContext context) {
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: NexusColors.elevatedSurface,
+    backgroundColor: context.nexusColors.elevatedSurface,
     barrierColor: Colors.black.withValues(alpha: 0.72),
     sheetAnimationStyle: AnimationStyle(
       duration: duration,
@@ -47,47 +47,47 @@ class _DemoAddMoneySheetContent extends StatelessWidget {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: NexusColors.textMuted.withValues(alpha: 0.45),
+                  color: context.nexusColors.textMuted.withValues(alpha: 0.45),
                   borderRadius: NexusRadii.borderPill,
                 ),
               ),
             ),
             const SizedBox(height: NexusSpacing.xl),
-            const Text(
+            Text(
               'Демо-режим · Без сохранения',
-              style: NexusTypography.monoAccent,
+              style: context.nexusType.monoAccent,
             ),
             const SizedBox(height: NexusSpacing.sm),
-            const Text(
+            Text(
               'Пополнение доступно для ваших целей',
-              style: NexusTypography.headlineMedium,
+              style: context.nexusType.headlineMedium,
             ),
             const SizedBox(height: NexusSpacing.sm),
-            const Text(
+            Text(
               'Демо-пример не записывает операции в базу данных. Создайте свою цель, чтобы пополнять копилку, отслеживать прогресс и видеть историю операций.',
-              style: NexusTypography.bodyMedium,
+              style: context.nexusType.bodyMedium,
             ),
             const SizedBox(height: NexusSpacing.lg),
             Container(
               padding: const EdgeInsets.all(NexusSpacing.md),
               decoration: BoxDecoration(
-                color: NexusColors.surface,
+                color: context.nexusColors.surface,
                 borderRadius: const BorderRadius.all(Radius.circular(12)),
-                border: Border.all(color: NexusColors.hairline),
+                border: Border.all(color: context.nexusColors.hairline),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Icon(
                     Icons.shield_outlined,
                     size: 18,
-                    color: NexusColors.textSecondary,
+                    color: context.nexusColors.textSecondary,
                   ),
                   SizedBox(width: NexusSpacing.sm),
                   Expanded(
                     child: Text(
                       'NEXUS PIG — локальный виртуальный трекер накоплений. Приложение не хранит и не переводит реальные деньги.',
-                      style: NexusTypography.bodySmall,
+                      style: context.nexusType.bodySmall,
                     ),
                   ),
                 ],
@@ -100,8 +100,8 @@ class _DemoAddMoneySheetContent extends StatelessWidget {
                 height: 50,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: NexusColors.ctaBackground,
-                    foregroundColor: NexusColors.ctaForeground,
+                    backgroundColor: context.nexusColors.ctaBackground,
+                    foregroundColor: context.nexusColors.ctaForeground,
                     minimumSize: const Size(double.infinity, 50),
                     shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -124,7 +124,7 @@ class _DemoAddMoneySheetContent extends StatelessWidget {
                 onPressed: () => Navigator.of(context).pop(false),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  foregroundColor: NexusColors.textSecondary,
+                  foregroundColor: context.nexusColors.textSecondary,
                 ),
                 child: const Text('Понятно'),
               ),

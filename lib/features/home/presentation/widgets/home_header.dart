@@ -7,11 +7,7 @@ import 'package:nexus_pig/features/home/presentation/widgets/nexus_pig_logo.dart
 /// Compact top brand header with flat architectural N-pig glyph, wordmark,
 /// quiet tagline, optional quick-add goal button, and minimal settings button.
 class HomeHeader extends StatelessWidget {
-  const HomeHeader({
-    super.key,
-    required this.onSettingsTap,
-    this.onAddGoalTap,
-  });
+  const HomeHeader({super.key, required this.onSettingsTap, this.onAddGoalTap});
 
   final VoidCallback onSettingsTap;
   final VoidCallback? onAddGoalTap;
@@ -22,21 +18,21 @@ class HomeHeader extends StatelessWidget {
       children: <Widget>[
         const NexusPigLogo(size: 34),
         const SizedBox(width: NexusSpacing.md),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
                 'NEXUS PIG',
-                style: NexusTypography.brandWordmark,
+                style: context.nexusType.brandWordmark,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
               SizedBox(height: 2),
               Text(
                 'Save smarter. Dream bigger.',
-                style: NexusTypography.brandTagline,
+                style: context.nexusType.brandTagline,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -52,14 +48,14 @@ class HomeHeader extends StatelessWidget {
               child: InkResponse(
                 onTap: onAddGoalTap,
                 radius: 24,
-                child: const SizedBox(
+                child: SizedBox(
                   width: 48,
                   height: 48,
                   child: Center(
                     child: Icon(
                       Icons.add_rounded,
                       size: 22,
-                      color: NexusColors.textPrimary,
+                      color: context.nexusColors.textPrimary,
                     ),
                   ),
                 ),
@@ -75,14 +71,14 @@ class HomeHeader extends StatelessWidget {
             child: InkResponse(
               onTap: onSettingsTap,
               radius: 24,
-              child: const SizedBox(
+              child: SizedBox(
                 width: 48,
                 height: 48,
                 child: Center(
                   child: Icon(
                     Icons.tune_rounded,
                     size: 20,
-                    color: NexusColors.textMuted,
+                    color: context.nexusColors.textMuted,
                   ),
                 ),
               ),

@@ -17,7 +17,7 @@ import '../test/support/history_app_fixture.dart';
 
 const _stage = String.fromEnvironment(
   'SCREENSHOT_STAGE',
-  defaultValue: 'stage06b_final',
+  defaultValue: 'stage06b1_final/regression/stage06b',
 );
 const _appInfo = AppInfo(
   version: '1.0.0',

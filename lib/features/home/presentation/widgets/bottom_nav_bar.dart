@@ -19,9 +19,9 @@ class NexusBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: NexusColors.navSurface,
-        border: Border(top: BorderSide(color: NexusColors.navHairline)),
+      decoration: BoxDecoration(
+        color: context.nexusColors.navSurface,
+        border: Border(top: BorderSide(color: context.nexusColors.navHairline)),
       ),
       child: SafeArea(
         top: false,
@@ -61,7 +61,7 @@ class NexusBottomNavBar extends StatelessWidget {
                     child: _NavItem(
                       icon: Icons.settings_outlined,
                       label: 'Настройки',
-                      inactiveColor: NexusColors.navInactive,
+                      inactiveColor: context.nexusColors.textMuted,
                       isActive: activeIndex == 3,
                       onTap: () => onSelectTab(3),
                     ),
@@ -82,14 +82,14 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
-    this.inactiveColor = NexusColors.textSecondary,
+    this.inactiveColor,
   });
 
   final IconData icon;
   final String label;
   final bool isActive;
   final VoidCallback onTap;
-  final Color inactiveColor;
+  final Color? inactiveColor;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +97,9 @@ class _NavItem extends StatelessWidget {
       context,
       const Duration(milliseconds: 180),
     );
-    final foreground = isActive ? NexusColors.textPrimary : inactiveColor;
+    final foreground = isActive
+        ? context.nexusColors.textPrimary
+        : inactiveColor ?? context.nexusColors.textSecondary;
 
     final content = Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -109,7 +111,7 @@ class _NavItem extends StatelessWidget {
           width: isActive ? 20 : 0,
           height: 2,
           decoration: BoxDecoration(
-            color: isActive ? NexusColors.primary : Colors.transparent,
+            color: isActive ? context.nexusColors.primary : Colors.transparent,
             borderRadius: const BorderRadius.vertical(
               bottom: Radius.circular(2),
             ),

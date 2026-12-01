@@ -97,13 +97,10 @@ class _GoalArtworkSlotState extends State<GoalArtworkSlot> {
       content = _buildFileImage(_resolvedManagedFile!);
     } else if (widget.useDemoPixelArtwork) {
       stateKey = 'demo:pixel';
-      content = PixelProductArtwork(
-        width: widget.width,
-        height: widget.height,
-      );
+      content = PixelProductArtwork(width: widget.width, height: widget.height);
     } else {
       stateKey = 'default:prism';
-      content = _buildDefaultIllustration();
+      content = _buildDefaultIllustration(context);
     }
 
     if (widget.useDemoPixelArtwork && stateKey == 'demo:pixel') {
@@ -114,9 +111,9 @@ class _GoalArtworkSlotState extends State<GoalArtworkSlot> {
       width: widget.width,
       height: widget.height,
       decoration: BoxDecoration(
-        color: NexusColors.elevatedSurface,
+        color: context.nexusColors.elevatedSurface,
         borderRadius: radius,
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: AnimatedSwitcher(
@@ -141,19 +138,24 @@ class _GoalArtworkSlotState extends State<GoalArtworkSlot> {
       width: widget.width,
       height: widget.height,
       fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) => _buildDefaultIllustration(),
+      errorBuilder: (context, error, stackTrace) =>
+          _buildDefaultIllustration(context),
     );
   }
 
-  Widget _buildDefaultIllustration() {
+  Widget _buildDefaultIllustration(BuildContext context) {
     return CustomPaint(
       size: Size(widget.width, widget.height),
-      painter: _DefaultGoalArtworkPainter(),
+      painter: _DefaultGoalArtworkPainter(context.nexusColors),
     );
   }
 }
 
 class _DefaultGoalArtworkPainter extends CustomPainter {
+  const _DefaultGoalArtworkPainter(this.colors);
+
+  final NexusColors colors;
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
@@ -162,10 +164,10 @@ class _DefaultGoalArtworkPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFF222626), Color(0xFF151818)],
+          colors: <Color>[colors.surfaceHighlight, colors.surface],
         ).createShader(rect),
     );
 
@@ -185,7 +187,7 @@ class _DefaultGoalArtworkPainter extends CustomPainter {
 
     canvas.drawPath(
       framePath,
-      Paint()..color = const Color(0xFF0E1010).withValues(alpha: 0.72),
+      Paint()..color = colors.navSurface.withValues(alpha: 0.72),
     );
     canvas.drawPath(
       framePath,
@@ -214,10 +216,11 @@ class _DefaultGoalArtworkPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(cx + unit * 0.42, cy - unit * 0.42),
       2.2,
-      Paint()..color = NexusColors.primary,
+      Paint()..color = colors.primary,
     );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _DefaultGoalArtworkPainter oldDelegate) =>
+      oldDelegate.colors != colors;
 }

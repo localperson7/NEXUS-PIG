@@ -378,6 +378,7 @@ void main() {
       expect(json['currencies'], {'UZS': 0, 'USD': 2, 'EUR': 2});
       expect(json['includes_goal_images'], isFalse);
       expect(json['preferences'], {
+        'color_theme': 'emerald',
         'decorative_animations': true,
         'reduce_motion': true,
         'haptics': true,

@@ -25,7 +25,7 @@ class SavingsPlannerScreen extends StatelessWidget {
       final isEditing = controller.isEditing;
       return Scaffold(
         appBar: AppBar(
-          backgroundColor: NexusColors.background,
+          backgroundColor: context.nexusColors.background,
           surfaceTintColor: Colors.transparent,
           scrolledUnderElevation: 0,
           leading: const BackButton(),
@@ -34,7 +34,7 @@ class SavingsPlannerScreen extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          titleTextStyle: NexusTypography.titleMedium,
+          titleTextStyle: context.nexusType.titleMedium,
           centerTitle: false,
           actions: [
             if (goal != null && !isEditing && controller.plan != null)
@@ -70,7 +70,7 @@ class SavingsPlannerScreen extends StatelessWidget {
                       children: [
                         Text(
                           goal.name,
-                          style: NexusTypography.headlineMedium.copyWith(
+                          style: context.nexusType.headlineMedium.copyWith(
                             fontSize: 26,
                           ),
                         ),
@@ -244,7 +244,7 @@ class _PlanEditor extends StatelessWidget {
       children: [
         const Divider(),
         const SizedBox(height: 16),
-        const Text('График взносов', style: NexusTypography.titleMedium),
+        Text('График взносов', style: context.nexusType.titleMedium),
         const SizedBox(height: 8),
         _FrequencySelector(
           selected: controller.frequency,
@@ -282,9 +282,9 @@ class _PlanEditor extends StatelessWidget {
             onChanged: enabled
                 ? (value) => controller.setUpdateGoalDeadline(value ?? false)
                 : null,
-            title: const Text(
+            title: Text(
               'Обновить срок цели',
-              style: NexusTypography.bodyMedium,
+              style: context.nexusType.bodyMedium,
             ),
           ),
           if (controller.updateGoalDeadline)
@@ -360,14 +360,14 @@ class _DateField extends StatelessWidget {
     onPressed: onTap,
     style: TextButton.styleFrom(
       minimumSize: const Size(double.infinity, 48),
-      foregroundColor: NexusColors.textPrimary,
+      foregroundColor: context.nexusColors.textPrimary,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       tapTargetSize: MaterialTapTargetSize.padded,
       shape: const RoundedRectangleBorder(borderRadius: NexusRadii.borderSm),
     ),
     child: Row(
       children: [
-        Expanded(child: Text(label, style: NexusTypography.bodyMedium)),
+        Expanded(child: Text(label, style: context.nexusType.bodyMedium)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -375,7 +375,7 @@ class _DateField extends StatelessWidget {
                 ? 'Выбрать дату'
                 : MoneyFormatter.formatDeadlineRu(value!),
             textAlign: TextAlign.end,
-            style: NexusTypography.numericSmall,
+            style: context.nexusType.numericSmall,
           ),
         ),
         const SizedBox(width: 12),
@@ -394,8 +394,8 @@ class _FrequencySelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: NexusColors.surface,
-      border: Border.all(color: NexusColors.hairline),
+      color: context.nexusColors.surface,
+      border: Border.all(color: context.nexusColors.hairline),
       borderRadius: NexusRadii.borderMd,
     ),
     child: Padding(
@@ -412,7 +412,7 @@ class _FrequencySelector extends StatelessWidget {
                   curve: NexusMotion.curve,
                   decoration: BoxDecoration(
                     color: frequency == selected
-                        ? NexusColors.surfaceHighlight
+                        ? context.nexusColors.surfaceHighlight
                         : Colors.transparent,
                     borderRadius: NexusRadii.borderSm,
                   ),
@@ -428,8 +428,8 @@ class _FrequencySelector extends StatelessWidget {
                         horizontal: 4,
                       ),
                       foregroundColor: frequency == selected
-                          ? NexusColors.textPrimary
-                          : NexusColors.textSecondary,
+                          ? context.nexusColors.textPrimary
+                          : context.nexusColors.textSecondary,
                       shape: const RoundedRectangleBorder(
                         borderRadius: NexusRadii.borderSm,
                       ),
@@ -471,16 +471,16 @@ class _Recommendation extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             isEditing ? 'Рекомендация' : 'Обновлённая рекомендация',
-            style: NexusTypography.sectionLabel,
+            style: context.nexusType.sectionLabel,
           ),
           const SizedBox(height: 8),
           Semantics(
@@ -600,20 +600,20 @@ class _RecommendationValue extends StatelessWidget {
               if (varies)
                 TextSpan(
                   text: 'до ',
-                  style: NexusTypography.bodySmall.copyWith(fontSize: 16),
+                  style: context.nexusType.bodySmall.copyWith(fontSize: 16),
                 ),
               TextSpan(text: number),
               TextSpan(
                 text: ' ${MoneyFormatter.currencyCode(currency)}',
-                style: NexusTypography.currencyTag.copyWith(
-                  color: NexusColors.textSecondary,
+                style: context.nexusType.currencyTag.copyWith(
+                  color: context.nexusColors.textSecondary,
                 ),
               ),
             ],
           ),
           semanticsLabel:
               '${varies ? 'до ' : ''}${_amount(value.regularMinor, currency)}',
-          style: NexusTypography.displayAmount.copyWith(
+          style: context.nexusType.displayAmount.copyWith(
             fontSize: number.length > 14 ? 26 : 40,
             letterSpacing: -0.7,
             height: 1.15,
@@ -648,27 +648,27 @@ class _Progress extends StatelessWidget {
     final (label, color, icon) = switch (progress.status) {
       PlannerStatusDto.onTrack => (
         difference < 0 ? 'По плану · взнос до конца дня' : 'По плану',
-        NexusColors.textSecondary,
+        context.nexusColors.textSecondary,
         Icons.check_rounded,
       ),
       PlannerStatusDto.ahead => (
         'С опережением',
-        NexusColors.primary,
+        context.nexusColors.primary,
         Icons.trending_up_rounded,
       ),
       PlannerStatusDto.behind => (
         'Отставание',
-        NexusColors.textSecondary,
+        context.nexusColors.textSecondary,
         Icons.south_east_rounded,
       ),
       PlannerStatusDto.completed => (
         'Цель достигнута',
-        NexusColors.primary,
+        context.nexusColors.primary,
         Icons.check_rounded,
       ),
       PlannerStatusDto.deadlinePassed => (
         'Срок плана прошёл',
-        NexusColors.error,
+        context.nexusColors.error,
         Icons.event_busy_outlined,
       ),
     };
@@ -677,7 +677,7 @@ class _Progress extends StatelessWidget {
       children: [
         const Divider(),
         const SizedBox(height: 12),
-        const Text('Ход накоплений', style: NexusTypography.titleMedium),
+        Text('Ход накоплений', style: context.nexusType.titleMedium),
         const SizedBox(height: 4),
         Semantics(
           liveRegion: true,
@@ -689,7 +689,7 @@ class _Progress extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: NexusTypography.bodySmall.copyWith(color: color),
+                  style: context.nexusType.bodySmall.copyWith(color: color),
                 ),
               ),
             ],
@@ -742,7 +742,7 @@ class _OriginalPlan extends StatelessWidget {
     children: [
       const Divider(),
       const SizedBox(height: 12),
-      const Text('Первоначальный план', style: NexusTypography.titleMedium),
+      Text('Первоначальный план', style: context.nexusType.titleMedium),
       const SizedBox(height: 4),
       _Feedback(
         'Версия ${plan.revision} · ${MoneyFormatter.formatDeadlineRu(plan.baselineDate)}',
@@ -779,9 +779,9 @@ class _SaveBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: NexusColors.background,
-      border: Border(top: BorderSide(color: NexusColors.hairline)),
+    decoration: BoxDecoration(
+      color: context.nexusColors.background,
+      border: Border(top: BorderSide(color: context.nexusColors.hairline)),
     ),
     child: SafeArea(
       top: false,
@@ -862,7 +862,7 @@ class _DetailRow extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: Text(label, style: NexusTypography.bodySmall)),
+        Expanded(child: Text(label, style: context.nexusType.bodySmall)),
         const SizedBox(width: 12),
         Flexible(
           child: SizedBox(
@@ -870,7 +870,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: NexusTypography.numericSmall,
+              style: context.nexusType.numericSmall,
             ),
           ),
         ),
@@ -891,8 +891,10 @@ class _Feedback extends StatelessWidget {
     child: Text(
       text,
       style: isError
-          ? NexusTypography.bodySmall.copyWith(color: NexusColors.error)
-          : NexusTypography.bodySmall,
+          ? context.nexusType.bodySmall.copyWith(
+              color: context.nexusColors.error,
+            )
+          : context.nexusType.bodySmall,
     ),
   );
 }

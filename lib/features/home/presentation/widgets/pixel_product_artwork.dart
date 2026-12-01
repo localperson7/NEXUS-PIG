@@ -5,11 +5,7 @@ import 'package:nexus_pig/core/theme/nexus_colors.dart';
 /// hardware silhouette (matte titanium chassis gradient, chamfered edge
 /// highlight, and signature horizontal camera bar with optical glass glint).
 class PixelProductArtwork extends StatelessWidget {
-  const PixelProductArtwork({
-    super.key,
-    this.width = 60,
-    this.height = 74,
-  });
+  const PixelProductArtwork({super.key, this.width = 60, this.height = 74});
 
   final double width;
   final double height;
@@ -23,17 +19,21 @@ class PixelProductArtwork extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(
-          color: NexusColors.elevatedSurface,
+          color: context.nexusColors.elevatedSurface,
           borderRadius: const BorderRadius.all(Radius.circular(10)),
-          border: Border.all(color: NexusColors.hairline),
+          border: Border.all(color: context.nexusColors.hairline),
         ),
-        child: CustomPaint(painter: _PixelArtworkPainter()),
+        child: CustomPaint(painter: _PixelArtworkPainter(context.nexusColors)),
       ),
     );
   }
 }
 
 class _PixelArtworkPainter extends CustomPainter {
+  const _PixelArtworkPainter(this.colors);
+
+  final NexusColors colors;
+
   @override
   void paint(Canvas canvas, Size size) {
     final sx = size.width / 60.0;
@@ -100,10 +100,7 @@ class _PixelArtworkPainter extends CustomPainter {
       const Rect.fromLTWH(16.5, 16, 27, 9.5),
       const Radius.circular(4.75),
     );
-    canvas.drawRRect(
-      visorRect,
-      Paint()..color = const Color(0xFF0A0B0B),
-    );
+    canvas.drawRRect(visorRect, Paint()..color = const Color(0xFF0A0B0B));
     canvas.drawRRect(
       visorRect,
       Paint()
@@ -119,7 +116,7 @@ class _PixelArtworkPainter extends CustomPainter {
       ..color = Colors.white.withValues(alpha: 0.30);
     final lensCore = Paint()..color = const Color(0xFF161E1C);
     final lensGlint = Paint()
-      ..color = NexusColors.brightAccent.withValues(alpha: 0.55);
+      ..color = colors.brightAccent.withValues(alpha: 0.55);
 
     const lensCenters = <Offset>[
       Offset(22.2, 20.75),
@@ -153,5 +150,6 @@ class _PixelArtworkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PixelArtworkPainter oldDelegate) =>
+      oldDelegate.colors != colors;
 }

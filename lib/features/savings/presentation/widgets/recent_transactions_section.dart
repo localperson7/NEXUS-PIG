@@ -53,30 +53,30 @@ class RecentTransactionsSection extends StatelessWidget {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: NexusColors.elevatedSurface,
-          shape: const RoundedRectangleBorder(
+          backgroundColor: context.nexusColors.elevatedSurface,
+          shape: RoundedRectangleBorder(
             borderRadius: NexusRadii.borderMd,
-            side: BorderSide(color: NexusColors.hairline),
+            side: BorderSide(color: context.nexusColors.hairline),
           ),
-          title: const Text(
+          title: Text(
             'Отменить операцию?',
-            style: NexusTypography.headlineMedium,
+            style: context.nexusType.headlineMedium,
           ),
-          content: Text(bodyText, style: NexusTypography.bodyMedium),
+          content: Text(bodyText, style: context.nexusType.bodyMedium),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text(
+              child: Text(
                 'Не отменять',
-                style: TextStyle(color: NexusColors.textSecondary),
+                style: TextStyle(color: context.nexusColors.textSecondary),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text(
+              child: Text(
                 'Отменить операцию',
                 style: TextStyle(
-                  color: NexusColors.textPrimary,
+                  color: context.nexusColors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -103,10 +103,10 @@ class RecentTransactionsSection extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            const Flexible(
+            Flexible(
               child: Text(
                 'Последние операции',
-                style: NexusTypography.sectionLabel,
+                style: context.nexusType.sectionLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -118,7 +118,7 @@ class RecentTransactionsSection extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: Text(
                   countLabel,
-                  style: NexusTypography.monoMeta,
+                  style: context.nexusType.monoMeta,
                   maxLines: 1,
                 ),
               ),
@@ -130,21 +130,21 @@ class RecentTransactionsSection extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(NexusSpacing.lg),
             decoration: BoxDecoration(
-              color: NexusColors.surface,
+              color: context.nexusColors.surface,
               borderRadius: const BorderRadius.all(Radius.circular(14)),
-              border: Border.all(color: NexusColors.hairline),
+              border: Border.all(color: context.nexusColors.hairline),
             ),
-            child: const Text(
+            child: Text(
               'Операций пока нет — пополните копилку, и запись появится здесь',
-              style: NexusTypography.bodySmall,
+              style: context.nexusType.bodySmall,
             ),
           )
         else
           Container(
             decoration: BoxDecoration(
-              color: NexusColors.surface,
+              color: context.nexusColors.surface,
               borderRadius: const BorderRadius.all(Radius.circular(14)),
-              border: Border.all(color: NexusColors.hairline),
+              border: Border.all(color: context.nexusColors.hairline),
             ),
             child: Column(
               children: List<Widget>.generate(visible.length, (index) {
@@ -221,16 +221,16 @@ class _TransactionRow extends StatelessWidget {
 
     final Color glyphColor;
     if (isReversed) {
-      glyphColor = NexusColors.textMuted;
+      glyphColor = context.nexusColors.textMuted;
     } else if (isDeposit) {
-      glyphColor = NexusColors.primary;
+      glyphColor = context.nexusColors.primary;
     } else {
-      glyphColor = NexusColors.error;
+      glyphColor = context.nexusColors.error;
     }
 
     final amountColor = isReversed
-        ? NexusColors.textMuted
-        : NexusColors.textPrimary;
+        ? context.nexusColors.textMuted
+        : context.nexusColors.textPrimary;
 
     final String? inlineTag = isReversed
         ? 'Отменено'
@@ -254,9 +254,9 @@ class _TransactionRow extends StatelessWidget {
             height: 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: NexusColors.elevatedSurface,
+              color: context.nexusColors.elevatedSurface,
               borderRadius: const BorderRadius.all(Radius.circular(8)),
-              border: Border.all(color: NexusColors.hairline),
+              border: Border.all(color: context.nexusColors.hairline),
             ),
             child: Text(
               sign,
@@ -281,21 +281,21 @@ class _TransactionRow extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       '$sign$amountFormatted',
-                      style: NexusTypography.numericSmall.copyWith(
+                      style: context.nexusType.numericSmall.copyWith(
                         fontSize: 14,
                         color: amountColor,
                         decoration: isReversed
                             ? TextDecoration.lineThrough
                             : TextDecoration.none,
-                        decorationColor: NexusColors.textMuted,
+                        decorationColor: context.nexusColors.textMuted,
                       ),
                     ),
                     if (inlineTag != null)
                       Text(
                         inlineTag,
-                        style: NexusTypography.monoMeta.copyWith(
+                        style: context.nexusType.monoMeta.copyWith(
                           fontSize: 11,
-                          color: NexusColors.textMuted,
+                          color: context.nexusColors.textMuted,
                         ),
                       ),
                   ],
@@ -303,9 +303,9 @@ class _TransactionRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   secondaryText,
-                  style: NexusTypography.caption.copyWith(
+                  style: context.nexusType.caption.copyWith(
                     fontSize: 12,
-                    color: NexusColors.textMuted,
+                    color: context.nexusColors.textMuted,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -320,10 +320,10 @@ class _TransactionRow extends StatelessWidget {
               child: IconButton(
                 tooltip: 'Отменить операцию',
                 onPressed: onUndoTap,
-                icon: const Icon(
+                icon: Icon(
                   Icons.undo_rounded,
                   size: 18,
-                  color: NexusColors.textMuted,
+                  color: context.nexusColors.textMuted,
                 ),
               ),
             ),

@@ -37,7 +37,7 @@ Future<TransactionCommitResult?> showSavingsTransactionSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: NexusColors.surface,
+    backgroundColor: context.nexusColors.surface,
     barrierColor: Colors.black.withValues(alpha: 0.74),
     sheetAnimationStyle: AnimationStyle(
       duration: duration,
@@ -409,7 +409,7 @@ class _SavingsTransactionSheetContentState
                           width: 36,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: NexusColors.textMuted.withValues(
+                            color: context.nexusColors.textMuted.withValues(
                               alpha: 0.45,
                             ),
                             borderRadius: NexusRadii.borderPill,
@@ -446,10 +446,10 @@ class _SavingsTransactionSheetContentState
                               onPressed: _isSubmitting
                                   ? null
                                   : () => Navigator.of(context).pop(),
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.close_rounded,
                                 size: 20,
-                                color: NexusColors.textSecondary,
+                                color: context.nexusColors.textSecondary,
                               ),
                             ),
                           ),
@@ -461,11 +461,13 @@ class _SavingsTransactionSheetContentState
                       Container(
                         padding: const EdgeInsets.all(NexusSpacing.md),
                         decoration: BoxDecoration(
-                          color: NexusColors.elevatedSurface,
+                          color: context.nexusColors.elevatedSurface,
                           borderRadius: const BorderRadius.all(
                             Radius.circular(12),
                           ),
-                          border: Border.all(color: NexusColors.hairline),
+                          border: Border.all(
+                            color: context.nexusColors.hairline,
+                          ),
                         ),
                         child: Row(
                           children: <Widget>[
@@ -484,7 +486,7 @@ class _SavingsTransactionSheetContentState
                                 children: <Widget>[
                                   Text(
                                     goal.name,
-                                    style: NexusTypography.titleMedium,
+                                    style: context.nexusType.titleMedium,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -494,9 +496,10 @@ class _SavingsTransactionSheetContentState
                                     alignment: Alignment.centerLeft,
                                     child: Text(
                                       _goalStatusLine(goal, progress),
-                                      style: NexusTypography.caption.copyWith(
+                                      style: context.nexusType.caption.copyWith(
                                         fontSize: 12,
-                                        color: NexusColors.textSecondary,
+                                        color:
+                                            context.nexusColors.textSecondary,
                                         fontFeatures:
                                             NexusTypography.tabularFeatures,
                                       ),
@@ -547,13 +550,13 @@ class _SavingsTransactionSheetContentState
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? NexusColors.surfaceHighlight
-                                        : NexusColors.background,
+                                        ? context.nexusColors.surfaceHighlight
+                                        : context.nexusColors.background,
                                     borderRadius: const BorderRadius.all(
                                       Radius.circular(8),
                                     ),
                                     border: Border.all(
-                                      color: NexusColors.hairline,
+                                      color: context.nexusColors.hairline,
                                     ),
                                   ),
                                   child: Row(
@@ -563,8 +566,9 @@ class _SavingsTransactionSheetContentState
                                         Container(
                                           width: 5,
                                           height: 5,
-                                          decoration: const BoxDecoration(
-                                            color: NexusColors.textPrimary,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                context.nexusColors.textPrimary,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
@@ -572,15 +576,20 @@ class _SavingsTransactionSheetContentState
                                       ],
                                       Text(
                                         item.name,
-                                        style: NexusTypography.caption.copyWith(
-                                          fontSize: 12,
-                                          color: isSelected
-                                              ? NexusColors.textPrimary
-                                              : NexusColors.textSecondary,
-                                          fontWeight: isSelected
-                                              ? FontWeight.w500
-                                              : FontWeight.w400,
-                                        ),
+                                        style: context.nexusType.caption
+                                            .copyWith(
+                                              fontSize: 12,
+                                              color: isSelected
+                                                  ? context
+                                                        .nexusColors
+                                                        .textPrimary
+                                                  : context
+                                                        .nexusColors
+                                                        .textSecondary,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w400,
+                                            ),
                                       ),
                                     ],
                                   ),
@@ -596,10 +605,10 @@ class _SavingsTransactionSheetContentState
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
-                          const Flexible(
+                          Flexible(
                             child: Text(
                               'Сумма',
-                              style: NexusTypography.sectionLabel,
+                              style: context.nexusType.sectionLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -636,11 +645,11 @@ class _SavingsTransactionSheetContentState
                             : TextInputType.number,
                         textInputAction: TextInputAction.next,
                         onEditingComplete: _noteFocusNode.requestFocus,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: NexusTypography.sansFamily,
                           fontSize: 26,
                           fontWeight: FontWeight.w500,
-                          color: NexusColors.textPrimary,
+                          color: context.nexusColors.textPrimary,
                           fontFeatures: NexusTypography.tabularFeatures,
                         ),
                         decoration: _inputDecoration(
@@ -661,7 +670,7 @@ class _SavingsTransactionSheetContentState
                             isDeposit
                                 ? 'Валюта цели: $goalCode · Можно пополнить в UZS, USD или EUR'
                                 : 'Валюта цели: $goalCode · Можно забрать в UZS, USD или EUR',
-                            style: NexusTypography.monoMeta.copyWith(
+                            style: context.nexusType.monoMeta.copyWith(
                               fontSize: 11,
                             ),
                             maxLines: 1,
@@ -674,15 +683,17 @@ class _SavingsTransactionSheetContentState
                         Container(
                           padding: const EdgeInsets.all(NexusSpacing.md),
                           decoration: BoxDecoration(
-                            color: NexusColors.background,
+                            color: context.nexusColors.background,
                             borderRadius: const BorderRadius.all(
                               Radius.circular(10),
                             ),
-                            border: Border.all(color: NexusColors.hairline),
+                            border: Border.all(
+                              color: context.nexusColors.hairline,
+                            ),
                           ),
-                          child: const Text(
+                          child: Text(
                             'В копилке пока 0 — сначала пополните цель',
-                            style: NexusTypography.bodySmall,
+                            style: context.nexusType.bodySmall,
                           ),
                         )
                       else if (isDeposit || !isCrossCurrency)
@@ -709,8 +720,8 @@ class _SavingsTransactionSheetContentState
                         const SizedBox(height: NexusSpacing.md),
                         Text(
                           inlineError,
-                          style: NexusTypography.bodySmall.copyWith(
-                            color: NexusColors.error,
+                          style: context.nexusType.bodySmall.copyWith(
+                            color: context.nexusColors.error,
                           ),
                         ),
                       ] else if (crossLive != null && isDeposit) ...<Widget>[
@@ -723,12 +734,12 @@ class _SavingsTransactionSheetContentState
                               crossLive.resultingProgress,
                               goal.currency,
                             ),
-                            style: NexusTypography.monoAccent.copyWith(
+                            style: context.nexusType.monoAccent.copyWith(
                               color: !isDeposit
-                                  ? NexusColors.textSecondary
+                                  ? context.nexusColors.textSecondary
                                   : crossLive.resultingProgress.isCompleted
-                                  ? NexusColors.brightAccent
-                                  : NexusColors.primary,
+                                  ? context.nexusColors.brightAccent
+                                  : context.nexusColors.primary,
                             ),
                             maxLines: 1,
                           ),
@@ -743,12 +754,12 @@ class _SavingsTransactionSheetContentState
                               sameLive.resultingProgress,
                               goal.currency,
                             ),
-                            style: NexusTypography.monoAccent.copyWith(
+                            style: context.nexusType.monoAccent.copyWith(
                               color: !isDeposit
-                                  ? NexusColors.textSecondary
+                                  ? context.nexusColors.textSecondary
                                   : sameLive.resultingProgress.isCompleted
-                                  ? NexusColors.brightAccent
-                                  : NexusColors.primary,
+                                  ? context.nexusColors.brightAccent
+                                  : context.nexusColors.primary,
                             ),
                             maxLines: 1,
                           ),
@@ -760,10 +771,10 @@ class _SavingsTransactionSheetContentState
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
-                          const Flexible(
+                          Flexible(
                             child: Text(
                               'Заметка',
-                              style: NexusTypography.sectionLabel,
+                              style: context.nexusType.sectionLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -774,7 +785,7 @@ class _SavingsTransactionSheetContentState
                             builder: (context, value, _) {
                               return Text(
                                 '${value.text.runes.length}/120',
-                                style: NexusTypography.monoMeta,
+                                style: context.nexusType.monoMeta,
                               );
                             },
                           ),
@@ -794,8 +805,8 @@ class _SavingsTransactionSheetContentState
                         }) => null,
                         textInputAction: TextInputAction.done,
                         textCapitalization: TextCapitalization.sentences,
-                        style: NexusTypography.bodyMedium.copyWith(
-                          color: NexusColors.textPrimary,
+                        style: context.nexusType.bodyMedium.copyWith(
+                          color: context.nexusColors.textPrimary,
                         ),
                         onFieldSubmitted: (_) => _submit(goal),
                         decoration: _inputDecoration(
@@ -817,12 +828,14 @@ class _SavingsTransactionSheetContentState
                           child: FilledButton(
                             style: isDeposit
                                 ? FilledButton.styleFrom(
-                                    backgroundColor: NexusColors.ctaBackground,
-                                    foregroundColor: NexusColors.ctaForeground,
+                                    backgroundColor:
+                                        context.nexusColors.ctaBackground,
+                                    foregroundColor:
+                                        context.nexusColors.ctaForeground,
                                     disabledBackgroundColor:
-                                        NexusColors.surfaceHighlight,
+                                        context.nexusColors.surfaceHighlight,
                                     disabledForegroundColor:
-                                        NexusColors.textMuted,
+                                        context.nexusColors.textMuted,
                                     minimumSize: const Size(
                                       double.infinity,
                                       50,
@@ -841,18 +854,19 @@ class _SavingsTransactionSheetContentState
                                   )
                                 : FilledButton.styleFrom(
                                     backgroundColor:
-                                        NexusColors.surfaceHighlight,
-                                    foregroundColor: NexusColors.textPrimary,
+                                        context.nexusColors.surfaceHighlight,
+                                    foregroundColor:
+                                        context.nexusColors.textPrimary,
                                     disabledBackgroundColor:
-                                        NexusColors.elevatedSurface,
+                                        context.nexusColors.elevatedSurface,
                                     disabledForegroundColor:
-                                        NexusColors.textMuted,
+                                        context.nexusColors.textMuted,
                                     minimumSize: const Size(
                                       double.infinity,
                                       50,
                                     ),
-                                    side: const BorderSide(
-                                      color: NexusColors.hairline,
+                                    side: BorderSide(
+                                      color: context.nexusColors.hairline,
                                     ),
                                     shape: const RoundedRectangleBorder(
                                       borderRadius: BorderRadius.all(
@@ -870,12 +884,12 @@ class _SavingsTransactionSheetContentState
                                 ? null
                                 : () => _submit(goal),
                             child: _isSubmitting
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 18,
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: NexusColors.textPrimary,
+                                      color: context.nexusColors.textPrimary,
                                     ),
                                   )
                                 : Text(
@@ -918,23 +932,26 @@ class _SavingsTransactionSheetContentState
         child: Container(
           padding: const EdgeInsets.all(NexusSpacing.md),
           decoration: BoxDecoration(
-            color: NexusColors.elevatedSurface,
+            color: context.nexusColors.elevatedSurface,
             borderRadius: const BorderRadius.all(Radius.circular(12)),
-            border: Border.all(color: NexusColors.hairline),
+            border: Border.all(color: context.nexusColors.hairline),
           ),
           child: isRefreshing
-              ? const Row(
+              ? Row(
                   children: <Widget>[
                     SizedBox(
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 1.8,
-                        color: NexusColors.textSecondary,
+                        color: context.nexusColors.textSecondary,
                       ),
                     ),
                     SizedBox(width: NexusSpacing.sm),
-                    Text('Загрузка курса...', style: NexusTypography.bodySmall),
+                    Text(
+                      'Загрузка курса...',
+                      style: context.nexusType.bodySmall,
+                    ),
                   ],
                 )
               : Column(
@@ -942,17 +959,17 @@ class _SavingsTransactionSheetContentState
                   children: <Widget>[
                     Text(
                       'Курс $contribCode → $goalCode недоступен',
-                      style: NexusTypography.numericSmall.copyWith(
-                        color: NexusColors.textPrimary,
+                      style: context.nexusType.numericSmall.copyWith(
+                        color: context.nexusColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       widget.exchangeRateController.lastError ??
                           'Проверьте интернет и обновите курс',
-                      style: NexusTypography.caption.copyWith(
+                      style: context.nexusType.caption.copyWith(
                         fontSize: 12,
-                        color: NexusColors.textSecondary,
+                        color: context.nexusColors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: NexusSpacing.sm),
@@ -986,17 +1003,17 @@ class _SavingsTransactionSheetContentState
         ? 'Кэш'
         : 'Устарел';
     final freshnessColor = freshness == RateFreshness.stale
-        ? const Color(0xFFF59E0B)
+        ? context.nexusColors.warning
         : freshness == RateFreshness.fresh
-        ? NexusColors.primary
-        : NexusColors.textSecondary;
+        ? context.nexusColors.primary
+        : context.nexusColors.textSecondary;
 
     return Container(
       padding: const EdgeInsets.all(NexusSpacing.md),
       decoration: BoxDecoration(
-        color: NexusColors.elevatedSurface,
+        color: context.nexusColors.elevatedSurface,
         borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1004,17 +1021,17 @@ class _SavingsTransactionSheetContentState
           _ConversionPreviewRow(
             label: isDeposit ? 'Вы вносите' : 'Вы забираете',
             value: originalText,
-            valueColor: NexusColors.textPrimary,
+            valueColor: context.nexusColors.textPrimary,
           ),
           const SizedBox(height: 6),
           _ConversionPreviewRow(
             label: isDeposit ? 'Зачислится в цель' : 'Спишется с цели',
             value: convertedText,
             valueColor: validated == null
-                ? NexusColors.textMuted
+                ? context.nexusColors.textMuted
                 : isDeposit
-                ? NexusColors.primary
-                : NexusColors.textPrimary,
+                ? context.nexusColors.primary
+                : context.nexusColors.textPrimary,
           ),
           if (!isDeposit) ...<Widget>[
             const SizedBox(height: 6),
@@ -1027,8 +1044,8 @@ class _SavingsTransactionSheetContentState
                     )
                   : '—',
               valueColor: validated != null
-                  ? NexusColors.textSecondary
-                  : NexusColors.textMuted,
+                  ? context.nexusColors.textSecondary
+                  : context.nexusColors.textMuted,
             ),
           ],
           const Padding(
@@ -1049,14 +1066,14 @@ class _SavingsTransactionSheetContentState
                       children: <Widget>[
                         Text(
                           snapshot.rateDisplay,
-                          style: NexusTypography.monoMeta.copyWith(
-                            color: NexusColors.textPrimary,
+                          style: context.nexusType.monoMeta.copyWith(
+                            color: context.nexusColors.textPrimary,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                         Text(
                           freshnessLabel,
-                          style: NexusTypography.monoMeta.copyWith(
+                          style: context.nexusType.monoMeta.copyWith(
                             fontSize: 11,
                             color: freshnessColor,
                           ),
@@ -1066,9 +1083,9 @@ class _SavingsTransactionSheetContentState
                     const SizedBox(height: 2),
                     Text(
                       '${snapshot.providerLabel} · $effectiveText',
-                      style: NexusTypography.caption.copyWith(
+                      style: context.nexusType.caption.copyWith(
                         fontSize: 11,
-                        color: NexusColors.textMuted,
+                        color: context.nexusColors.textMuted,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1085,18 +1102,18 @@ class _SavingsTransactionSheetContentState
                       ? null
                       : () => widget.exchangeRateController.refreshRates(),
                   icon: isRefreshing
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 1.8,
-                            color: NexusColors.textSecondary,
+                            color: context.nexusColors.textSecondary,
                           ),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.refresh_rounded,
                           size: 17,
-                          color: NexusColors.textSecondary,
+                          color: context.nexusColors.textSecondary,
                         ),
                 ),
               ),
@@ -1121,8 +1138,8 @@ class _SavingsTransactionSheetContentState
                       height: 24,
                       child: Checkbox(
                         value: _staleRateConfirmed,
-                        activeColor: NexusColors.primary,
-                        checkColor: NexusColors.ctaForeground,
+                        activeColor: context.nexusColors.primary,
+                        checkColor: context.nexusColors.ctaForeground,
                         onChanged: _isSubmitting
                             ? null
                             : (v) => setState(
@@ -1136,9 +1153,9 @@ class _SavingsTransactionSheetContentState
                         isDeposit
                             ? 'Подтверждаю зачисление по устаревшему курсу'
                             : 'Подтверждаю снятие по устаревшему курсу',
-                        style: NexusTypography.caption.copyWith(
+                        style: context.nexusType.caption.copyWith(
                           fontSize: 12,
-                          color: NexusColors.textPrimary,
+                          color: context.nexusColors.textPrimary,
                         ),
                       ),
                     ),
@@ -1203,14 +1220,14 @@ class _SavingsTransactionSheetContentState
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
-              color: NexusColors.elevatedSurface,
+              color: context.nexusColors.elevatedSurface,
               borderRadius: const BorderRadius.all(Radius.circular(8)),
-              border: Border.all(color: NexusColors.hairline),
+              border: Border.all(color: context.nexusColors.hairline),
             ),
             child: Text(
               label,
-              style: NexusTypography.monoMeta.copyWith(
-                color: NexusColors.textSecondary,
+              style: context.nexusType.monoMeta.copyWith(
+                color: context.nexusColors.textSecondary,
               ),
             ),
           ),
@@ -1272,22 +1289,24 @@ class _SavingsTransactionSheetContentState
     required bool hasError,
     required bool isDeposit,
   }) {
-    final borderColor = hasError ? NexusColors.error : NexusColors.hairline;
+    final borderColor = hasError
+        ? context.nexusColors.error
+        : context.nexusColors.hairline;
     final focusedColor = hasError
-        ? NexusColors.error
+        ? context.nexusColors.error
         : isDeposit
-        ? NexusColors.primary
-        : const Color(0x52F2F4F3);
+        ? context.nexusColors.primary
+        : context.nexusColors.textPrimary.withValues(alpha: 0.32);
 
     return InputDecoration(
       hintText: hintText,
-      hintStyle: NexusTypography.bodyMedium.copyWith(
-        color: NexusColors.textMuted,
+      hintStyle: context.nexusType.bodyMedium.copyWith(
+        color: context.nexusColors.textMuted,
       ),
       suffixText: suffixText,
-      suffixStyle: NexusTypography.currencyTag,
+      suffixStyle: context.nexusType.currencyTag,
       filled: true,
-      fillColor: NexusColors.background,
+      fillColor: context.nexusColors.background,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: NexusSpacing.lg,
         vertical: 14,
@@ -1327,9 +1346,9 @@ class _ConversionPreviewRow extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            style: NexusTypography.caption.copyWith(
+            style: context.nexusType.caption.copyWith(
               fontSize: 12,
-              color: NexusColors.textSecondary,
+              color: context.nexusColors.textSecondary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -1342,7 +1361,7 @@ class _ConversionPreviewRow extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               value,
-              style: NexusTypography.numericSmall.copyWith(color: valueColor),
+              style: context.nexusType.numericSmall.copyWith(color: valueColor),
               maxLines: 1,
             ),
           ),
@@ -1373,18 +1392,20 @@ class _TransactionModeControl extends StatelessWidget {
       height: 44,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: NexusColors.background,
+        color: context.nexusColors.background,
         borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Row(
         children: <Widget>[
           _buildSegment(
+            context,
             label: 'Пополнить',
             kind: TransactionKindDto.deposit,
             duration: duration,
           ),
           _buildSegment(
+            context,
             label: 'Забрать',
             kind: TransactionKindDto.withdrawal,
             duration: duration,
@@ -1394,7 +1415,8 @@ class _TransactionModeControl extends StatelessWidget {
     );
   }
 
-  Widget _buildSegment({
+  Widget _buildSegment(
+    BuildContext context, {
     required String label,
     required TransactionKindDto kind,
     required Duration duration,
@@ -1414,25 +1436,25 @@ class _TransactionModeControl extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: isSelected
-                  ? NexusColors.surfaceHighlight
+                  ? context.nexusColors.surfaceHighlight
                   : Colors.transparent,
               borderRadius: const BorderRadius.all(Radius.circular(8)),
               border: isSelected
-                  ? Border.all(color: NexusColors.hairline)
+                  ? Border.all(color: context.nexusColors.hairline)
                   : null,
             ),
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: NexusTypography.bodySmall.copyWith(
+              style: context.nexusType.bodySmall.copyWith(
                 fontSize: 13,
                 fontWeight: isSelected ? FontWeight.w500 : FontWeight.w400,
                 color: isSelected
                     ? (kind == TransactionKindDto.deposit
-                          ? NexusColors.primary
-                          : NexusColors.textPrimary)
-                    : NexusColors.textSecondary,
+                          ? context.nexusColors.primary
+                          : context.nexusColors.textPrimary)
+                    : context.nexusColors.textSecondary,
               ),
             ),
           ),

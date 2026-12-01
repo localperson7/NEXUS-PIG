@@ -22,7 +22,7 @@ import 'package:path/path.dart' as p;
 
 const _stage = String.fromEnvironment(
   'SCREENSHOT_STAGE',
-  defaultValue: 'stage05_final',
+  defaultValue: 'stage06b1_final/regression/stage05',
 );
 
 /// Isolated screenshots use the real app, Rust engine, and a temporary ledger.

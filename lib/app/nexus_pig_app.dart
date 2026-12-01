@@ -123,54 +123,70 @@ class _NexusPigAppState extends State<NexusPigApp> {
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: NexusColors.navSurface,
-        systemNavigationBarIconBrightness: Brightness.light,
+    final media = MediaQuery.maybeOf(context);
+    final systemReducedMotion =
+        media?.disableAnimations ??
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations;
+    return ListenableBuilder(
+      listenable: Listenable.merge([_settings, _settings.activeTheme]),
+      child: AppShell(
+        settings: _settings,
+        appInfo: widget.appInfo,
+        exportService: widget.exportService,
+        exportPicker:
+            widget.exportPicker ?? const FileSelectorExportLocationPicker(),
+        controller: _effectiveController,
+        exchangeRateController: _effectiveExchangeRateController,
+        imagePicker: _effectiveImagePicker,
+        plannerRepository: widget.plannerRepository,
+        historyRepository: widget.historyRepository,
+        plannerClock: widget.plannerClock,
+        initialTabIndex: widget.initialTabIndex,
       ),
-      child: MaterialApp(
-        title: 'NEXUS PIG',
-        debugShowCheckedModeBanner: false,
-        theme: NexusTheme.dark,
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        supportedLocales: const [Locale('en'), Locale('ru')],
-        builder: (context, child) => ListenableBuilder(
-          listenable: _settings,
-          builder: (context, _) {
-            final settings = _settings.settings;
+      builder: (context, home) {
+        final settings = _settings.settings;
+        final reduceMotion = systemReducedMotion || settings.reduceMotion;
+        return MaterialApp(
+          title: 'NEXUS PIG',
+          debugShowCheckedModeBanner: false,
+          theme: NexusTheme.forTheme(_settings.activeTheme.value),
+          themeAnimationDuration: reduceMotion || !settings.decorativeAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          themeAnimationCurve: NexusMotion.curve,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('en'), Locale('ru')],
+          builder: (context, child) {
             final media = MediaQuery.of(context);
-            return MediaQuery(
-              data: media.copyWith(
-                disableAnimations:
-                    media.disableAnimations || settings.reduceMotion,
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                statusBarBrightness: Brightness.dark,
+                systemNavigationBarColor: context.nexusColors.navSurface,
+                systemNavigationBarIconBrightness: Brightness.light,
               ),
-              child: AppPreferences(
-                decorativeAnimations: settings.decorativeAnimations,
-                haptics: settings.haptics,
-                systemReduceMotion: media.disableAnimations,
-                child: child ?? const SizedBox.shrink(),
+              child: MediaQuery(
+                data: media.copyWith(
+                  disableAnimations:
+                      media.disableAnimations || settings.reduceMotion,
+                ),
+                child: AppPreferences(
+                  decorativeAnimations: settings.decorativeAnimations,
+                  haptics: settings.haptics,
+                  systemReduceMotion: media.disableAnimations,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             );
           },
-        ),
-        home: AppShell(
-          settings: _settings,
-          appInfo: widget.appInfo,
-          exportService: widget.exportService,
-          exportPicker:
-              widget.exportPicker ?? const FileSelectorExportLocationPicker(),
-          controller: _effectiveController,
-          exchangeRateController: _effectiveExchangeRateController,
-          imagePicker: _effectiveImagePicker,
-          plannerRepository: widget.plannerRepository,
-          historyRepository: widget.historyRepository,
-          plannerClock: widget.plannerClock,
-          initialTabIndex: widget.initialTabIndex,
-        ),
-      ),
+          home: home,
+        );
+      },
     );
   }
 }
@@ -292,55 +308,55 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final pages = <Widget>[
+      HomeScreen(
+        controller: widget.controller,
+        exchangeRateController: widget.exchangeRateController,
+        imagePicker: widget.imagePicker,
+        onSettingsTap: () => _selectTab(3),
+        onDisplayCurrencyChanged: _changeDisplayCurrency,
+        onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
+        onShowMessage: _showSnackBar,
+        onOpenPlanner: widget.plannerRepository == null ? null : _openPlanner,
+      ),
+      GoalsScreen(
+        controller: widget.controller,
+        imagePicker: widget.imagePicker,
+        onShowMessage: _showSnackBar,
+        onOpenPlanner: widget.plannerRepository == null ? null : _openPlanner,
+      ),
+      if (_historyVisited)
+        HistoryScreen(
+          controller: _history,
+          goalsController: widget.controller,
+          onShowMessage: _showSnackBar,
+          onOpenGoals: () => _selectTab(1),
+        )
+      else
+        const SizedBox.shrink(),
+      if (_settingsVisited)
+        SettingsScreen(
+          settings: widget.settings,
+          exchangeRates: widget.exchangeRateController,
+          onDisplayCurrencyChanged: _changeDisplayCurrency,
+          appInfo: _appInfo,
+          exportService: widget.exportService,
+          exportPicker: widget.exportPicker,
+        )
+      else
+        const SizedBox.shrink(),
+    ];
     return Scaffold(
-      backgroundColor: NexusColors.background,
+      backgroundColor: context.nexusColors.background,
       bottomNavigationBar: NexusBottomNavBar(
         activeIndex: _activeTabIndex,
         onSelectTab: _selectTab,
       ),
       body: IndexedStack(
         index: _activeTabIndex,
-        children: <Widget>[
-          HomeScreen(
-            controller: widget.controller,
-            exchangeRateController: widget.exchangeRateController,
-            imagePicker: widget.imagePicker,
-            onSettingsTap: () => _selectTab(3),
-            onDisplayCurrencyChanged: _changeDisplayCurrency,
-            onOpenGoalsTab: () => setState(() => _activeTabIndex = 1),
-            onShowMessage: _showSnackBar,
-            onOpenPlanner: widget.plannerRepository == null
-                ? null
-                : _openPlanner,
-          ),
-          GoalsScreen(
-            controller: widget.controller,
-            imagePicker: widget.imagePicker,
-            onShowMessage: _showSnackBar,
-            onOpenPlanner: widget.plannerRepository == null
-                ? null
-                : _openPlanner,
-          ),
-          if (_historyVisited)
-            HistoryScreen(
-              controller: _history,
-              goalsController: widget.controller,
-              onShowMessage: _showSnackBar,
-              onOpenGoals: () => _selectTab(1),
-            )
-          else
-            const SizedBox.shrink(),
-          if (_settingsVisited)
-            SettingsScreen(
-              settings: widget.settings,
-              exchangeRates: widget.exchangeRateController,
-              onDisplayCurrencyChanged: _changeDisplayCurrency,
-              appInfo: _appInfo,
-              exportService: widget.exportService,
-              exportPicker: widget.exportPicker,
-            )
-          else
-            const SizedBox.shrink(),
+        children: [
+          for (final (index, page) in pages.indexed)
+            ExcludeFocus(excluding: index != _activeTabIndex, child: page),
         ],
       ),
     );

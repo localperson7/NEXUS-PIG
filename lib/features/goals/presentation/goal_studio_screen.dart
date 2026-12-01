@@ -305,11 +305,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: NexusColors.primary,
-              onPrimary: NexusColors.ctaForeground,
-              surface: NexusColors.elevatedSurface,
-              onSurface: NexusColors.textPrimary,
+            colorScheme: Theme.of(context).colorScheme.copyWith(
+              primary: context.nexusColors.primary,
+              onPrimary: context.nexusColors.ctaForeground,
+              surface: context.nexusColors.elevatedSurface,
+              onSurface: context.nexusColors.textPrimary,
             ),
           ),
           child: child ?? const SizedBox.shrink(),
@@ -406,33 +406,30 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: NexusColors.elevatedSurface,
-          shape: const RoundedRectangleBorder(
+          backgroundColor: context.nexusColors.elevatedSurface,
+          shape: RoundedRectangleBorder(
             borderRadius: NexusRadii.borderMd,
-            side: BorderSide(color: NexusColors.hairline),
+            side: BorderSide(color: context.nexusColors.hairline),
           ),
-          title: const Text(
-            'Удалить цель?',
-            style: NexusTypography.headlineMedium,
-          ),
+          title: Text('Удалить цель?', style: context.nexusType.headlineMedium),
           content: Text(
             'Цель «${existing.name}» и её локальная копия фото будут удалены с устройства.',
-            style: NexusTypography.bodyMedium,
+            style: context.nexusType.bodyMedium,
           ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text(
+              child: Text(
                 'Отмена',
-                style: TextStyle(color: NexusColors.textSecondary),
+                style: TextStyle(color: context.nexusColors.textSecondary),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text(
+              child: Text(
                 'Удалить',
                 style: TextStyle(
-                  color: NexusColors.error,
+                  color: context.nexusColors.error,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -468,7 +465,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     final isDecimalCurrency = _selectedCurrency != CurrencyDto.uzs;
 
     return Scaffold(
-      backgroundColor: NexusColors.background,
+      backgroundColor: context.nexusColors.background,
       resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
@@ -495,10 +492,10 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           onPressed: _isSubmitting
                               ? null
                               : () => Navigator.of(context).pop(),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.arrow_back_rounded,
                             size: 22,
-                            color: NexusColors.textPrimary,
+                            color: context.nexusColors.textPrimary,
                           ),
                         ),
                       ),
@@ -508,7 +505,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           widget.isEditing
                               ? 'Редактировать цель'
                               : 'Новая цель',
-                          style: NexusTypography.headlineMedium,
+                          style: context.nexusType.headlineMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -520,10 +517,10 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           child: IconButton(
                             tooltip: 'Удалить цель',
                             onPressed: _isSubmitting ? null : _confirmDelete,
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.delete_outline_rounded,
                               size: 21,
-                              color: NexusColors.error,
+                              color: context.nexusColors.error,
                             ),
                           ),
                         ),
@@ -563,8 +560,8 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           const SizedBox(height: NexusSpacing.sm),
                           Text(
                             _imageError!,
-                            style: NexusTypography.bodySmall.copyWith(
-                              color: NexusColors.error,
+                            style: context.nexusType.bodySmall.copyWith(
+                              color: context.nexusColors.error,
                             ),
                           ),
                         ],
@@ -574,10 +571,10 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: <Widget>[
-                            const Flexible(
+                            Flexible(
                               child: Text(
                                 'Название цели',
-                                style: NexusTypography.sectionLabel,
+                                style: context.nexusType.sectionLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -588,7 +585,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                               builder: (context, value, _) {
                                 return Text(
                                   '${value.text.runes.length}/60',
-                                  style: NexusTypography.monoMeta,
+                                  style: context.nexusType.monoMeta,
                                 );
                               },
                             ),
@@ -608,7 +605,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           }) => null,
                           textInputAction: TextInputAction.next,
                           textCapitalization: TextCapitalization.sentences,
-                          style: NexusTypography.titleMedium,
+                          style: context.nexusType.titleMedium,
                           validator: _validateName,
                           onFieldSubmitted: (_) =>
                               _amountFocusNode.requestFocus(),
@@ -622,10 +619,10 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: <Widget>[
-                            const Flexible(
+                            Flexible(
                               child: Text(
                                 'Валюта',
-                                style: NexusTypography.sectionLabel,
+                                style: context.nexusType.sectionLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -637,7 +634,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                                 alignment: Alignment.centerRight,
                                 child: Text(
                                   'Конвертация · Этап 04',
-                                  style: NexusTypography.monoMeta,
+                                  style: context.nexusType.monoMeta,
                                   maxLines: 1,
                                 ),
                               ),
@@ -662,7 +659,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           const SizedBox(height: NexusSpacing.xs),
                           Text(
                             'Валюту цели с операциями нельзя изменить · Этап 04',
-                            style: NexusTypography.monoMeta.copyWith(
+                            style: context.nexusType.monoMeta.copyWith(
                               fontSize: 11,
                             ),
                           ),
@@ -673,10 +670,10 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: <Widget>[
-                            const Flexible(
+                            Flexible(
                               child: Text(
                                 'Целевая сумма',
-                                style: NexusTypography.sectionLabel,
+                                style: context.nexusType.sectionLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -690,7 +687,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                                   isDecimalCurrency
                                       ? 'До 2 знаков'
                                       : 'Целое число',
-                                  style: NexusTypography.monoMeta,
+                                  style: context.nexusType.monoMeta,
                                   maxLines: 1,
                                 ),
                               ),
@@ -708,11 +705,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                                 )
                               : TextInputType.number,
                           textInputAction: TextInputAction.done,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: NexusTypography.sansFamily,
                             fontSize: 22,
                             fontWeight: FontWeight.w500,
-                            color: NexusColors.textPrimary,
+                            color: context.nexusColors.textPrimary,
                             fontFeatures: NexusTypography.tabularFeatures,
                           ),
                           validator: _validateAmount,
@@ -732,8 +729,8 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                               widget.isEditing
                                   ? 'Новая цель: ${MoneyFormatter.formatAmount(liveParsedMinor, _selectedCurrency)}'
                                   : 'Цель ${MoneyFormatter.formatAmount(liveParsedMinor, _selectedCurrency)} · старт с 0',
-                              style: NexusTypography.monoMeta.copyWith(
-                                color: NexusColors.textSecondary,
+                              style: context.nexusType.monoMeta.copyWith(
+                                color: context.nexusColors.textSecondary,
                               ),
                               maxLines: 1,
                             ),
@@ -744,11 +741,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         // 5. Optional Target Date.
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const <Widget>[
+                          children: <Widget>[
                             Flexible(
                               child: Text(
                                 'Целевая дата',
-                                style: NexusTypography.sectionLabel,
+                                style: context.nexusType.sectionLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -757,7 +754,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                             Flexible(
                               child: Text(
                                 'Необязательно',
-                                style: NexusTypography.monoMeta,
+                                style: context.nexusType.monoMeta,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -795,24 +792,27 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                               vertical: NexusSpacing.sm,
                             ),
                             decoration: BoxDecoration(
-                              color: NexusColors.surface,
+                              color: context.nexusColors.surface,
                               borderRadius: const BorderRadius.all(
                                 Radius.circular(12),
                               ),
-                              border: Border.all(color: NexusColors.hairline),
+                              border: Border.all(
+                                color: context.nexusColors.hairline,
+                              ),
                             ),
                             child: Row(
                               children: <Widget>[
-                                const Expanded(
+                                Expanded(
                                   child: Text(
                                     'Показать на Главной',
-                                    style: NexusTypography.titleMedium,
+                                    style: context.nexusType.titleMedium,
                                   ),
                                 ),
                                 Switch(
                                   value: _makeFeatured,
-                                  activeThumbColor: NexusColors.ctaForeground,
-                                  activeTrackColor: NexusColors.primary,
+                                  activeThumbColor:
+                                      context.nexusColors.ctaForeground,
+                                  activeTrackColor: context.nexusColors.primary,
                                   onChanged: _isSubmitting
                                       ? null
                                       : (value) => setState(
@@ -829,18 +829,22 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           Container(
                             padding: const EdgeInsets.all(NexusSpacing.md),
                             decoration: BoxDecoration(
-                              color: NexusColors.error.withValues(alpha: 0.12),
+                              color: context.nexusColors.error.withValues(
+                                alpha: 0.12,
+                              ),
                               borderRadius: const BorderRadius.all(
                                 Radius.circular(12),
                               ),
                               border: Border.all(
-                                color: NexusColors.error.withValues(alpha: 0.4),
+                                color: context.nexusColors.error.withValues(
+                                  alpha: 0.4,
+                                ),
                               ),
                             ),
                             child: Text(
                               _submitError!,
-                              style: NexusTypography.bodySmall.copyWith(
-                                color: NexusColors.error,
+                              style: context.nexusType.bodySmall.copyWith(
+                                color: context.nexusColors.error,
                               ),
                             ),
                           ),
@@ -855,9 +859,11 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
 
           // Sticky bottom confirmation bar.
           Container(
-            decoration: const BoxDecoration(
-              color: NexusColors.background,
-              border: Border(top: BorderSide(color: NexusColors.hairline)),
+            decoration: BoxDecoration(
+              color: context.nexusColors.background,
+              border: Border(
+                top: BorderSide(color: context.nexusColors.hairline),
+              ),
             ),
             child: SafeArea(
               top: false,
@@ -880,11 +886,12 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         ),
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: NexusColors.ctaBackground,
-                            foregroundColor: NexusColors.ctaForeground,
+                            backgroundColor: context.nexusColors.ctaBackground,
+                            foregroundColor: context.nexusColors.ctaForeground,
                             disabledBackgroundColor:
-                                NexusColors.surfaceHighlight,
-                            disabledForegroundColor: NexusColors.textMuted,
+                                context.nexusColors.surfaceHighlight,
+                            disabledForegroundColor:
+                                context.nexusColors.textMuted,
                             minimumSize: const Size(double.infinity, 50),
                             shape: const RoundedRectangleBorder(
                               borderRadius: BorderRadius.all(
@@ -900,12 +907,12 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                           ),
                           onPressed: _isSubmitting ? null : _submit,
                           child: _isSubmitting
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: NexusColors.textPrimary,
+                                    color: context.nexusColors.textPrimary,
                                   ),
                                 )
                               : Text(
@@ -930,9 +937,9 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     return Container(
       padding: const EdgeInsets.all(NexusSpacing.md),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: const BorderRadius.all(Radius.circular(14)),
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -955,12 +962,12 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
               children: <Widget>[
                 Text(
                   _hasActiveImage ? 'Фото выбрано' : 'Фото покупки',
-                  style: NexusTypography.titleMedium,
+                  style: context.nexusType.titleMedium,
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Локальная копия в приложении',
-                  style: NexusTypography.caption,
+                  style: context.nexusType.caption,
                 ),
                 const SizedBox(height: NexusSpacing.sm),
                 Wrap(
@@ -1000,14 +1007,14 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
       autovalidateMode: AutovalidateMode.onUnfocus,
       validator: _validateDeadlineText,
       onChanged: _onDeadlineTextChanged,
-      style: NexusTypography.titleMedium.copyWith(
+      style: context.nexusType.titleMedium.copyWith(
         fontFeatures: NexusTypography.tabularFeatures,
       ),
       decoration: base.copyWith(
         helperText: 'Формат: ДД.ММ.ГГГГ',
         errorMaxLines: 3,
-        helperStyle: NexusTypography.caption.copyWith(
-          color: NexusColors.textMuted,
+        helperStyle: context.nexusType.caption.copyWith(
+          color: context.nexusColors.textMuted,
         ),
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1017,20 +1024,20 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                 key: const ValueKey<String>('goal-deadline-clear'),
                 tooltip: 'Очистить дату',
                 onPressed: _isSubmitting ? null : () => _setDeadline(null),
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
                   size: 18,
-                  color: NexusColors.textMuted,
+                  color: context.nexusColors.textMuted,
                 ),
               ),
             IconButton(
               key: const ValueKey<String>('goal-deadline-calendar'),
               tooltip: 'Выбрать дату в календаре',
               onPressed: _isSubmitting ? null : _pickDeadline,
-              icon: const Icon(
+              icon: Icon(
                 Icons.calendar_today_outlined,
                 size: 17,
-                color: NexusColors.textSecondary,
+                color: context.nexusColors.textSecondary,
               ),
             ),
             const SizedBox(width: NexusSpacing.xs),
@@ -1046,42 +1053,42 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   }) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle: NexusTypography.bodyMedium.copyWith(
-        color: NexusColors.textMuted,
+      hintStyle: context.nexusType.bodyMedium.copyWith(
+        color: context.nexusColors.textMuted,
       ),
       suffixText: suffixText,
-      suffixStyle: NexusTypography.currencyTag,
-      counterStyle: NexusTypography.caption,
+      suffixStyle: context.nexusType.currencyTag,
+      counterStyle: context.nexusType.caption,
       errorMaxLines: 2,
-      errorStyle: NexusTypography.bodySmall.copyWith(
-        color: NexusColors.error,
+      errorStyle: context.nexusType.bodySmall.copyWith(
+        color: context.nexusColors.error,
         fontSize: 12,
       ),
       filled: true,
-      fillColor: NexusColors.surface,
+      fillColor: context.nexusColors.surface,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: NexusSpacing.lg,
         vertical: 14,
       ),
-      border: const OutlineInputBorder(
+      border: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: NexusColors.hairline),
+        borderSide: BorderSide(color: context.nexusColors.hairline),
       ),
-      enabledBorder: const OutlineInputBorder(
+      enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: NexusColors.hairline),
+        borderSide: BorderSide(color: context.nexusColors.hairline),
       ),
-      focusedBorder: const OutlineInputBorder(
+      focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: NexusColors.primary, width: 1.2),
+        borderSide: BorderSide(color: context.nexusColors.primary, width: 1.2),
       ),
-      errorBorder: const OutlineInputBorder(
+      errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: NexusColors.error, width: 1.2),
+        borderSide: BorderSide(color: context.nexusColors.error, width: 1.2),
       ),
-      focusedErrorBorder: const OutlineInputBorder(
+      focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: NexusColors.error, width: 1.2),
+        borderSide: BorderSide(color: context.nexusColors.error, width: 1.2),
       ),
     );
   }
@@ -1114,9 +1121,9 @@ class _CurrencySegmentedControl extends StatelessWidget {
       height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Row(
         children: _options.map((entry) {
@@ -1137,11 +1144,11 @@ class _CurrencySegmentedControl extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? NexusColors.surfaceHighlight
+                        ? context.nexusColors.surfaceHighlight
                         : Colors.transparent,
                     borderRadius: const BorderRadius.all(Radius.circular(8)),
                     border: isSelected
-                        ? Border.all(color: NexusColors.hairline)
+                        ? Border.all(color: context.nexusColors.hairline)
                         : null,
                   ),
                   child: FittedBox(
@@ -1151,10 +1158,10 @@ class _CurrencySegmentedControl extends StatelessWidget {
                       child: Text(
                         label,
                         maxLines: 1,
-                        style: NexusTypography.monoMeta.copyWith(
+                        style: context.nexusType.monoMeta.copyWith(
                           color: isSelected
-                              ? NexusColors.primary
-                              : NexusColors.textSecondary,
+                              ? context.nexusColors.primary
+                              : context.nexusColors.textSecondary,
                           fontWeight: isSelected
                               ? FontWeight.w500
                               : FontWeight.w400,
@@ -1186,14 +1193,14 @@ class _QuickChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: NexusColors.surface,
+          color: context.nexusColors.surface,
           borderRadius: const BorderRadius.all(Radius.circular(8)),
-          border: Border.all(color: NexusColors.hairline),
+          border: Border.all(color: context.nexusColors.hairline),
         ),
         child: Text(
           label,
-          style: NexusTypography.caption.copyWith(
-            color: NexusColors.textSecondary,
+          style: context.nexusType.caption.copyWith(
+            color: context.nexusColors.textSecondary,
             fontSize: 12,
           ),
         ),
@@ -1221,16 +1228,18 @@ class _SurfaceActionButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: NexusColors.elevatedSurface,
+          color: context.nexusColors.elevatedSurface,
           borderRadius: const BorderRadius.all(Radius.circular(8)),
-          border: Border.all(color: NexusColors.hairline),
+          border: Border.all(color: context.nexusColors.hairline),
         ),
         child: Text(
           label,
-          style: NexusTypography.bodySmall.copyWith(
+          style: context.nexusType.bodySmall.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: isDestructive ? NexusColors.error : NexusColors.textPrimary,
+            color: isDestructive
+                ? context.nexusColors.error
+                : context.nexusColors.textPrimary,
           ),
         ),
       ),

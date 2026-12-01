@@ -16,22 +16,26 @@ class NexusPigLogo extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(painter: _NexusPigLogoPainter()),
+        child: CustomPaint(painter: _NexusPigLogoPainter(context.nexusColors)),
       ),
     );
   }
 }
 
 class _NexusPigLogoPainter extends CustomPainter {
+  const _NexusPigLogoPainter(this.colors);
+
+  final NexusColors colors;
+
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width / 64.0;
     canvas.save();
     canvas.scale(s, s);
 
-    final primaryPaint = Paint()..color = NexusColors.primary;
-    final lightPaint = Paint()..color = NexusColors.textPrimary;
-    final cutoutPaint = Paint()..color = NexusColors.background;
+    final primaryPaint = Paint()..color = colors.primary;
+    final lightPaint = Paint()..color = colors.textPrimary;
+    final cutoutPaint = Paint()..color = colors.background;
 
     // Top coin slot.
     canvas.drawRRect(
@@ -66,7 +70,7 @@ class _NexusPigLogoPainter extends CustomPainter {
 
     // Subtle negative-space vertical hairlines separating N strokes.
     final gapPaint = Paint()
-      ..color = NexusColors.background
+      ..color = colors.background
       ..strokeWidth = 1.4;
     canvas.drawLine(const Offset(18.5, 17), const Offset(18.5, 53), gapPaint);
     canvas.drawLine(const Offset(39.5, 17), const Offset(39.5, 53), gapPaint);
@@ -105,5 +109,6 @@ class _NexusPigLogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _NexusPigLogoPainter oldDelegate) =>
+      oldDelegate.colors != colors;
 }

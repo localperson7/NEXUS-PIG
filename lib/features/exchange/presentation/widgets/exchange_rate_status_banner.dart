@@ -41,25 +41,25 @@ class ExchangeRateStatusBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(NexusSpacing.md),
           decoration: BoxDecoration(
-            color: NexusColors.surface,
+            color: context.nexusColors.surface,
             borderRadius: const BorderRadius.all(Radius.circular(12)),
-            border: Border.all(color: NexusColors.hairline),
+            border: Border.all(color: context.nexusColors.hairline),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
                 'Курс $goalCode → $displayCode недоступен',
-                style: NexusTypography.numericSmall.copyWith(
-                  color: NexusColors.textPrimary,
+                style: context.nexusType.numericSmall.copyWith(
+                  color: context.nexusColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 3),
               Text(
                 lastError ?? 'Нет подключения и сохранённого кэша',
-                style: NexusTypography.caption.copyWith(
+                style: context.nexusType.caption.copyWith(
                   fontSize: 12,
-                  color: NexusColors.textSecondary,
+                  color: context.nexusColors.textSecondary,
                 ),
               ),
               const SizedBox(height: NexusSpacing.sm),
@@ -88,10 +88,10 @@ class ExchangeRateStatusBanner extends StatelessWidget {
     final freshnessText = _freshnessLabel(freshness);
     final effectiveText = MoneyFormatter.formatDeadlineRu(rate.effectiveAt);
     final freshnessColor = freshness == RateFreshness.stale
-        ? const Color(0xFFF59E0B)
+        ? context.nexusColors.warning
         : freshness == RateFreshness.fresh
-        ? NexusColors.primary
-        : NexusColors.textSecondary;
+        ? context.nexusColors.primary
+        : context.nexusColors.textSecondary;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -101,9 +101,9 @@ class ExchangeRateStatusBanner extends StatelessWidget {
         6,
       ),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -120,14 +120,14 @@ class ExchangeRateStatusBanner extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       rate.rateDisplay,
-                      style: NexusTypography.monoMeta.copyWith(
-                        color: NexusColors.textPrimary,
+                      style: context.nexusType.monoMeta.copyWith(
+                        color: context.nexusColors.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
                       freshnessText,
-                      style: NexusTypography.monoMeta.copyWith(
+                      style: context.nexusType.monoMeta.copyWith(
                         fontSize: 11,
                         color: freshnessColor,
                       ),
@@ -137,9 +137,9 @@ class ExchangeRateStatusBanner extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${rate.providerLabel} · $effectiveText · Учёт в $goalCode',
-                  style: NexusTypography.caption.copyWith(
+                  style: context.nexusType.caption.copyWith(
                     fontSize: 11,
-                    color: NexusColors.textMuted,
+                    color: context.nexusColors.textMuted,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -154,18 +154,18 @@ class ExchangeRateStatusBanner extends StatelessWidget {
               tooltip: 'Обновить курс',
               onPressed: isRefreshing ? null : onRefresh,
               icon: isRefreshing
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 1.8,
-                        color: NexusColors.textSecondary,
+                        color: context.nexusColors.textSecondary,
                       ),
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.refresh_rounded,
                       size: 18,
-                      color: NexusColors.textSecondary,
+                      color: context.nexusColors.textSecondary,
                     ),
             ),
           ),
@@ -215,19 +215,19 @@ class ExchangeRateActionButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
               color: isEmphasized
-                  ? NexusColors.surfaceHighlight
-                  : NexusColors.background,
+                  ? context.nexusColors.surfaceHighlight
+                  : context.nexusColors.background,
               borderRadius: const BorderRadius.all(Radius.circular(8)),
-              border: Border.all(color: NexusColors.hairline),
+              border: Border.all(color: context.nexusColors.hairline),
             ),
             child: Text(
               label,
-              style: NexusTypography.caption.copyWith(
+              style: context.nexusType.caption.copyWith(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: onTap == null
-                    ? NexusColors.textMuted
-                    : NexusColors.textPrimary,
+                    ? context.nexusColors.textMuted
+                    : context.nexusColors.textPrimary,
               ),
             ),
           ),

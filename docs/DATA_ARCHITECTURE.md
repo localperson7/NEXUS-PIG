@@ -157,3 +157,9 @@ Implemented by `LocalGoalImageStore` under `<ApplicationSupportDirectory>/goal_i
 - **Settings lifecycle.** The app loads settings before the first frame. Confirmed writes update a single key and are serialized so a failed preference cannot roll back another one. Home and Settings use the same persisted display preference and the Stage 04 Rust conversion engine. The preference affects presentation on Home. If a conversion rate is missing, Home shows the accounting currency of the goal. Historical rows, amounts and plan baselines retain their recorded currencies.
 - **Accessibility.** System reduced motion takes priority. The app preference can further restrict motion. Decorative animation and haptic preferences are independent. Haptic requests only run on Android and iOS if enabled.
 - **Export.** The desktop save dialog is user-initiated. The JSON is built from a read transaction including local preferences and immutable historical metadata. See [Export format](EXPORT_FORMAT.md) for the schema and file handling.
+
+## 10. Theme Studio (Stage 06B.1)
+
+The `color_theme` row in `app_settings` stores one of `emerald`, `amethyst`, `crimson`, `ocean` or `monochrome`. The existing SQLite v6 key-value schema supports the setting without a migration. A missing or unrecognized value reads as Emerald. A selection previews immediately and is saved through the existing serialized settings queue. A failed write restores the last saved selection. JSON exports include the theme in `preferences`.
+
+Flutter’s `ThemeData` and the `NexusColors` theme extension share the same semantic palette. Custom text styles and painters use that palette. The glyph and piggy-bank geometry stay the same, and chart values come from the existing Rust computation. Error and warning colors have fixed meanings across palettes. The theme transition lasts 220 ms when enabled and snaps immediately when system or app settings limit motion or disable decorative animations.

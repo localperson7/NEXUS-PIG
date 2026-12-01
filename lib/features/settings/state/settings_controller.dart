@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:nexus_pig/core/theme/nexus_theme_id.dart';
 import 'package:nexus_pig/features/settings/domain/app_settings.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
@@ -15,7 +16,11 @@ class SettingsController extends ChangeNotifier {
   bool _disposed = false;
   String? _error;
 
+  final _activeTheme = ValueNotifier(NexusThemeId.emerald);
+  int _themeRequest = 0;
+
   AppSettings get settings => _settings;
+  ValueListenable<NexusThemeId> get activeTheme => _activeTheme;
   String? get error => _error;
 
   Future<void> load() async {
@@ -26,7 +31,21 @@ class SettingsController extends ChangeNotifier {
     } catch (_) {
       _error = 'Не удалось загрузить настройки';
     }
-    if (!_disposed) notifyListeners();
+    if (!_disposed) {
+      _activeTheme.value = _settings.colorTheme;
+      notifyListeners();
+    }
+  }
+
+  /// Applies the preview immediately while the existing write queue saves it.
+  Future<void> setColorTheme(NexusThemeId theme) async {
+    if (_disposed || _activeTheme.value == theme) return;
+    final request = ++_themeRequest;
+    _activeTheme.value = theme;
+    await _save(AppSettings.colorThemeKey, theme.storageId);
+    if (!_disposed && request == _themeRequest) {
+      _activeTheme.value = _settings.colorTheme;
+    }
   }
 
   Future<void> setDecorativeAnimations(bool value) =>
@@ -60,6 +79,7 @@ class SettingsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _activeTheme.dispose();
     super.dispose();
   }
 }

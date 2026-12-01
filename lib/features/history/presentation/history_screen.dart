@@ -12,10 +12,8 @@ import 'package:nexus_pig/features/history/state/history_controller.dart';
 import 'package:nexus_pig/src/rust/api/history.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
-final _historyCaption = NexusTypography.caption.copyWith(
-  fontSize: 12,
-  color: NexusColors.textSecondary,
-);
+TextStyle _historyCaption(BuildContext context) => context.nexusType.caption
+    .copyWith(fontSize: 12, color: context.nexusColors.textSecondary);
 
 /// Ledger history across goals with search, filters and per-currency totals.
 class HistoryScreen extends StatefulWidget {
@@ -68,7 +66,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final goals = widget.goalsController.goals;
     final selected = await showModalBottomSheet<_GoalChoice>(
       context: context,
-      backgroundColor: NexusColors.elevatedSurface,
+      backgroundColor: context.nexusColors.elevatedSurface,
       showDragHandle: true,
       sheetAnimationStyle: _sheetMotion(context),
       builder: (context) => SafeArea(
@@ -98,7 +96,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<void> _pickPeriod(HistoryController controller) async {
     final selected = await showModalBottomSheet<HistoryPeriod>(
       context: context,
-      backgroundColor: NexusColors.elevatedSurface,
+      backgroundColor: context.nexusColors.elevatedSurface,
       showDragHandle: true,
       sheetAnimationStyle: _sheetMotion(context),
       builder: (context) => SafeArea(
@@ -141,11 +139,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       cancelText: 'Отмена',
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.dark(
-            primary: NexusColors.primary,
-            onPrimary: NexusColors.ctaForeground,
-            surface: NexusColors.elevatedSurface,
-            onSurface: NexusColors.textPrimary,
+          colorScheme: Theme.of(context).colorScheme.copyWith(
+            primary: context.nexusColors.primary,
+            onPrimary: context.nexusColors.ctaForeground,
+            surface: context.nexusColors.elevatedSurface,
+            onSurface: context.nexusColors.textPrimary,
           ),
         ),
         child: child ?? const SizedBox.shrink(),
@@ -191,7 +189,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             horizontal,
             0,
           ),
-          child: const Column(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _Header(subtitle: 'Нет локального хранилища'),
@@ -199,7 +197,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: Center(
                   child: Text(
                     'История недоступна',
-                    style: NexusTypography.titleMedium,
+                    style: context.nexusType.titleMedium,
                   ),
                 ),
               ),
@@ -402,13 +400,13 @@ class _Header extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('История', style: NexusTypography.headlineMedium),
+            Text('История', style: context.nexusType.headlineMedium),
             if (subtitle case final label?) ...[
               const SizedBox(height: 4),
               Text(
                 label,
-                style: NexusTypography.monoMeta.copyWith(
-                  color: NexusColors.textSecondary,
+                style: context.nexusType.monoMeta.copyWith(
+                  color: context.nexusColors.textSecondary,
                 ),
               ),
             ],
@@ -420,7 +418,7 @@ class _Header extends StatelessWidget {
           key: const ValueKey<String>('history-reset'),
           onPressed: onReset,
           style: TextButton.styleFrom(
-            foregroundColor: NexusColors.textSecondary,
+            foregroundColor: context.nexusColors.textSecondary,
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
@@ -438,28 +436,28 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const border = OutlineInputBorder(
+    final border = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(12)),
-      borderSide: BorderSide(color: NexusColors.hairline),
+      borderSide: BorderSide(color: context.nexusColors.hairline),
     );
     return TextField(
       key: const ValueKey<String>('history-search'),
       controller: controller,
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
-      style: NexusTypography.bodyMedium.copyWith(
-        color: NexusColors.textPrimary,
+      style: context.nexusType.bodyMedium.copyWith(
+        color: context.nexusColors.textPrimary,
       ),
       decoration: InputDecoration(
         labelText: 'Заметка или цель',
         floatingLabelBehavior: FloatingLabelBehavior.never,
-        labelStyle: NexusTypography.bodyMedium.copyWith(
-          color: NexusColors.textSecondary,
+        labelStyle: context.nexusType.bodyMedium.copyWith(
+          color: context.nexusColors.textSecondary,
         ),
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
           size: 18,
-          color: NexusColors.textSecondary,
+          color: context.nexusColors.textSecondary,
         ),
         suffixIcon: ValueListenableBuilder<TextEditingValue>(
           valueListenable: controller,
@@ -471,21 +469,24 @@ class _SearchField extends StatelessWidget {
                     controller.clear();
                     onChanged('');
                   },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
                     size: 18,
-                    color: NexusColors.textSecondary,
+                    color: context.nexusColors.textSecondary,
                   ),
                 ),
         ),
         filled: true,
-        fillColor: NexusColors.surface,
+        fillColor: context.nexusColors.surface,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
         border: border,
         enabledBorder: border,
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: NexusColors.primary, width: 1.2),
+          borderSide: BorderSide(
+            color: context.nexusColors.primary,
+            width: 1.2,
+          ),
         ),
       ),
     );
@@ -510,9 +511,9 @@ class _KindFilter extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -546,17 +547,17 @@ class _KindFilter extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         decoration: BoxDecoration(
                           color: kind == selected
-                              ? NexusColors.surfaceHighlight
+                              ? context.nexusColors.surfaceHighlight
                               : Colors.transparent,
                           borderRadius: NexusRadii.borderSm,
                         ),
                         child: Text(
                           _labels[kind]!,
                           textAlign: TextAlign.center,
-                          style: NexusTypography.bodySmall.copyWith(
+                          style: context.nexusType.bodySmall.copyWith(
                             color: kind == selected
-                                ? NexusColors.textPrimary
-                                : NexusColors.textSecondary,
+                                ? context.nexusColors.textPrimary
+                                : context.nexusColors.textSecondary,
                             fontWeight: kind == selected
                                 ? FontWeight.w500
                                 : FontWeight.w400,
@@ -633,7 +634,9 @@ class _ScopeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? NexusColors.textPrimary : NexusColors.textSecondary;
+    final color = active
+        ? context.nexusColors.textPrimary
+        : context.nexusColors.textSecondary;
     return InkWell(
       onTap: onTap,
       borderRadius: NexusRadii.borderSm,
@@ -641,9 +644,11 @@ class _ScopeChip extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: active ? NexusColors.surfaceHighlight : NexusColors.surface,
+          color: active
+              ? context.nexusColors.surfaceHighlight
+              : context.nexusColors.surface,
           borderRadius: NexusRadii.borderSm,
-          border: Border.all(color: NexusColors.hairline),
+          border: Border.all(color: context.nexusColors.hairline),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -657,7 +662,7 @@ class _ScopeChip extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: NexusTypography.bodySmall.copyWith(color: color),
+                  style: context.nexusType.bodySmall.copyWith(color: color),
                 ),
               ),
             ),
@@ -690,23 +695,23 @@ class _GoalOption extends StatelessWidget {
     leading: SizedBox(
       width: 20,
       child: selected
-          ? const Icon(
+          ? Icon(
               Icons.check_rounded,
               size: 18,
-              color: NexusColors.primary,
+              color: context.nexusColors.primary,
             )
           : null,
     ),
     title: Text(
       label,
-      style: NexusTypography.bodyMedium.copyWith(
-        color: NexusColors.textPrimary,
+      style: context.nexusType.bodyMedium.copyWith(
+        color: context.nexusColors.textPrimary,
       ),
     ),
     selected: selected,
     trailing: trailing == null
         ? null
-        : Text(trailing!, style: NexusTypography.monoMeta),
+        : Text(trailing!, style: context.nexusType.monoMeta),
   );
 }
 
@@ -724,7 +729,7 @@ class _Summary extends StatelessWidget {
       key: const ValueKey<String>('history-summary'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const Text('Итоги без отмен', style: NexusTypography.sectionLabel),
+        Text('Итоги без отмен', style: context.nexusType.sectionLabel),
         const SizedBox(height: 4),
         for (final currencyTotals in totals)
           _CurrencyTotals(totals: currencyTotals),
@@ -737,7 +742,7 @@ class _Summary extends StatelessWidget {
             expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
                 ? AnimationStyle.noAnimation
                 : null,
-            title: const Text('По месяцам', style: NexusTypography.bodyMedium),
+            title: Text('По месяцам', style: context.nexusType.bodyMedium),
             children: [_MonthlyActivity(totals: single)],
           ),
       ],
@@ -765,7 +770,7 @@ class _CurrencyTotals extends StatelessWidget {
             excludeSemantics: true,
             child: Text(
               signedAmount(totals.netMinor.toInt(), currency),
-              style: NexusTypography.titleMedium.copyWith(
+              style: context.nexusType.titleMedium.copyWith(
                 fontSize: 22,
                 fontFeatures: NexusTypography.tabularFeatures,
               ),
@@ -778,11 +783,11 @@ class _CurrencyTotals extends StatelessWidget {
             children: [
               Text(
                 'Внесено ${amount(totals.depositsMinor.toInt())}',
-                style: _historyCaption,
+                style: _historyCaption(context),
               ),
               Text(
                 'Снято ${amount(totals.withdrawalsMinor.toInt())}',
-                style: _historyCaption,
+                style: _historyCaption(context),
               ),
             ],
           ),
@@ -821,7 +826,7 @@ class _MonthlyActivity extends StatelessWidget {
       children: <Widget>[
         Text(
           '${MoneyFormatter.currencyCode(totals.currency)} · верхняя полоса — внесено, нижняя — снято',
-          style: _historyCaption,
+          style: _historyCaption(context),
         ),
         const SizedBox(height: NexusSpacing.sm),
         for (final (month, deposits, withdrawals) in months)
@@ -888,8 +893,8 @@ class _MonthRow extends StatelessWidget {
                 flex: 2,
                 child: Text(
                   label,
-                  style: NexusTypography.monoMeta.copyWith(
-                    color: NexusColors.textSecondary,
+                  style: context.nexusType.monoMeta.copyWith(
+                    color: context.nexusColors.textSecondary,
                   ),
                 ),
               ),
@@ -901,12 +906,12 @@ class _MonthRow extends StatelessWidget {
                   children: <Widget>[
                     _Bar(
                       fraction: deposits / largest,
-                      color: NexusColors.primary,
+                      color: context.nexusColors.primary,
                     ),
                     const SizedBox(height: 4),
                     _Bar(
                       fraction: withdrawals / largest,
-                      color: NexusColors.textSecondary,
+                      color: context.nexusColors.textSecondary,
                     ),
                   ],
                 ),
@@ -920,21 +925,21 @@ class _MonthRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       if (deposits == 0 && withdrawals == 0)
-                        const Text(
+                        Text(
                           'Нет операций',
-                          style: NexusTypography.bodySmall,
+                          style: context.nexusType.bodySmall,
                         ),
                       if (deposits > 0)
                         Text(
                           signedAmount(deposits, currency),
                           textAlign: TextAlign.end,
-                          style: NexusTypography.bodySmall,
+                          style: context.nexusType.bodySmall,
                         ),
                       if (withdrawals > 0)
                         Text(
                           signedAmount(-withdrawals, currency),
                           textAlign: TextAlign.end,
-                          style: NexusTypography.bodySmall,
+                          style: context.nexusType.bodySmall,
                         ),
                     ],
                   ),
@@ -989,8 +994,8 @@ class _DayHeader extends StatelessWidget {
         header: true,
         child: Text(
           label,
-          style: NexusTypography.monoMeta.copyWith(
-            color: NexusColors.textSecondary,
+          style: context.nexusType.monoMeta.copyWith(
+            color: context.nexusColors.textSecondary,
           ),
         ),
       ),
@@ -1024,18 +1029,20 @@ class _HistoryTile extends StatelessWidget {
         ? Icons.south_west_rounded
         : Icons.north_east_rounded;
     final glyphColor = muted || entry.isReversal
-        ? NexusColors.textMuted
+        ? context.nexusColors.textMuted
         : entry.isDeposit
-        ? NexusColors.primary
-        : NexusColors.textSecondary;
+        ? context.nexusColors.primary
+        : context.nexusColors.textSecondary;
     final signed = signedAmount(
       entry.isDeposit ? tx.amountMinor : -tx.amountMinor,
       tx.currency,
     );
     final title = Text(
       entry.typeLabel,
-      style: NexusTypography.bodyMedium.copyWith(
-        color: muted ? NexusColors.textSecondary : NexusColors.textPrimary,
+      style: context.nexusType.bodyMedium.copyWith(
+        color: muted
+            ? context.nexusColors.textSecondary
+            : context.nexusColors.textPrimary,
         fontWeight: FontWeight.w500,
       ),
     );
@@ -1069,7 +1076,7 @@ class _HistoryTile extends StatelessWidget {
                   height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: NexusColors.surface,
+                    color: context.nexusColors.surface,
                     borderRadius: NexusRadii.borderSm,
                   ),
                   child: Icon(glyph, size: 16, color: glyphColor),
@@ -1086,7 +1093,7 @@ class _HistoryTile extends StatelessWidget {
                         children: [
                           title,
                           if (entry.isReversed)
-                            Text('отменено', style: _historyCaption),
+                            Text('отменено', style: _historyCaption(context)),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -1094,14 +1101,14 @@ class _HistoryTile extends StatelessWidget {
                         entry.goalName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _historyCaption,
+                        style: _historyCaption(context),
                       ),
                       if (note != null && note.isNotEmpty)
                         Text(
                           note,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: _historyCaption,
+                          style: _historyCaption(context),
                         ),
                     ],
                   ),
@@ -1117,10 +1124,10 @@ class _HistoryTile extends StatelessWidget {
                       Text(
                         signed,
                         textAlign: TextAlign.end,
-                        style: NexusTypography.bodyMedium.copyWith(
+                        style: context.nexusType.bodyMedium.copyWith(
                           color: muted
-                              ? NexusColors.textSecondary
-                              : NexusColors.textPrimary,
+                              ? context.nexusColors.textSecondary
+                              : context.nexusColors.textPrimary,
                           fontFeatures: NexusTypography.tabularFeatures,
                           decoration: muted ? TextDecoration.lineThrough : null,
                         ),
@@ -1129,7 +1136,7 @@ class _HistoryTile extends StatelessWidget {
                         Text(
                           origin,
                           textAlign: TextAlign.end,
-                          style: _historyCaption,
+                          style: _historyCaption(context),
                         ),
                     ],
                   ),
@@ -1175,13 +1182,13 @@ class _EmptyHistory extends StatelessWidget {
         children: [
           Text(
             title,
-            style: NexusTypography.titleMedium,
+            style: context.nexusType.titleMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
             description,
-            style: NexusTypography.bodyMedium,
+            style: context.nexusType.bodyMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
@@ -1209,7 +1216,7 @@ class _LoadError extends StatelessWidget {
       children: [
         Text(
           message,
-          style: NexusTypography.bodyMedium,
+          style: context.nexusType.bodyMedium,
           textAlign: TextAlign.center,
         ),
         TextButton(onPressed: onRetry, child: const Text('Повторить')),
@@ -1223,13 +1230,13 @@ class _HistoryProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MediaQuery.disableAnimationsOf(context)
-      ? const Text('Загрузка…', style: NexusTypography.bodySmall)
-      : const SizedBox.square(
+      ? Text('Загрузка…', style: context.nexusType.bodySmall)
+      : SizedBox.square(
           dimension: 20,
           child: CircularProgressIndicator(
             semanticsLabel: 'Загрузка истории',
             strokeWidth: 2,
-            color: NexusColors.textSecondary,
+            color: context.nexusColors.textSecondary,
           ),
         );
 }

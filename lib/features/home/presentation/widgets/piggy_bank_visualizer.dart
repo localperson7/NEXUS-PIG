@@ -68,10 +68,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
       parent: _fillController,
       curve: NexusMotion.curve,
     );
-    _coinController = AnimationController(
-      vsync: this,
-      duration: _coinDuration,
-    );
+    _coinController = AnimationController(vsync: this, duration: _coinDuration);
     _completionController = AnimationController(
       vsync: this,
       duration: _completionPulseDuration,
@@ -182,13 +179,14 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                   final animatedRatio = reducedMotion
                       ? _targetRatio
                       : _currentAnimatedRatio;
-                  final waveActive = !reducedMotion &&
+                  final waveActive =
+                      !reducedMotion &&
                       (_fillController.isAnimating ||
                           _coinController.isAnimating);
                   final wavePhase =
                       (_fillController.value + _coinController.value) *
-                          math.pi *
-                          2.2;
+                      math.pi *
+                      2.2;
                   final fillDamping = 1.0 - (_curvedFill.value * 0.72);
                   final coinRipple = _coinController.isAnimating
                       ? math.sin(_coinController.value * math.pi) * 1.4
@@ -197,15 +195,17 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                       ? 0.0
                       : (waveActive ? (2.2 * fillDamping + coinRipple) : 0.0);
 
-                  final coinProgress = (!reducedMotion &&
-                          _coinController.isAnimating)
+                  final coinProgress =
+                      (!reducedMotion && _coinController.isAnimating)
                       ? Curves.easeInCubic.transform(_coinController.value)
                       : null;
 
-                  final completionPulse = (!reducedMotion &&
-                          _completionController.isAnimating)
+                  final completionPulse =
+                      (!reducedMotion && _completionController.isAnimating)
                       ? math.sin(
-                          Curves.easeOut.transform(_completionController.value) *
+                          Curves.easeOut.transform(
+                                _completionController.value,
+                              ) *
                               math.pi,
                         )
                       : 0.0;
@@ -225,6 +225,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                       Positioned.fill(
                         child: CustomPaint(
                           painter: _SculptedPiggyPainter(
+                            colors: context.nexusColors,
                             layout: layout,
                             fillRatio: animatedRatio,
                             wavePhase: wavePhase,
@@ -246,8 +247,8 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
                           child: Text(
                             readoutLabel,
                             maxLines: 1,
-                            style: NexusTypography.monoAccent.copyWith(
-                              color: NexusColors.brightAccent,
+                            style: context.nexusType.monoAccent.copyWith(
+                              color: context.nexusColors.brightAccent,
                             ),
                           ),
                         ),
@@ -265,11 +266,7 @@ class _PiggyBankVisualizerState extends State<PiggyBankVisualizer>
 }
 
 class _PiggyLayout {
-  const _PiggyLayout({
-    required this.scale,
-    required this.dx,
-    required this.dy,
-  });
+  const _PiggyLayout({required this.scale, required this.dx, required this.dy});
 
   static const double designW = 328;
   static const double designH = 186;
@@ -316,6 +313,7 @@ class _PiggyLayout {
 
 class _SculptedPiggyPainter extends CustomPainter {
   const _SculptedPiggyPainter({
+    required this.colors,
     required this.layout,
     required this.fillRatio,
     required this.wavePhase,
@@ -325,6 +323,7 @@ class _SculptedPiggyPainter extends CustomPainter {
     required this.isCompleted,
   });
 
+  final NexusColors colors;
   final _PiggyLayout layout;
   final double fillRatio;
   final double wavePhase;
@@ -351,13 +350,10 @@ class _SculptedPiggyPainter extends CustomPainter {
           ? (0.24 * clampedRatio + 0.14 * completionPulse)
           : (0.14 * clampedRatio);
       final bounceGlow = Paint()
-        ..color = NexusColors.primary.withValues(
+        ..color = colors.primary.withValues(
           alpha: baseBounceAlpha.clamp(0.0, 0.42),
         )
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          isCompleted ? 18 : 16,
-        );
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, isCompleted ? 18 : 16);
       canvas.drawOval(
         isCompleted
             ? const Rect.fromLTWH(68, 149, 156, 16)
@@ -371,13 +367,13 @@ class _SculptedPiggyPainter extends CustomPainter {
     // 2. Matte anodized-titanium unified body + tail shell under soft top-left
     // studio light.
     final mainShellPaint = Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: <Color>[
-          Color(0xFF262B2B),
-          Color(0xFF191D1D),
-          Color(0xFF111414),
+          Color.lerp(const Color(0xFF262B2B), colors.surfaceHighlight, 0.45)!,
+          Color.lerp(const Color(0xFF191D1D), colors.elevatedSurface, 0.45)!,
+          Color.lerp(const Color(0xFF111414), colors.surface, 0.45)!,
         ],
         stops: <double>[0.0, 0.52, 1.0],
       ).createShader(const Rect.fromLTWH(22, 12, 224, 146));
@@ -489,7 +485,7 @@ class _SculptedPiggyPainter extends CustomPainter {
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
               colors: <Color>[
-                NexusColors.primary.withValues(alpha: 0.16 * topDamp),
+                colors.primary.withValues(alpha: 0.16 * topDamp),
                 Colors.transparent,
               ],
             ).createShader(bounceBand),
@@ -509,18 +505,24 @@ class _SculptedPiggyPainter extends CustomPainter {
         ..close();
 
       final liquidPaint = Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            NexusColors.primary,
-            Color(0xFF16A34A),
-            Color(0xFF0C592C),
-          ],
-          stops: <double>[0.0, 0.45, 1.0],
-        ).createShader(
-          Rect.fromLTRB(startX, liquidTopY - 4, endX, _PiggyLayout.fillBottom),
-        );
+        ..shader =
+            LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                colors.primary,
+                colors.liquidMid,
+                colors.liquidDeep,
+              ],
+              stops: <double>[0.0, 0.45, 1.0],
+            ).createShader(
+              Rect.fromLTRB(
+                startX,
+                liquidTopY - 4,
+                endX,
+                _PiggyLayout.fillBottom,
+              ),
+            );
       canvas.drawPath(liquidPath, liquidPaint);
 
       // Subtle diagonal glass refraction highlight aligned with the N-beam.
@@ -537,7 +539,7 @@ class _SculptedPiggyPainter extends CustomPainter {
         ..close();
       canvas.drawPath(
         refractionPath,
-        Paint()..color = NexusColors.brightAccent.withValues(alpha: 0.14),
+        Paint()..color = colors.brightAccent.withValues(alpha: 0.14),
       );
 
       // Controlled neon-emerald meniscus specular rim (damped cleanly to 0 at 100%).
@@ -559,9 +561,7 @@ class _SculptedPiggyPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.1
-            ..color = NexusColors.brightAccent.withValues(
-              alpha: 0.95 * topDamp,
-            ),
+            ..color = colors.brightAccent.withValues(alpha: 0.95 * topDamp),
         );
       }
 
@@ -623,7 +623,7 @@ class _SculptedPiggyPainter extends CustomPainter {
         ..strokeWidth = 1.2
         ..strokeJoin = StrokeJoin.round
         ..color = isCompleted
-            ? NexusColors.primary.withValues(alpha: 0.52)
+            ? colors.primary.withValues(alpha: 0.52)
             : Colors.white.withValues(alpha: 0.16),
     );
 
@@ -635,7 +635,7 @@ class _SculptedPiggyPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4.5
           ..strokeJoin = StrokeJoin.round
-          ..color = NexusColors.brightAccent.withValues(
+          ..color = colors.brightAccent.withValues(
             alpha: 0.36 * completionPulse,
           )
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
@@ -647,7 +647,7 @@ class _SculptedPiggyPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.0
           ..strokeJoin = StrokeJoin.round
-          ..color = NexusColors.brightAccent.withValues(
+          ..color = colors.brightAccent.withValues(
             alpha: 0.68 * completionPulse,
           ),
       );
@@ -675,7 +675,7 @@ class _SculptedPiggyPainter extends CustomPainter {
           ..strokeWidth = 2.8
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
-          ..color = NexusColors.brightAccent.withValues(alpha: 0.22)
+          ..color = colors.brightAccent.withValues(alpha: 0.22)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
       );
     }
@@ -687,7 +687,7 @@ class _SculptedPiggyPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..color = isCompleted
-            ? NexusColors.brightAccent.withValues(alpha: 0.72)
+            ? colors.brightAccent.withValues(alpha: 0.72)
             : Colors.white.withValues(alpha: 0.24),
     );
     canvas.drawPath(
@@ -698,7 +698,7 @@ class _SculptedPiggyPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..color = isCompleted
-            ? NexusColors.brightAccent.withValues(alpha: 0.56)
+            ? colors.brightAccent.withValues(alpha: 0.56)
             : Colors.white.withValues(alpha: 0.22),
     );
 
@@ -707,14 +707,14 @@ class _SculptedPiggyPainter extends CustomPainter {
       const Rect.fromLTWH(112, 22, 50, 7),
       const Radius.circular(3.5),
     );
-    canvas.drawRRect(slotLip, Paint()..color = const Color(0xFF0A0B0B));
+    canvas.drawRRect(slotLip, Paint()..color = colors.background);
     canvas.drawRRect(
       slotLip,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.05
         ..color = isCompleted
-            ? NexusColors.brightAccent.withValues(alpha: 0.36)
+            ? colors.brightAccent.withValues(alpha: 0.36)
             : Colors.white.withValues(alpha: 0.25),
     );
 
@@ -722,9 +722,7 @@ class _SculptedPiggyPainter extends CustomPainter {
     if (coinProgress != null) {
       final t = coinProgress!;
       final coinCenterY = -4.0 + (26.0 * t);
-      final coinOpacity = t < 0.72
-          ? 1.0
-          : ((1.0 - t) / 0.28).clamp(0.0, 1.0);
+      final coinOpacity = t < 0.72 ? 1.0 : ((1.0 - t) / 0.28).clamp(0.0, 1.0);
       if (coinOpacity > 0.01) {
         canvas.save();
         // Clip cleanly at the slot lip so the coin visibly enters the slot.
@@ -734,7 +732,8 @@ class _SculptedPiggyPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(cx, coinCenterY),
           r,
-          Paint()..color = const Color(0xFF232727).withValues(alpha: coinOpacity),
+          Paint()
+            ..color = const Color(0xFF232727).withValues(alpha: coinOpacity),
         );
         canvas.drawCircle(
           Offset(cx, coinCenterY),
@@ -742,15 +741,13 @@ class _SculptedPiggyPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.4
-            ..color = NexusColors.primary.withValues(alpha: coinOpacity),
+            ..color = colors.primary.withValues(alpha: coinOpacity),
         );
         canvas.drawCircle(
           Offset(cx, coinCenterY),
           3.2,
           Paint()
-            ..color = NexusColors.brightAccent.withValues(
-              alpha: 0.85 * coinOpacity,
-            ),
+            ..color = colors.brightAccent.withValues(alpha: 0.85 * coinOpacity),
         );
         canvas.restore();
       }
@@ -759,7 +756,7 @@ class _SculptedPiggyPainter extends CustomPainter {
     // 8. Two clean vertical nostril slots on the sculpted snout (painted after
     // clipped fill so they remain razor-sharp at 100%).
     final nostrilPaint = Paint()
-      ..color = NexusColors.background
+      ..color = colors.background
       ..strokeWidth = 1.9
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(const Offset(231, 83), const Offset(231, 96), nostrilPaint);
@@ -770,12 +767,12 @@ class _SculptedPiggyPainter extends CustomPainter {
     canvas.drawCircle(
       const Offset(201, 69),
       3.6,
-      Paint()..color = NexusColors.background.withValues(alpha: 0.58),
+      Paint()..color = colors.background.withValues(alpha: 0.58),
     );
     canvas.drawCircle(
       const Offset(201, 69),
       2.5,
-      Paint()..color = NexusColors.textPrimary.withValues(alpha: 0.94),
+      Paint()..color = colors.textPrimary.withValues(alpha: 0.94),
     );
 
     // 10. Signature right-side live level indicator aligned with the readout.
@@ -784,7 +781,7 @@ class _SculptedPiggyPainter extends CustomPainter {
       Offset(_PiggyLayout.tickStartX, indicatorY),
       Offset(_PiggyLayout.tickEndX, indicatorY),
       Paint()
-        ..color = NexusColors.brightAccent.withValues(
+        ..color = colors.brightAccent.withValues(
           alpha: isCompleted ? 0.82 : 0.65,
         )
         ..strokeWidth = 1.2
@@ -793,7 +790,7 @@ class _SculptedPiggyPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(_PiggyLayout.tickStartX, indicatorY),
       isCompleted ? 2.8 : 2.2,
-      Paint()..color = NexusColors.brightAccent,
+      Paint()..color = colors.brightAccent,
     );
 
     canvas.restore();
@@ -842,7 +839,8 @@ class _SculptedPiggyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SculptedPiggyPainter oldDelegate) {
-    return oldDelegate.fillRatio != fillRatio ||
+    return oldDelegate.colors != colors ||
+        oldDelegate.fillRatio != fillRatio ||
         oldDelegate.wavePhase != wavePhase ||
         oldDelegate.waveAmplitude != waveAmplitude ||
         oldDelegate.coinProgress != coinProgress ||

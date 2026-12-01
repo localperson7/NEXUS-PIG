@@ -25,7 +25,7 @@ import 'package:nexus_pig/src/rust/api/savings.dart';
 import 'package:nexus_pig/src/rust/frb_generated.dart';
 import 'package:path/path.dart' as p;
 
-const _stage = 'ux05a_final';
+const _stage = 'stage06b1_final/regression/ux05a';
 const _engine = RustSavingsEngine();
 final _ratesAt = DateTime.utc(2027, 3, 10, 9);
 

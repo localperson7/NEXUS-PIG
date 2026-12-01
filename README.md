@@ -71,22 +71,24 @@ flutter test
 Снимки Stage 04 находятся в [docs/screenshots/stage04_final](docs/screenshots/stage04_final). Проверка снимков из корня проекта:
 
 ```bash
-flutter test --dart-define=SCREENSHOT_STAGE=stage04_final tool/capture_mobile_screenshots_test.dart
+flutter test tool/capture_mobile_screenshots_test.dart
 ```
 
 Сквозной тест Stage 05 создаёт цель на 1 000 UZS и сохраняет недельный план на 250 UZS за взнос. После пополнения на 400 UZS рекомендация составляет 200 UZS. После снятия 100 UZS она составляет 234 UZS. Перезапуск сохраняет операции и исходную версию плана. [Финальные снимки Stage 05](docs/screenshots/stage05_final)
 
 ```bash
-flutter test --update-goldens --dart-define=SCREENSHOT_STAGE=stage05_final tool/capture_planner_screenshots_test.dart
+flutter test tool/capture_planner_screenshots_test.dart
 ```
 
 **UX-05A.** Снять деньги можно в UZS, USD или EUR. Перед подтверждением видны введённая сумма, сумма списания в валюте цели, курс ЦБ, его источник и дата, а также остаток. Rust пересчитывает сумму один раз и отклоняет снятие больше накопленного. В журнале сохраняются исходная сумма и снимок курса, а отмена возвращает зафиксированную сумму. В Goal Studio убраны готовые примеры названий, а срок можно ввести вручную в формате `ДД.ММ.ГГГГ`, выбрать в календаре или кнопками «+3 мес», «+6 мес», «+1 год». [Снимки UX-05A](docs/screenshots/ux05a_final)
 
 ```bash
-flutter test --update-goldens tool/capture_ux05a_screenshots_test.dart
+flutter test tool/capture_ux05a_screenshots_test.dart
 ```
 
 **Stage 06A / 06B.** В «Истории» доступны поиск, фильтры, итоги по валютам и детали операций с сохранёнными курсами. В «Настройках» можно управлять оформлением и валютой отображения, обновлять курсы и сохранять JSON со своими записями. [Формат экспорта](docs/EXPORT_FORMAT.md) · [Снимки истории](docs/screenshots/stage06a_final) · [Снимки настроек](docs/screenshots/stage06b_final)
+
+**Stage 06B.1.** Раздел «Настройки → Оформление → Цветовая тема» переключает Emerald, Amethyst, Crimson, Ocean и Monochrome. Выбор сохраняется локально. Контрольные снимки предыдущих этапов сохранены как исторические, а тесты интерфейса на текущей палитре сверяются с обновлёнными эталонами в подкаталоге `regression`. [Снимки Theme Studio](docs/screenshots/stage06b1_final)
 
 ### 3. Сборка и запуск Linux Desktop-версии
 ```bash
@@ -117,5 +119,6 @@ flutter_rust_bridge_codegen generate
 - [x] **Stage 04** — Multi-Currency Studio: официальные курсы ЦБ РУз, рациональная конвертация, кросс-валютные пополнения и единый силуэт копилки (утверждён)
 - [x] **Stage 05** — Savings Planner: календарный график, версии плана и сравнение с фактическими накоплениями (ожидает приёмки владельцем)
 - [x] **Stage 06A** — History Studio (утверждён)
-- [x] **Stage 06B** — Settings Studio (ожидает приёмки владельцем)
+- [x] **Stage 06B** — Settings Studio (утверждён)
+- [x] **Stage 06B.1** — Theme Studio (ожидает приёмки владельцем)
 - [ ] **Stage 07** — Финальная интеграция и подготовка релиза

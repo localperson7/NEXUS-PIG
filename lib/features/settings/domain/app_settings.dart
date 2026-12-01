@@ -1,14 +1,18 @@
+import 'package:nexus_pig/core/theme/nexus_theme_id.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
 /// User interface preferences. They never touch goals, the ledger, exchange
 /// rate snapshots or planner baselines.
 class AppSettings {
   const AppSettings({
+    this.colorTheme = NexusThemeId.emerald,
     this.decorativeAnimations = true,
     this.reduceMotion = false,
     this.haptics = true,
     this.displayCurrency,
   });
+
+  final NexusThemeId colorTheme;
 
   /// Piggy fills, entrances and number tweens.
   final bool decorativeAnimations;
@@ -22,6 +26,7 @@ class AppSettings {
   /// Preferred display currency, or null to show each goal in its own.
   final CurrencyDto? displayCurrency;
 
+  static const String colorThemeKey = 'color_theme';
   static const String decorativeAnimationsKey = 'decorative_animations';
   static const String reduceMotionKey = 'reduce_motion';
   static const String hapticsKey = 'haptics';
@@ -35,6 +40,7 @@ class AppSettings {
       _ => fallback,
     };
     return AppSettings(
+      colorTheme: NexusThemeId.fromStorage(values[colorThemeKey]),
       decorativeAnimations: flag(decorativeAnimationsKey, true),
       reduceMotion: flag(reduceMotionKey, false),
       haptics: flag(hapticsKey, true),
@@ -57,6 +63,7 @@ class AppSettings {
 
   /// Portable preferences included in the export.
   Map<String, Object> toJson() => {
+    colorThemeKey: colorTheme.storageId,
     decorativeAnimationsKey: decorativeAnimations,
     reduceMotionKey: reduceMotion,
     hapticsKey: haptics,

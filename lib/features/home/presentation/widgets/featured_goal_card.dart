@@ -7,7 +7,8 @@ import 'package:nexus_pig/core/theme/nexus_typography.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/goal_artwork_slot.dart';
 import 'package:nexus_pig/features/home/domain/savings_models.dart';
-import 'package:nexus_pig/src/rust/api/savings.dart' show ConvertedGoalDisplayDto;
+import 'package:nexus_pig/src/rust/api/savings.dart'
+    show ConvertedGoalDisplayDto;
 
 /// Refined graphite Featured Goal section supporting persisted user goals
 /// (normal, completed 100%, and overfunded >100%) as well as isolated demo
@@ -85,22 +86,22 @@ class FeaturedGoalCard extends StatelessWidget {
     if (progress.isOverfunded) {
       leftMetricLabel = 'Сверх цели';
       leftMetricValue = '$approxPrefix+$overfundedText';
-      leftMetricColor = NexusColors.primary;
+      leftMetricColor = context.nexusColors.primary;
     } else if (progress.isCompleted) {
       leftMetricLabel = 'Статус';
       leftMetricValue = 'Цель достигнута';
-      leftMetricColor = NexusColors.primary;
+      leftMetricColor = context.nexusColors.primary;
     } else {
       leftMetricLabel = 'Осталось';
       leftMetricValue = '$approxPrefix$remainingText';
-      leftMetricColor = NexusColors.textPrimary;
+      leftMetricColor = context.nexusColors.textPrimary;
     }
 
     final Widget rightMetaWidget;
     if (goal.isDemo) {
       rightMetaWidget = Text(
         '$goalCountLabel · Демо',
-        style: NexusTypography.monoMeta,
+        style: context.nexusType.monoMeta,
         maxLines: 1,
       );
     } else if (onSeeAllTap != null) {
@@ -111,8 +112,8 @@ class FeaturedGoalCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           child: Text(
             goalCount > 1 ? 'Все цели ($goalCount) ›' : '$goalCountLabel ›',
-            style: NexusTypography.monoMeta.copyWith(
-              color: NexusColors.textSecondary,
+            style: context.nexusType.monoMeta.copyWith(
+              color: context.nexusColors.textSecondary,
             ),
             maxLines: 1,
           ),
@@ -121,7 +122,7 @@ class FeaturedGoalCard extends StatelessWidget {
     } else {
       rightMetaWidget = Text(
         goalCountLabel,
-        style: NexusTypography.monoMeta,
+        style: context.nexusType.monoMeta,
         maxLines: 1,
       );
     }
@@ -130,9 +131,9 @@ class FeaturedGoalCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(NexusSpacing.lg),
       decoration: BoxDecoration(
-        color: NexusColors.surface,
+        color: context.nexusColors.surface,
         borderRadius: NexusRadii.borderMd,
-        border: Border.all(color: NexusColors.hairline),
+        border: Border.all(color: context.nexusColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,17 +160,17 @@ class FeaturedGoalCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             goal.title,
-                            style: NexusTypography.titleMedium,
+                            style: context.nexusType.titleMedium,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (onEditTap != null) ...<Widget>[
                           const SizedBox(width: NexusSpacing.xs),
-                          const Icon(
+                          Icon(
                             Icons.edit_outlined,
                             size: 15,
-                            color: NexusColors.textMuted,
+                            color: context.nexusColors.textMuted,
                           ),
                         ],
                       ],
@@ -182,7 +183,7 @@ class FeaturedGoalCard extends StatelessWidget {
                         deadline != null
                             ? '$approxPrefixЦель $targetText · до ${MoneyFormatter.formatDeadlineRu(deadline!)}'
                             : '$approxPrefixЦель $targetText',
-                        style: NexusTypography.bodySmall,
+                        style: context.nexusType.bodySmall,
                         maxLines: 1,
                       ),
                     ),
@@ -191,10 +192,7 @@ class FeaturedGoalCard extends StatelessWidget {
                       children: <Widget>[
                         Expanded(
                           child: TweenAnimationBuilder<double>(
-                            tween: Tween<double>(
-                              begin: 0,
-                              end: progressRatio,
-                            ),
+                            tween: Tween<double>(begin: 0, end: progressRatio),
                             duration: fillDuration,
                             curve: NexusMotion.curve,
                             builder: (context, animatedValue, _) {
@@ -205,7 +203,9 @@ class FeaturedGoalCard extends StatelessWidget {
                                   child: Stack(
                                     children: <Widget>[
                                       Container(
-                                        color: NexusColors.surfaceHighlight,
+                                        color: context
+                                            .nexusColors
+                                            .surfaceHighlight,
                                       ),
                                       FractionallySizedBox(
                                         widthFactor: animatedValue.clamp(
@@ -213,10 +213,9 @@ class FeaturedGoalCard extends StatelessWidget {
                                           1.0,
                                         ),
                                         child: Container(
-                                          decoration: const BoxDecoration(
-                                            borderRadius:
-                                                NexusRadii.borderPill,
-                                            color: NexusColors.primary,
+                                          decoration: BoxDecoration(
+                                            borderRadius: NexusRadii.borderPill,
+                                            color: context.nexusColors.primary,
                                           ),
                                         ),
                                       ),
@@ -230,7 +229,7 @@ class FeaturedGoalCard extends StatelessWidget {
                         const SizedBox(width: 10),
                         Text(
                           progressLabel,
-                          style: NexusTypography.monoAccent,
+                          style: context.nexusType.monoAccent,
                         ),
                       ],
                     ),
@@ -251,14 +250,14 @@ class FeaturedGoalCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(leftMetricLabel, style: NexusTypography.caption),
+                    Text(leftMetricLabel, style: context.nexusType.caption),
                     const SizedBox(height: 2),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
                         leftMetricValue,
-                        style: NexusTypography.numericSmall.copyWith(
+                        style: context.nexusType.numericSmall.copyWith(
                           color: leftMetricColor,
                         ),
                         maxLines: 1,
@@ -272,15 +271,15 @@ class FeaturedGoalCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    const Text('Расчёт', style: NexusTypography.caption),
+                    Text('Расчёт', style: context.nexusType.caption),
                     const SizedBox(height: 2),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerRight,
                       child: Text(
                         'Rust core v$engineVersion',
-                        style: NexusTypography.monoMeta.copyWith(
-                          color: NexusColors.textSecondary,
+                        style: context.nexusType.monoMeta.copyWith(
+                          color: context.nexusColors.textSecondary,
                         ),
                         maxLines: 1,
                       ),
@@ -301,10 +300,10 @@ class FeaturedGoalCard extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            const Flexible(
+            Flexible(
               child: Text(
                 'Активная цель',
-                style: NexusTypography.sectionLabel,
+                style: context.nexusType.sectionLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

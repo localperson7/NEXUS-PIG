@@ -186,11 +186,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       HomeHeader(onSettingsTap: widget.onSettingsTap),
-                      const Expanded(
+                      Expanded(
                         child: Center(
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: NexusColors.primary,
+                            color: context.nexusColors.primary,
                           ),
                         ),
                       ),
@@ -245,11 +245,11 @@ class _HomeScreenState extends State<HomeScreen> {
             children: <Widget>[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const <Widget>[
+                children: <Widget>[
                   Flexible(
                     child: Text(
                       'Ваши накопления',
-                      style: NexusTypography.bodySmall,
+                      style: context.nexusType.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -258,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Flexible(
                     child: Text(
                       '0 целей',
-                      style: NexusTypography.monoMeta,
+                      style: context.nexusType.monoMeta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -266,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: NexusSpacing.sm),
-              const Text(
+              Text(
                 'Создайте первую цель',
                 style: TextStyle(
                   fontFamily: NexusTypography.sansFamily,
@@ -274,13 +274,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   fontWeight: FontWeight.w500,
                   height: 1.15,
                   letterSpacing: -0.6,
-                  color: NexusColors.textPrimary,
+                  color: context.nexusColors.textPrimary,
                 ),
               ),
               const SizedBox(height: NexusSpacing.sm),
-              const Text(
+              Text(
                 'Укажите желаемую покупку, сумму и валюту — копилка покажет путь к цели',
-                style: NexusTypography.bodyMedium,
+                style: context.nexusType.bodyMedium,
               ),
             ],
           ),
@@ -318,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                foregroundColor: NexusColors.textSecondary,
+                foregroundColor: context.nexusColors.textSecondary,
               ),
               child: const FittedBox(
                 fit: BoxFit.scaleDown,
@@ -375,9 +375,9 @@ class _HomeScreenState extends State<HomeScreen> {
             vertical: NexusSpacing.sm,
           ),
           decoration: BoxDecoration(
-            color: NexusColors.surface,
+            color: context.nexusColors.surface,
             borderRadius: const BorderRadius.all(Radius.circular(12)),
-            border: Border.all(color: NexusColors.hairline),
+            border: Border.all(color: context.nexusColors.hairline),
           ),
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -385,9 +385,9 @@ class _HomeScreenState extends State<HomeScreen> {
             spacing: NexusSpacing.sm,
             runSpacing: NexusSpacing.xs,
             children: <Widget>[
-              const Text(
+              Text(
                 'Демо-предпросмотр · Не сохранено',
-                style: NexusTypography.monoMeta,
+                style: context.nexusType.monoMeta,
               ),
               Wrap(
                 spacing: 4,
@@ -398,7 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 36),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      foregroundColor: NexusColors.primary,
+                      foregroundColor: context.nexusColors.primary,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: const Text(
@@ -415,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 36),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
-                      foregroundColor: NexusColors.textSecondary,
+                      foregroundColor: context.nexusColors.textSecondary,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: const Text(
@@ -439,12 +439,12 @@ class _HomeScreenState extends State<HomeScreen> {
           topLeftLabel: 'Всего накоплено',
           topRightWidget: Text(
             'Демо · $currencyCode',
-            style: NexusTypography.monoMeta,
+            style: context.nexusType.monoMeta,
             maxLines: 1,
           ),
           amountChild: Text(
             savedNumber,
-            style: NexusTypography.displayAmount,
+            style: context.nexusType.displayAmount,
             maxLines: 1,
           ),
           currencyCode: currencyCode,
@@ -598,7 +598,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   minorUnits: effectiveSavedMinor,
                   currency: effectiveDisplayCurrency,
                   prefix: approxPrefix,
-                  style: NexusTypography.displayAmount,
+                  style: context.nexusType.displayAmount,
                 ),
                 currencyCode: currencyCode,
                 subtitle: heroSubtitle,
@@ -701,7 +701,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: TextButton.icon(
               key: const ValueKey('home-open-planner'),
               style: TextButton.styleFrom(
-                foregroundColor: NexusColors.textSecondary,
+                foregroundColor: context.nexusColors.textSecondary,
                 minimumSize: const Size(48, 48),
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
@@ -746,7 +746,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(
               child: Text(
                 topLeftLabel,
-                style: NexusTypography.bodySmall,
+                style: context.nexusType.bodySmall,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -770,7 +770,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width: NexusSpacing.sm),
                 Text(
                   currencyCode,
-                  style: NexusTypography.currencyTag,
+                  style: context.nexusType.currencyTag,
                   maxLines: 1,
                 ),
               ],
@@ -784,10 +784,10 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Text(
             subtitle,
             style: highlightSubtitle
-                ? NexusTypography.numericSmall.copyWith(
-                    color: NexusColors.primary,
+                ? context.nexusType.numericSmall.copyWith(
+                    color: context.nexusColors.primary,
                   )
-                : NexusTypography.bodySmall,
+                : context.nexusType.bodySmall,
             maxLines: 1,
           ),
         ),
@@ -799,28 +799,31 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 1),
           child: Icon(
             Icons.lock_outline_rounded,
             size: 14,
-            color: NexusColors.textMuted,
+            color: context.nexusColors.textMuted,
           ),
         ),
         const SizedBox(width: NexusSpacing.sm),
         Expanded(
           child: Text(
             'Локальный виртуальный трекер · Данные хранятся только на устройстве',
-            style: NexusTypography.caption.copyWith(fontSize: 12, height: 1.35),
+            style: context.nexusType.caption.copyWith(
+              fontSize: 12,
+              height: 1.35,
+            ),
           ),
         ),
       ],
     );
   }
 
-  static final ButtonStyle _primaryCtaStyle = FilledButton.styleFrom(
-    backgroundColor: NexusColors.ctaBackground,
-    foregroundColor: NexusColors.ctaForeground,
+  ButtonStyle get _primaryCtaStyle => FilledButton.styleFrom(
+    backgroundColor: context.nexusColors.ctaBackground,
+    foregroundColor: context.nexusColors.ctaForeground,
     minimumSize: const Size(double.infinity, 50),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -833,11 +836,11 @@ class _HomeScreenState extends State<HomeScreen> {
     elevation: 0,
   );
 
-  static final ButtonStyle _secondaryCtaStyle = OutlinedButton.styleFrom(
-    backgroundColor: NexusColors.surface,
-    foregroundColor: NexusColors.textPrimary,
+  ButtonStyle get _secondaryCtaStyle => OutlinedButton.styleFrom(
+    backgroundColor: context.nexusColors.surface,
+    foregroundColor: context.nexusColors.textPrimary,
     minimumSize: const Size(double.infinity, 44),
-    side: const BorderSide(color: NexusColors.hairline),
+    side: BorderSide(color: context.nexusColors.hairline),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(12)),
     ),

@@ -27,7 +27,7 @@ Future<void> showTransactionDetailSheet({
     sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
         : null,
-    backgroundColor: NexusColors.elevatedSurface,
+    backgroundColor: context.nexusColors.elevatedSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -72,15 +72,15 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
           ? AnimationStyle.noAnimation
           : null,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: NexusColors.elevatedSurface,
-        title: const Text(
+        backgroundColor: context.nexusColors.elevatedSurface,
+        title: Text(
           'Отменить операцию?',
-          style: NexusTypography.headlineMedium,
+          style: context.nexusType.headlineMedium,
         ),
         content: Text(
           'В журнал добавится обратная запись на $amount. '
           'Исходная операция останется в истории.',
-          style: NexusTypography.bodyMedium,
+          style: context.nexusType.bodyMedium,
         ),
         actions: <Widget>[
           TextButton(
@@ -159,13 +159,13 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: NexusColors.textMuted.withValues(alpha: 0.45),
+                color: context.nexusColors.textMuted.withValues(alpha: 0.45),
                 borderRadius: NexusRadii.borderPill,
               ),
             ),
           ),
           const SizedBox(height: NexusSpacing.lg),
-          Text(entry.typeLabel, style: NexusTypography.sectionLabel),
+          Text(entry.typeLabel, style: context.nexusType.sectionLabel),
           const SizedBox(height: NexusSpacing.xs),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -173,26 +173,26 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
             child: Text(
               signed,
               key: const ValueKey<String>('history-detail-amount'),
-              style: NexusTypography.displayAmount.copyWith(
+              style: context.nexusType.displayAmount.copyWith(
                 fontSize: 34,
                 color: entry.isReversed
-                    ? NexusColors.textSecondary
-                    : NexusColors.textPrimary,
+                    ? context.nexusColors.textSecondary
+                    : context.nexusColors.textPrimary,
               ),
             ),
           ),
           const SizedBox(height: NexusSpacing.xs),
           Text(
             _statusLine(entry),
-            style: NexusTypography.bodySmall.copyWith(
+            style: context.nexusType.bodySmall.copyWith(
               color: entry.isReversed || entry.isReversal
-                  ? NexusColors.textSecondary
-                  : NexusColors.primary,
+                  ? context.nexusColors.textSecondary
+                  : context.nexusColors.primary,
             ),
           ),
           if (tx.isCrossCurrency) ...[
             const SizedBox(height: NexusSpacing.xl),
-            const Text('Конвертация', style: NexusTypography.sectionLabel),
+            Text('Конвертация', style: context.nexusType.sectionLabel),
             const SizedBox(height: NexusSpacing.sm),
             _Detail(
               label: 'Исходная сумма',
@@ -229,13 +229,13 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
             const SizedBox(height: NexusSpacing.xs),
             Text(
               'Исторический курс сохранён вместе с операцией',
-              style: NexusTypography.caption.copyWith(
-                color: NexusColors.textSecondary,
+              style: context.nexusType.caption.copyWith(
+                color: context.nexusColors.textSecondary,
               ),
             ),
           ],
           const SizedBox(height: NexusSpacing.xl),
-          const Text('Операция', style: NexusTypography.sectionLabel),
+          Text('Операция', style: context.nexusType.sectionLabel),
           const SizedBox(height: NexusSpacing.sm),
           _Detail(
             label: 'Цель',
@@ -271,10 +271,7 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
             expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
                 ? AnimationStyle.noAnimation
                 : null,
-            title: const Text(
-              'Данные записи',
-              style: NexusTypography.bodySmall,
-            ),
+            title: Text('Данные записи', style: context.nexusType.bodySmall),
             children: [
               _Detail(
                 label: 'Время UTC',
@@ -287,8 +284,8 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
             const SizedBox(height: NexusSpacing.md),
             Text(
               _error!,
-              style: NexusTypography.bodySmall.copyWith(
-                color: NexusColors.error,
+              style: context.nexusType.bodySmall.copyWith(
+                color: context.nexusColors.error,
               ),
             ),
           ],
@@ -298,8 +295,8 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
               key: const ValueKey<String>('history-reverse'),
               onPressed: _reversing ? null : _reverse,
               style: OutlinedButton.styleFrom(
-                foregroundColor: NexusColors.textPrimary,
-                side: const BorderSide(color: NexusColors.hairline),
+                foregroundColor: context.nexusColors.textPrimary,
+                side: BorderSide(color: context.nexusColors.hairline),
                 minimumSize: const Size(double.infinity, 48),
                 shape: const RoundedRectangleBorder(
                   borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -366,13 +363,13 @@ class _Detail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelText = Text(label, style: NexusTypography.bodySmall);
+    final labelText = Text(label, style: context.nexusType.bodySmall);
     final valueText = Text(
       value,
       textAlign: preferFullWidth ? TextAlign.start : TextAlign.end,
-      style: (mono ? NexusTypography.monoMeta : NexusTypography.bodySmall)
+      style: (mono ? context.nexusType.monoMeta : context.nexusType.bodySmall)
           .copyWith(
-            color: NexusColors.textPrimary,
+            color: context.nexusColors.textPrimary,
             fontWeight: emphasize ? FontWeight.w600 : null,
             fontFeatures: NexusTypography.tabularFeatures,
           ),
@@ -405,15 +402,13 @@ class _IdRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
     children: <Widget>[
-      const Flexible(
-        child: Text('ID операции', style: NexusTypography.bodySmall),
-      ),
+      Flexible(child: Text('ID операции', style: context.nexusType.bodySmall)),
       const SizedBox(width: NexusSpacing.md),
       Expanded(
         child: SelectableText(
           id,
           textAlign: TextAlign.right,
-          style: NexusTypography.monoMeta.copyWith(fontSize: 11),
+          style: context.nexusType.monoMeta.copyWith(fontSize: 11),
         ),
       ),
       IconButton(
@@ -425,10 +420,10 @@ class _IdRow extends StatelessWidget {
                 ?.showSnackBar(const SnackBar(content: Text('ID скопирован')));
           }
         },
-        icon: const Icon(
+        icon: Icon(
           Icons.copy_rounded,
           size: 16,
-          color: NexusColors.textSecondary,
+          color: context.nexusColors.textSecondary,
         ),
       ),
     ],

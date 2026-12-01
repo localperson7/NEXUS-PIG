@@ -59,16 +59,16 @@ class _SavingsTrajectoryState extends State<SavingsTrajectory> {
       key: const ValueKey('planner-trajectory'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Wrap(
+        Wrap(
           spacing: 20,
           runSpacing: 6,
           children: [
             _LegendItem(
               'По плану',
-              color: NexusColors.textSecondary,
+              color: context.nexusColors.textSecondary,
               dashed: true,
             ),
-            _LegendItem('По операциям', color: NexusColors.primary),
+            _LegendItem('По операциям', color: context.nexusColors.primary),
           ],
         ),
         const SizedBox(height: 8),
@@ -96,6 +96,7 @@ class _SavingsTrajectoryState extends State<SavingsTrajectory> {
                 child: CustomPaint(
                   size: const Size(double.infinity, 132),
                   painter: _TrajectoryPainter(
+                    colors: context.nexusColors,
                     planned: progress.planned,
                     actual: progress.actual,
                     today: today,
@@ -144,17 +145,17 @@ class _SavingsTrajectoryState extends State<SavingsTrajectory> {
                     Text(
                       'На ${MoneyFormatter.formatDeadlineRu(plannerDateFromCode(focus))}',
                       textAlign: TextAlign.center,
-                      style: NexusTypography.numericSmall,
+                      style: context.nexusType.numericSmall,
                     ),
                     if (formatAmount(planAtFocus) case final value?)
                       _PointValue('План', value),
                     if (formatAmount(actualAtFocus) case final value?)
                       _PointValue('Факт', value),
                     if (actualAtFocus == null && planAtFocus == null)
-                      const Text(
+                      Text(
                         'На эту дату нет точки графика',
                         textAlign: TextAlign.center,
-                        style: NexusTypography.bodySmall,
+                        style: context.nexusType.bodySmall,
                       ),
                   ],
                 ),
@@ -185,7 +186,7 @@ class _PointValue extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     '$label · $value',
     textAlign: TextAlign.center,
-    style: NexusTypography.bodySmall,
+    style: context.nexusType.bodySmall,
   );
 }
 
@@ -207,7 +208,7 @@ class _LegendItem extends StatelessWidget {
       ] else
         Container(width: 16, height: 2, color: color),
       const SizedBox(width: 8),
-      Text(label, style: NexusTypography.bodySmall),
+      Text(label, style: context.nexusType.bodySmall),
     ],
   );
 }
@@ -225,10 +226,10 @@ class _DateMarker extends StatelessWidget {
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start,
     children: [
-      Text(label, style: NexusTypography.bodySmall),
+      Text(label, style: context.nexusType.bodySmall),
       Text(
         MoneyFormatter.formatDeadlineRu(date),
-        style: NexusTypography.numericSmall,
+        style: context.nexusType.numericSmall,
       ),
     ],
   );
@@ -252,6 +253,7 @@ class _TimeScale {
 
 class _TrajectoryPainter extends CustomPainter {
   const _TrajectoryPainter({
+    required this.colors,
     required this.planned,
     required this.actual,
     required this.today,
@@ -262,6 +264,7 @@ class _TrajectoryPainter extends CustomPainter {
     required this.scale,
   });
 
+  final NexusColors colors;
   final List<PlannerPointDto> planned;
   final List<PlannerPointDto> actual;
   final int today;
@@ -289,7 +292,7 @@ class _TrajectoryPainter extends CustomPainter {
         plot.bottom - (amount / maxAmount).clamp(0.0, 1.0) * plot.height;
     Offset offset(PlannerPointDto point) =>
         Offset(x(point.date), y(point.amountMinor));
-    final guide = Paint()..color = NexusColors.hairline;
+    final guide = Paint()..color = colors.hairline;
     for (var step = 0; step < 3; step++) {
       final ordinate = plot.top + step * plot.height / 2;
       canvas.drawLine(
@@ -301,7 +304,7 @@ class _TrajectoryPainter extends CustomPainter {
     final todayX = x(today);
     final deadlineX = x(deadline);
     final neutral = Paint()
-      ..color = NexusColors.textSecondary.withValues(alpha: 0.55);
+      ..color = colors.textSecondary.withValues(alpha: 0.55);
     _drawDashes(
       canvas,
       Path()
@@ -323,11 +326,11 @@ class _TrajectoryPainter extends CustomPainter {
       );
     }
     final planBrush = Paint()
-      ..color = NexusColors.textSecondary
+      ..color = colors.textSecondary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
     final actualBrush = Paint()
-      ..color = NexusColors.primary
+      ..color = colors.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     _drawDashes(canvas, _stepPath(planned.map(offset)), planBrush);
@@ -340,14 +343,14 @@ class _TrajectoryPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(x(focus), y(amount)),
         4,
-        Paint()..color = NexusColors.textSecondary,
+        Paint()..color = colors.textSecondary,
       );
     }
     if (actualAtFocus case final amount?) {
       canvas.drawCircle(
         Offset(x(focus), y(amount)),
         3,
-        Paint()..color = NexusColors.primary,
+        Paint()..color = colors.primary,
       );
     }
   }
@@ -380,6 +383,7 @@ class _TrajectoryPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TrajectoryPainter oldDelegate) =>
+      oldDelegate.colors != colors ||
       oldDelegate.planned != planned ||
       oldDelegate.actual != actual ||
       oldDelegate.today != today ||

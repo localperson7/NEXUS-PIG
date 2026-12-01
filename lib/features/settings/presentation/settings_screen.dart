@@ -10,6 +10,7 @@ import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/settings/data/data_export_service.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
+import 'package:nexus_pig/features/settings/presentation/theme_preference_tile.dart';
 import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 import 'package:path/path.dart' as p;
@@ -72,14 +73,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? AnimationStyle.noAnimation
               : null,
           builder: (dialogContext) => AlertDialog(
-            backgroundColor: NexusColors.elevatedSurface,
-            title: const Text(
+            backgroundColor: context.nexusColors.elevatedSurface,
+            title: Text(
               'Файл уже существует',
-              style: NexusTypography.headlineMedium,
+              style: context.nexusType.headlineMedium,
             ),
             content: Text(
               'Заменить «${p.basename(path)}» новым экспортом?',
-              style: NexusTypography.bodyMedium,
+              style: context.nexusType.bodyMedium,
             ),
             actions: <Widget>[
               TextButton(
@@ -154,10 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   NexusSpacing.xxxl,
                 ),
                 children: <Widget>[
-                  const Text(
-                    'Настройки',
-                    style: NexusTypography.headlineMedium,
-                  ),
+                  Text('Настройки', style: context.nexusType.headlineMedium),
 
                   if (widget.settings.error != null) ...[
                     const SizedBox(height: NexusSpacing.md),
@@ -165,13 +163,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       liveRegion: true,
                       child: Text(
                         widget.settings.error!,
-                        style: NexusTypography.bodyMedium,
+                        style: context.nexusType.bodyMedium,
                       ),
                     ),
                   ],
-                  const _SectionLabel('Интерфейс'),
+                  const _SectionLabel('Оформление'),
                   _Group(
                     children: <Widget>[
+                      ThemePreferenceTile(settings: widget.settings),
                       _SwitchRow(
                         key: const ValueKey<String>('settings-animations'),
                         title: 'Декоративные анимации',
@@ -215,7 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'Главная показывает суммы в валюте цели'
                         : 'Для сумм на главной. Если курс недоступен, '
                               'используется валюта цели',
-                    style: NexusTypography.bodySmall,
+                    style: context.nexusType.bodySmall,
                   ),
                   const _SectionLabel('Курсы валют'),
                   _RatesSection(rates: rates),
@@ -257,7 +256,7 @@ class _SectionLabel extends StatelessWidget {
     ),
     child: Semantics(
       header: true,
-      child: Text(text, style: NexusTypography.sectionLabel),
+      child: Text(text, style: context.nexusType.sectionLabel),
     ),
   );
 }
@@ -270,20 +269,20 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: NexusColors.surface,
+    color: context.nexusColors.surface,
     shape: RoundedRectangleBorder(
       borderRadius: NexusRadii.borderMd,
-      side: const BorderSide(color: NexusColors.hairline),
+      side: BorderSide(color: context.nexusColors.hairline),
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(
       children: <Widget>[
         for (var i = 0; i < children.length; i++) ...[
           if (i > 0)
-            const Divider(
+            Divider(
               height: 1,
               indent: NexusSpacing.lg,
-              color: NexusColors.hairline,
+              color: context.nexusColors.hairline,
             ),
           children[i],
         ],
@@ -311,19 +310,19 @@ class _SwitchRow extends StatelessWidget {
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     title: Text(
       title,
-      style: NexusTypography.bodyMedium.copyWith(
+      style: context.nexusType.bodyMedium.copyWith(
         color: onChanged == null
-            ? NexusColors.textSecondary
-            : NexusColors.textPrimary,
+            ? context.nexusColors.textSecondary
+            : context.nexusColors.textPrimary,
       ),
     ),
-    subtitle: Text(subtitle, style: NexusTypography.bodySmall),
+    subtitle: Text(subtitle, style: context.nexusType.bodySmall),
     value: value,
     onChanged: onChanged,
-    activeThumbColor: NexusColors.ctaForeground,
-    activeTrackColor: NexusColors.primary,
-    inactiveThumbColor: NexusColors.textSecondary,
-    inactiveTrackColor: NexusColors.surfaceHighlight,
+    activeThumbColor: context.nexusColors.ctaForeground,
+    activeTrackColor: context.nexusColors.primary,
+    inactiveThumbColor: context.nexusColors.textSecondary,
+    inactiveTrackColor: context.nexusColors.surfaceHighlight,
   );
 }
 
@@ -342,10 +341,10 @@ class _CurrencyChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: NexusColors.surface,
+    color: context.nexusColors.surface,
     shape: RoundedRectangleBorder(
       borderRadius: NexusRadii.borderMd,
-      side: const BorderSide(color: NexusColors.hairline),
+      side: BorderSide(color: context.nexusColors.hairline),
     ),
     child: Padding(
       padding: const EdgeInsets.all(4),
@@ -372,7 +371,7 @@ class _CurrencyChoice extends StatelessWidget {
                     child: Ink(
                       decoration: BoxDecoration(
                         color: currency == selected
-                            ? NexusColors.surfaceHighlight
+                            ? context.nexusColors.surfaceHighlight
                             : null,
                         borderRadius: NexusRadii.borderSm,
                       ),
@@ -388,10 +387,10 @@ class _CurrencyChoice extends StatelessWidget {
                           child: Text(
                             label,
                             textAlign: TextAlign.center,
-                            style: NexusTypography.bodySmall.copyWith(
+                            style: context.nexusType.bodySmall.copyWith(
                               color: currency == selected
-                                  ? NexusColors.textPrimary
-                                  : NexusColors.textSecondary,
+                                  ? context.nexusColors.textPrimary
+                                  : context.nexusColors.textSecondary,
                               fontWeight: currency == selected
                                   ? FontWeight.w600
                                   : FontWeight.w400,
@@ -458,8 +457,8 @@ class _RatesSection extends StatelessWidget {
               ? null
               : () => unawaited(rates.refreshRates()),
           style: OutlinedButton.styleFrom(
-            foregroundColor: NexusColors.textPrimary,
-            side: const BorderSide(color: NexusColors.hairline),
+            foregroundColor: context.nexusColors.textPrimary,
+            side: BorderSide(color: context.nexusColors.hairline),
             minimumSize: const Size(double.infinity, 48),
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -482,7 +481,7 @@ class _RatesSection extends StatelessWidget {
               rates.hasAnyCachedRates
                   ? rates.lastError!
                   : 'Обновление не удалось. Курсов пока нет',
-              style: NexusTypography.bodySmall,
+              style: context.nexusType.bodySmall,
             ),
           ),
         ],
@@ -508,11 +507,13 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stackLabels = MediaQuery.textScalerOf(context).scale(13) > 17;
-    final title = Text(label, style: NexusTypography.bodySmall);
+    final title = Text(label, style: context.nexusType.bodySmall);
     final content = Text(
       value,
       textAlign: stackLabels ? TextAlign.start : TextAlign.end,
-      style: NexusTypography.bodySmall.copyWith(color: NexusColors.textPrimary),
+      style: context.nexusType.bodySmall.copyWith(
+        color: context.nexusColors.textPrimary,
+      ),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -543,25 +544,25 @@ class _PrivacyNotes extends StatelessWidget {
   const _PrivacyNotes();
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
         'Цели, операции и планы хранятся на этом устройстве. '
         'Пополнения и снятия вы записываете вручную.',
-        style: NexusTypography.bodyMedium,
+        style: context.nexusType.bodyMedium,
       ),
       SizedBox(height: 8),
       Text(
         'NEXUS PIG не подключается к банковским счетам, '
         'не хранит и не переводит деньги.',
-        style: NexusTypography.bodyMedium,
+        style: context.nexusType.bodyMedium,
       ),
       SizedBox(height: 8),
       Text(
         'Для обновления курсов приложение обращается к Центральному '
         'банку Узбекистана. Запрос не содержит ваших финансовых записей.',
-        style: NexusTypography.bodyMedium,
+        style: context.nexusType.bodyMedium,
       ),
     ],
   );
@@ -590,10 +591,10 @@ class _ExportBlock extends StatelessWidget {
           key: const ValueKey<String>('settings-export'),
           onPressed: available && !working ? onExport : null,
           style: FilledButton.styleFrom(
-            backgroundColor: NexusColors.ctaBackground,
-            foregroundColor: NexusColors.ctaForeground,
-            disabledBackgroundColor: NexusColors.surfaceHighlight,
-            disabledForegroundColor: NexusColors.textMuted,
+            backgroundColor: context.nexusColors.ctaBackground,
+            foregroundColor: context.nexusColors.ctaForeground,
+            disabledBackgroundColor: context.nexusColors.surfaceHighlight,
+            disabledForegroundColor: context.nexusColors.textMuted,
             minimumSize: const Size(double.infinity, 48),
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.all(Radius.circular(12)),
@@ -619,7 +620,7 @@ class _ExportBlock extends StatelessWidget {
               ? 'Файл содержит цели, операции с историческими курсами, версии '
                     'планов и настройки. Фотографии целей не входят.'
               : 'Выбор места сохранения доступен в настольной версии',
-          style: NexusTypography.bodySmall,
+          style: context.nexusType.bodySmall,
         ),
         if (message != null) ...[
           const SizedBox(height: NexusSpacing.sm),
@@ -628,10 +629,10 @@ class _ExportBlock extends StatelessWidget {
             child: Text(
               message!,
               key: const ValueKey<String>('settings-export-message'),
-              style: NexusTypography.bodySmall.copyWith(
+              style: context.nexusType.bodySmall.copyWith(
                 color: state == _ExportState.failed
-                    ? NexusColors.textPrimary
-                    : NexusColors.primary,
+                    ? context.nexusColors.textPrimary
+                    : context.nexusColors.primary,
               ),
             ),
           ),
@@ -662,10 +663,10 @@ class _AboutSection extends StatelessWidget {
         ],
       ),
       const SizedBox(height: NexusSpacing.sm),
-      const Text(
+      Text(
         'Независимая копилка с локальным хранением. Курсы предоставляет '
         'Центральный банк Узбекистана.',
-        style: NexusTypography.bodyMedium,
+        style: context.nexusType.bodyMedium,
       ),
       const SizedBox(height: 8),
       Align(

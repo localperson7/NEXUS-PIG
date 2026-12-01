@@ -43,9 +43,9 @@ class DisplayCurrencySelector extends StatelessWidget {
           bottom: 6,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: NexusColors.surface,
+              color: context.nexusColors.surface,
               borderRadius: const BorderRadius.all(Radius.circular(9)),
-              border: Border.all(color: NexusColors.hairline),
+              border: Border.all(color: context.nexusColors.hairline),
             ),
           ),
         ),
@@ -91,7 +91,7 @@ class DisplayCurrencySelector extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? NexusColors.surfaceHighlight
+                                ? context.nexusColors.surfaceHighlight
                                 : Colors.transparent,
                             borderRadius: const BorderRadius.all(
                               Radius.circular(7),
@@ -105,8 +105,8 @@ class DisplayCurrencySelector extends StatelessWidget {
                                 Container(
                                   width: 4,
                                   height: 4,
-                                  decoration: const BoxDecoration(
-                                    color: NexusColors.primary,
+                                  decoration: BoxDecoration(
+                                    color: context.nexusColors.primary,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -114,14 +114,14 @@ class DisplayCurrencySelector extends StatelessWidget {
                               ],
                               Text(
                                 code,
-                                style: NexusTypography.monoMeta.copyWith(
+                                style: context.nexusType.monoMeta.copyWith(
                                   fontSize: 11,
                                   fontWeight: isSelected
                                       ? FontWeight.w500
                                       : FontWeight.w400,
                                   color: isSelected
-                                      ? NexusColors.textPrimary
-                                      : NexusColors.textMuted,
+                                      ? context.nexusColors.textPrimary
+                                      : context.nexusColors.textMuted,
                                 ),
                               ),
                             ],
