@@ -30,50 +30,56 @@ class SqliteHistoryRepository {
     HistoryFilter filter, {
     HistoryCursor? cursor,
     int pageSize = defaultPageSize,
+    bool Function()? isCurrent,
   }) async {
+    RangeError.checkValueInInterval(pageSize, 1, _scanBatchSize);
     final query = _normalizeQuery(filter.query);
+    final batchSize = query.isEmpty ? pageSize + 1 : _scanBatchSize;
     final entries = <HistoryEntry>[];
     var position = cursor;
-    while (true) {
-      final rows = await _scan(filter, position, _scanBatchSize, '''
-        t.rowid AS row_id, t.*, g.name AS goal_name, g.currency AS goal_currency,
-        (SELECT r.id FROM $_t r WHERE r.reversed_transaction_id = t.id)
-          AS reversed_by_id
-      ''');
+    HistoryCursor? lastMatch;
+    while (isCurrent?.call() ?? true) {
+      final rows = await _scan(filter, position, batchSize, _entryColumns);
       for (final row in rows) {
         position = _cursorOf(row);
         if (!_matches(row, query)) continue;
-        entries.add(_entryFromRow(row));
         if (entries.length == pageSize) {
           return HistoryPage(
             entries: List.unmodifiable(entries),
-            nextCursor: position,
+            nextCursor: lastMatch,
             hasMore: true,
           );
         }
+        entries.add(_entryFromRow(row));
+        lastMatch = position;
       }
-      if (rows.length < _scanBatchSize) {
-        return HistoryPage(
-          entries: List.unmodifiable(entries),
-          nextCursor: position,
-          hasMore: false,
-        );
-      }
+      if (rows.length < batchSize) break;
     }
+    return HistoryPage(
+      entries: List.unmodifiable(entries),
+      nextCursor: lastMatch,
+      hasMore: false,
+    );
   }
 
-  /// Per-currency totals for every row matching [filter], computed by Rust in
-  /// batches. Currencies are never combined.
-  Future<List<CurrencyTotalsDto>> summarize(HistoryFilter filter) async {
+  /// Counts every matching record and totals the original, unreversed amounts.
+  /// A reversal is resolved against the full ledger, even outside the filter.
+  Future<List<CurrencyTotalsDto>> summarize(
+    HistoryFilter filter, {
+    bool Function()? isCurrent,
+  }) async {
     final query = _normalizeQuery(filter.query);
+    final searchColumns = query.isEmpty ? '' : ', t.note, g.name AS goal_name';
     var totals = <CurrencyTotalsDto>[];
     HistoryCursor? position;
-    while (true) {
-      final rows = await _scan(filter, position, _scanBatchSize * 5, '''
+    while (isCurrent?.call() ?? true) {
+      final rows = await _scan(filter, position, _scanBatchSize, '''
         t.rowid AS row_id, t.created_at_ms, t.kind, t.amount_minor, t.currency,
-        t.note, g.name AS goal_name
-      ''');
-      if (rows.isEmpty) return totals;
+        (t.reversed_transaction_id IS NULL AND NOT $_hasReversal)
+          AS affects_totals
+        $searchColumns
+      ''', includeGoal: query.isNotEmpty);
+      if (!(isCurrent?.call() ?? true)) break;
       final batch = <HistoryMovementDto>[];
       for (final row in rows) {
         position = _cursorOf(row);
@@ -87,14 +93,16 @@ class SqliteHistoryRepository {
             currency: currencyDtoFromDbCode(row['currency'] as String),
             amountMinor: row['amount_minor'] as int,
             month: local.year * 100 + local.month,
+            affectsTotals: row['affects_totals'] == 1,
           ),
         );
       }
       if (batch.isNotEmpty) {
-        totals = summarizeHistoryApi(previous: totals, movements: batch);
+        totals = await summarizeHistoryApi(previous: totals, movements: batch);
       }
-      if (rows.length < _scanBatchSize * 5) return totals;
+      if (rows.length < _scanBatchSize) break;
     }
+    return totals;
   }
 
   /// Whether the ledger has any row at all, ignoring filters.
@@ -103,17 +111,21 @@ class SqliteHistoryRepository {
     return rows.isNotEmpty;
   }
 
+  static const _entryColumns =
+      '''
+    t.rowid AS row_id, t.*, g.name AS goal_name,
+    (SELECT r.id FROM $_t r WHERE r.reversed_transaction_id = t.id)
+      AS reversed_by_id
+  ''';
+
+  static const _hasReversal =
+      'EXISTS (SELECT 1 FROM $_t r WHERE r.reversed_transaction_id = t.id)';
+
   /// Reloads one entry, for example after it was reversed.
   Future<HistoryEntry?> findEntry(String transactionId) async {
     final rows = await _db.rawQuery(
-      '''
-      SELECT t.rowid AS row_id, t.*, g.name AS goal_name,
-        g.currency AS goal_currency,
-        (SELECT r.id FROM $_t r WHERE r.reversed_transaction_id = t.id)
-          AS reversed_by_id
-      FROM $_t t JOIN $_g g ON g.id = t.goal_id
-      WHERE t.id = ?
-      ''',
+      'SELECT $_entryColumns FROM $_t t JOIN $_g g ON g.id = t.goal_id '
+      'WHERE t.id = ?',
       <Object>[transactionId],
     );
     return rows.isEmpty ? null : _entryFromRow(rows.single);
@@ -123,8 +135,9 @@ class SqliteHistoryRepository {
     HistoryFilter filter,
     HistoryCursor? cursor,
     int limit,
-    String columns,
-  ) {
+    String columns, {
+    bool includeGoal = true,
+  }) {
     final where = <String>[];
     final args = <Object>[];
     switch (filter.kind) {
@@ -137,10 +150,7 @@ class SqliteHistoryRepository {
           "t.kind = 'withdrawal' AND t.reversed_transaction_id IS NULL",
         );
       case HistoryKindFilter.corrections:
-        where.add(
-          '(t.reversed_transaction_id IS NOT NULL OR EXISTS '
-          '(SELECT 1 FROM $_t r WHERE r.reversed_transaction_id = t.id))',
-        );
+        where.add('(t.reversed_transaction_id IS NOT NULL OR $_hasReversal)');
     }
     if (filter.goalId != null) {
       where.add('t.goal_id = ?');
@@ -155,19 +165,13 @@ class SqliteHistoryRepository {
       args.add(_startOfLocalDay(filter.to!, addDays: 1));
     }
     if (cursor != null) {
-      where.add(
-        '(t.created_at_ms < ? OR (t.created_at_ms = ? AND t.rowid < ?))',
-      );
-      args.addAll(<Object>[
-        cursor.createdAtMs,
-        cursor.createdAtMs,
-        cursor.rowId,
-      ]);
+      where.add('(t.created_at_ms, t.rowid) < (?, ?)');
+      args.addAll(<Object>[cursor.createdAtMs, cursor.rowId]);
     }
     args.add(limit);
     return _db.rawQuery('''
       SELECT $columns
-      FROM $_t t JOIN $_g g ON g.id = t.goal_id
+      FROM $_t t ${includeGoal ? 'JOIN $_g g ON g.id = t.goal_id' : ''}
       ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
       ORDER BY t.created_at_ms DESC, t.rowid DESC
       LIMIT ?
@@ -192,7 +196,6 @@ class SqliteHistoryRepository {
   static HistoryEntry _entryFromRow(Map<String, Object?> row) => HistoryEntry(
     transaction: SqliteTransactionsRepository.transactionFromRow(row),
     goalName: row['goal_name'] as String,
-    goalCurrency: currencyDtoFromDbCode(row['goal_currency'] as String),
     reversedById: row['reversed_by_id'] as String?,
   );
 }

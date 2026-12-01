@@ -576,7 +576,7 @@ void main() {
     );
 
     testWidgets(
-      'History and Settings tabs open their screens; the header gear opens Settings',
+      'History opens its screen and Settings still shows upcoming feedback',
       (WidgetTester tester) async {
         await _configureViewport(tester, const Size(390, 844));
         await tester.pumpWidget(
@@ -590,26 +590,25 @@ void main() {
           find.descendant(of: navBar, matching: find.text('История')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Операций пока нет'), findsOneWidget);
-        expect(find.textContaining('запланирован'), findsNothing);
+        expect(find.text('История недоступна'), findsOneWidget);
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Главная')),
+        );
+        await tester.pumpAndSettle();
 
         await tester.tap(
           find.descendant(of: navBar, matching: find.text('Настройки')),
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('Хранятся на устройстве').hitTestable(),
+          find.text('Раздел «Настройки» запланирован на Этап 06.'),
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Главная')),
-        );
+        ScaffoldMessenger.of(tester.element(find.byType(HomeHeader)))
+            .hideCurrentSnackBar();
         await tester.pumpAndSettle();
-        expect(find.text('Операций пока нет').hitTestable(), findsNothing);
-        expect(find.text('Хранятся на устройстве').hitTestable(), findsNothing);
 
-        // The header gear opens the same Settings tab.
         await tester.tap(
           find.descendant(
             of: find.byType(HomeHeader),
@@ -618,7 +617,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('Хранятся на устройстве').hitTestable(),
+          find.text('Раздел «Настройки» запланирован на Этап 06.'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

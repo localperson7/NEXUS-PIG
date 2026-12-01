@@ -22,6 +22,8 @@ pub struct HistoryMovement {
     pub amount_minor: i64,
     /// Local calendar month as `YYYYMM`.
     pub month: i32,
+    /// Only originals without a compensating entry count towards money totals.
+    pub affects_totals: bool,
 }
 
 /// Deposits and withdrawals recorded in one calendar month.
@@ -46,7 +48,7 @@ pub struct CurrencyTotals {
     pub withdrawals_minor: i64,
     /// `deposits_minor - withdrawals_minor`.
     pub net_minor: i64,
-    /// Number of rows.
+    /// Number of matching records, including cancelled and compensating rows.
     pub count: u32,
     /// Months with at least one row, oldest first.
     pub months: Vec<MonthBucket>,
@@ -119,6 +121,9 @@ pub fn summarize_movements(
         };
         let entry = &mut totals[index];
         entry.count = entry.count.checked_add(1).ok_or(HistoryError::Overflow)?;
+        if !movement.affects_totals {
+            continue;
+        }
         let bucket_index = match entry
             .months
             .binary_search_by_key(&movement.month, |b| b.month)
@@ -171,6 +176,7 @@ mod tests {
             currency,
             amount_minor: amount,
             month,
+            affects_totals: true,
         }
     }
 
@@ -226,6 +232,23 @@ mod tests {
             [(202701, 125, 0), (202702, 0, 50), (202703, 200, 0)]
         );
         assert_eq!(once[0].net_minor, 275);
+    }
+
+    #[test]
+    fn cancellations_count_as_records_without_money_or_chart_activity() {
+        let mut original = movement(TransactionKind::Withdrawal, CurrencyCode::Usd, 50, 202703);
+        original.affects_totals = false;
+        let mut reversal = movement(TransactionKind::Deposit, CurrencyCode::Usd, 50, 202704);
+        reversal.affects_totals = false;
+
+        let only_original = summarize_movements(Vec::new(), [original]).unwrap();
+        assert_eq!(only_original[0].count, 1);
+        let both = summarize_movements(only_original, [reversal]).unwrap();
+        assert_eq!(both[0].count, 2);
+        assert_eq!(both[0].deposits_minor, 0);
+        assert_eq!(both[0].withdrawals_minor, 0);
+        assert_eq!(both[0].net_minor, 0);
+        assert!(both[0].months.is_empty());
     }
 
     #[test]

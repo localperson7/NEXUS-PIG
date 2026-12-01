@@ -60,8 +60,15 @@ void main() {
         sqflite.Sqflite.firstIntValue(await db.rawQuery('PRAGMA user_version')),
         GoalsDatabase.schemaVersion,
       );
-      // v5 adds an empty, separate preferences table.
-      expect(await db.query(GoalsDatabase.appSettingsTable), isEmpty);
+      // v5 adds indices while preserving the v4 plan and ledger.
+      final indices = await db.rawQuery('PRAGMA index_list(transactions)');
+      expect(
+        indices.map((row) => row['name']),
+        containsAll([
+          GoalsDatabase.transactionsCreatedIndex,
+          GoalsDatabase.transactionsGoalIndex,
+        ]),
+      );
       expect(await db.query('goals'), goals);
       expect(await db.query('transactions'), ledger);
       expect(await db.query('exchange_rates'), rates);

@@ -24,6 +24,9 @@ Future<void> showTransactionDetailSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null,
     backgroundColor: NexusColors.elevatedSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -65,6 +68,9 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
     final amount = MoneyFormatter.formatAmount(tx.amountMinor, tx.currency);
     final confirmed = await showDialog<bool>(
       context: context,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: NexusColors.elevatedSurface,
         title: const Text(
@@ -98,6 +104,7 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
       await widget.goalsController.reverseTransaction(
         goalId: tx.goalId,
         targetTransactionId: tx.id,
+        idempotencyKey: 'history-reverse:${tx.id}',
       );
       final updated = await widget.historyController.repository.findEntry(
         tx.id,
@@ -188,7 +195,7 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
             const Text('Конвертация', style: NexusTypography.sectionLabel),
             const SizedBox(height: NexusSpacing.sm),
             _Detail(
-              label: entry.isDeposit ? 'Внесено' : 'Снято',
+              label: 'Исходная сумма',
               value: MoneyFormatter.formatAmount(
                 tx.originalAmountMinor!,
                 tx.originalCurrency!,
@@ -200,7 +207,11 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
               emphasize: true,
             ),
             if (tx.rateDisplay != null)
-              _Detail(label: 'Курс', value: tx.rateDisplay!, mono: true),
+              _Detail(
+                label: 'Курс операции',
+                value: tx.rateDisplay!,
+                mono: true,
+              ),
             if (tx.rateProvider != null)
               _Detail(label: 'Источник', value: tx.rateProvider!),
             if (tx.rateEffectiveAt != null)
@@ -217,37 +228,61 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
               ),
             const SizedBox(height: NexusSpacing.xs),
             Text(
-              'Сумма зафиксирована по курсу на момент операции '
-              'и не пересчитывается',
+              'Исторический курс сохранён вместе с операцией',
               style: NexusTypography.caption.copyWith(
-                color: NexusColors.textMuted,
+                color: NexusColors.textSecondary,
               ),
             ),
           ],
           const SizedBox(height: NexusSpacing.xl),
           const Text('Операция', style: NexusTypography.sectionLabel),
           const SizedBox(height: NexusSpacing.sm),
-          _Detail(label: 'Цель', value: entry.goalName),
+          _Detail(
+            label: 'Цель',
+            value: entry.goalName,
+            preferFullWidth: entry.goalName.length > 32,
+          ),
           _Detail(
             label: 'Валюта цели',
             value: MoneyFormatter.currencyCode(entry.goalCurrency),
           ),
-          _Detail(label: 'Дата и время', value: _dateTime(local)),
+          _Detail(
+            label: 'Дата и время',
+            value: _dateTime(local, seconds: true),
+          ),
           if (note != null && note.isNotEmpty)
-            _Detail(label: 'Заметка', value: note),
-          if (entry.isReversal)
             _Detail(
-              label: 'Отменяет',
-              value: _shortId(tx.reversedTransactionId!),
-              mono: true,
+              label: 'Заметка',
+              value: note,
+              preferFullWidth: note.length > 32,
             ),
-          if (entry.isReversed)
-            _Detail(
-              label: 'Отменена записью',
-              value: _shortId(entry.reversedById!),
-              mono: true,
+          if (entry.isReversal || entry.isReversed)
+            TextButton(
+              onPressed: () =>
+                  _openRelated(tx.reversedTransactionId ?? entry.reversedById!),
+              child: Text(
+                entry.isReversal ? 'Исходная операция' : 'Запись об отмене',
+              ),
             ),
-          _IdRow(id: tx.id),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : null,
+            title: const Text(
+              'Данные записи',
+              style: NexusTypography.bodySmall,
+            ),
+            children: [
+              _Detail(
+                label: 'Время UTC',
+                value: tx.createdAt.toUtc().toIso8601String(),
+              ),
+              _IdRow(id: tx.id),
+            ],
+          ),
           if (_error != null) ...[
             const SizedBox(height: NexusSpacing.md),
             Text(
@@ -271,20 +306,8 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
                 ),
               ),
               child: _reversing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const Text('Отмена операции…')
                   : const Text('Отменить операцию'),
-            ),
-            const SizedBox(height: NexusSpacing.xs),
-            Text(
-              'Добавит обратную запись. Историю изменить нельзя',
-              textAlign: TextAlign.center,
-              style: NexusTypography.caption.copyWith(
-                color: NexusColors.textMuted,
-              ),
             ),
           ],
         ],
@@ -298,12 +321,31 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
     return 'Учтена в балансе цели';
   }
 
-  static String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
+  Future<void> _openRelated(String id) async {
+    try {
+      final related = await widget.historyController.repository.findEntry(id);
+      if (!mounted) return;
+      if (related == null) {
+        widget.onShowMessage('Запись не найдена');
+        return;
+      }
+      await showTransactionDetailSheet(
+        context: context,
+        entry: related,
+        historyController: widget.historyController,
+        goalsController: widget.goalsController,
+        onShowMessage: widget.onShowMessage,
+      );
+    } catch (_) {
+      if (mounted) widget.onShowMessage('Не удалось открыть запись');
+    }
+  }
 
-  static String _dateTime(DateTime local) {
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-    return '${MoneyFormatter.formatDeadlineRu(local)}, $hh:$mm';
+  static String _dateTime(DateTime local, {bool seconds = false}) {
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    final time = '${twoDigits(local.hour)}:${twoDigits(local.minute)}';
+    final suffix = seconds ? ':${twoDigits(local.second)}' : '';
+    return '${MoneyFormatter.formatDeadlineRu(local)}, $time$suffix';
   }
 }
 
@@ -313,39 +355,45 @@ class _Detail extends StatelessWidget {
     required this.value,
     this.emphasize = false,
     this.mono = false,
+    this.preferFullWidth = false,
   });
 
   final String label;
   final String value;
   final bool emphasize;
   final bool mono;
+  final bool preferFullWidth;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        SizedBox(
-          width: 132,
-          child: Text(label, style: NexusTypography.bodySmall),
-        ),
-        const SizedBox(width: NexusSpacing.md),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: (mono ? NexusTypography.monoMeta : NexusTypography.bodySmall)
-                .copyWith(
-                  color: NexusColors.textPrimary,
-                  fontWeight: emphasize ? FontWeight.w600 : null,
-                  fontFeatures: NexusTypography.tabularFeatures,
-                ),
+  Widget build(BuildContext context) {
+    final labelText = Text(label, style: NexusTypography.bodySmall);
+    final valueText = Text(
+      value,
+      textAlign: preferFullWidth ? TextAlign.start : TextAlign.end,
+      style: (mono ? NexusTypography.monoMeta : NexusTypography.bodySmall)
+          .copyWith(
+            color: NexusColors.textPrimary,
+            fontWeight: emphasize ? FontWeight.w600 : null,
+            fontFeatures: NexusTypography.tabularFeatures,
           ),
-        ),
-      ],
-    ),
-  );
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: preferFullWidth
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [labelText, const SizedBox(height: 4), valueText],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: labelText),
+                const SizedBox(width: NexusSpacing.md),
+                Expanded(flex: 3, child: valueText),
+              ],
+            ),
+    );
+  }
 }
 
 class _IdRow extends StatelessWidget {
@@ -357,8 +405,7 @@ class _IdRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
     children: <Widget>[
-      const SizedBox(
-        width: 132,
+      const Flexible(
         child: Text('ID операции', style: NexusTypography.bodySmall),
       ),
       const SizedBox(width: NexusSpacing.md),

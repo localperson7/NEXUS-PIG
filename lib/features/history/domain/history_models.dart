@@ -8,6 +8,26 @@ import 'package:nexus_pig/src/rust/api/savings.dart'
 /// compensating rows and the operations they cancelled, which stay visible.
 enum HistoryKindFilter { all, deposits, withdrawals, corrections }
 
+/// Calendar periods use the device's local civil date and include today.
+enum HistoryPeriod {
+  all('Весь период'),
+  last7Days('Последние 7 дней'),
+  last30Days('Последние 30 дней'),
+  thisMonth('Этот месяц'),
+  custom('Выбрать даты');
+
+  const HistoryPeriod(this.label);
+
+  final String label;
+
+  DateTime? startOn(DateTime today) => switch (this) {
+    last7Days => DateTime(today.year, today.month, today.day - 6),
+    last30Days => DateTime(today.year, today.month, today.day - 29),
+    thisMonth => DateTime(today.year, today.month),
+    all || custom => null,
+  };
+}
+
 /// Read-only query over the ledger. Applying a filter never changes a row.
 class HistoryFilter {
   const HistoryFilter({
@@ -72,13 +92,12 @@ class HistoryEntry {
   const HistoryEntry({
     required this.transaction,
     required this.goalName,
-    required this.goalCurrency,
     this.reversedById,
   });
 
   final SavingsTransaction transaction;
   final String goalName;
-  final CurrencyDto goalCurrency;
+  CurrencyDto get goalCurrency => transaction.currency;
 
   /// The correction that cancelled this row, when there is one.
   final String? reversedById;

@@ -3,17 +3,20 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 
-/// Quiet bottom navigation for the four app destinations: "Главная" (0),
-/// "Цели" (1), "История" (2) and "Настройки" (3).
+/// Native, quiet Stage 02 bottom navigation bar.
+///
+/// "Главная" (0), "Цели" (1) and "История" (2) are active tabs.
 class NexusBottomNavBar extends StatelessWidget {
   const NexusBottomNavBar({
     super.key,
     required this.activeIndex,
     required this.onSelectTab,
+    required this.onUpcomingTap,
   });
 
   final int activeIndex;
   final ValueChanged<int> onSelectTab;
+  final void Function(String tabLabel, String stageLabel) onUpcomingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -63,9 +66,9 @@ class NexusBottomNavBar extends StatelessWidget {
                     child: _NavItem(
                       icon: Icons.settings_outlined,
                       label: 'Настройки',
-                      isActive: activeIndex == 3,
-                      isEnabled: true,
-                      onTap: () => onSelectTab(3),
+                      isActive: false,
+                      isEnabled: false,
+                      onTap: () => onUpcomingTap('Настройки', 'Этап 06'),
                     ),
                   ),
                 ],
@@ -102,13 +105,13 @@ class _NavItem extends StatelessWidget {
     final iconColor = isActive
         ? NexusColors.textPrimary
         : isEnabled
-        ? NexusColors.textSecondary
-        : NexusColors.navInactive;
+            ? NexusColors.textSecondary
+            : NexusColors.navInactive;
     final textColor = isActive
         ? NexusColors.textPrimary
         : isEnabled
-        ? NexusColors.textSecondary
-        : NexusColors.navInactive;
+            ? NexusColors.textSecondary
+            : NexusColors.navInactive;
 
     final content = Column(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -149,7 +152,10 @@ class _NavItem extends StatelessWidget {
       button: true,
       enabled: isEnabled,
       label: isEnabled ? label : '$label (запланировано на будущий этап)',
-      child: InkWell(onTap: onTap, child: content),
+      child: InkWell(
+        onTap: onTap,
+        child: content,
+      ),
     );
   }
 }

@@ -36,8 +36,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Each goal owns its plan revisions through a cascading foreign key.
 ///
 /// ## Schema Version 5 (Stage 06)
-/// Adds the `app_settings` preferences table and a `created_at_ms` index on
-/// the ledger for the History Studio. Financial rows are not modified.
+/// Adds ordered ledger indices for History Studio. Financial rows are not modified.
 ///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
@@ -79,12 +78,9 @@ class GoalsDatabase {
   /// Table name for per-goal savings plan revisions (introduced in v4).
   static const String savingsPlansTable = 'savings_plans';
 
-  /// Key-value table for user interface preferences (introduced in v5).
-  /// Kept apart from goals, the ledger and plans.
-  static const String appSettingsTable = 'app_settings';
-
-  /// Index serving the all-goals history ordering (introduced in v5).
-  static const String transactionsCreatedIndex = 'idx_transactions_created';
+  /// Indices for descending History keyset scans across goals and per goal.
+  static const String transactionsCreatedIndex = 'idx_history_created';
+  static const String transactionsGoalIndex = 'idx_history_goal_created';
 
   static bool _ffiInitialized = false;
 
@@ -176,24 +172,19 @@ class GoalsDatabase {
     await _createTransactionsSchemaV2(db);
     await _migrateToSchemaV3(db);
     await _createSavingsPlansSchemaV4(db);
-    await _createSettingsAndHistoryIndexV5(db);
+    await _createHistoryIndicesV5(db);
   }
 
-  /// Stage 06 additive migration: a separate preferences table and an index
-  /// for newest-first history across goals. No existing row is touched.
-  static Future<void> _createSettingsAndHistoryIndexV5(
-    DatabaseExecutor db,
-  ) async {
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS $appSettingsTable (
-        key TEXT PRIMARY KEY NOT NULL,
-        value TEXT NOT NULL,
-        updated_at_ms INTEGER NOT NULL
-      );
-    ''');
+  /// An ascending index stores the implicit rowid in the same order as the
+  /// timestamp. Scanning it backwards satisfies both descending sort keys.
+  static Future<void> _createHistoryIndicesV5(DatabaseExecutor db) async {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS $transactionsCreatedIndex
-      ON $transactionsTable (created_at_ms DESC);
+      ON $transactionsTable (created_at_ms);
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $transactionsGoalIndex
+      ON $transactionsTable (goal_id, created_at_ms);
     ''');
   }
 
@@ -343,7 +334,7 @@ class GoalsDatabase {
         2: _createTransactionsSchemaV2,
         3: _migrateToSchemaV3,
         4: _createSavingsPlansSchemaV4,
-        5: _createSettingsAndHistoryIndexV5,
+        5: _createHistoryIndicesV5,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.

@@ -17,7 +17,7 @@ import 'savings.dart';
 /// # Errors
 /// Returns a Russian message for a non-positive amount, an invalid month or
 /// an integer overflow.
-List<CurrencyTotalsDto> summarizeHistoryApi({
+Future<List<CurrencyTotalsDto>> summarizeHistoryApi({
   required List<CurrencyTotalsDto> previous,
   required List<HistoryMovementDto> movements,
 }) => RustLib.instance.api.crateApiHistorySummarizeHistoryApi(
@@ -78,16 +78,24 @@ class HistoryMovementDto {
   /// Local calendar month as `YYYYMM`.
   final int month;
 
+  /// Whether the persisted row contributes to the activity totals.
+  final bool affectsTotals;
+
   const HistoryMovementDto({
     required this.kind,
     required this.currency,
     required this.amountMinor,
     required this.month,
+    required this.affectsTotals,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ currency.hashCode ^ amountMinor.hashCode ^ month.hashCode;
+      kind.hashCode ^
+      currency.hashCode ^
+      amountMinor.hashCode ^
+      month.hashCode ^
+      affectsTotals.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -97,7 +105,8 @@ class HistoryMovementDto {
           kind == other.kind &&
           currency == other.currency &&
           amountMinor == other.amountMinor &&
-          month == other.month;
+          month == other.month &&
+          affectsTotals == other.affectsTotals;
 }
 
 /// Deposits and withdrawals recorded in one month.

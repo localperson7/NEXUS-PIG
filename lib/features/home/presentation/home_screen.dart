@@ -1,7 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
-import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
@@ -105,7 +105,11 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       final justCompleted = !wasCompletedBefore && result.progress.isCompleted;
       if (justCompleted) {
-        if (context.mounted) await NexusHaptics.medium(context);
+        try {
+          await HapticFeedback.mediumImpact();
+        } catch (_) {
+          // Ignore haptic errors on desktop/headless platforms.
+        }
         widget.onShowMessage(
           'Цель «${result.updatedGoal.name}» достигнута! 100%',
         );

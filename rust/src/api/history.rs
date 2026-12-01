@@ -1,4 +1,4 @@
-//! Synchronous Flutter bridge for per-currency History Studio summaries.
+//! Flutter bridge for per-currency History Studio summaries.
 
 use super::savings::{CurrencyDto, TransactionKindDto};
 use crate::engine::history::{summarize_movements, CurrencyTotals, HistoryMovement, MonthBucket};
@@ -12,6 +12,8 @@ pub struct HistoryMovementDto {
     pub amount_minor: i64,
     /// Local calendar month as `YYYYMM`.
     pub month: i32,
+    /// Whether the persisted row contributes to the activity totals.
+    pub affects_totals: bool,
 }
 
 /// Deposits and withdrawals recorded in one month.
@@ -82,7 +84,6 @@ impl From<CurrencyTotalsDto> for CurrencyTotals {
 /// # Errors
 /// Returns a Russian message for a non-positive amount, an invalid month or
 /// an integer overflow.
-#[flutter_rust_bridge::frb(sync)]
 pub fn summarize_history_api(
     previous: Vec<CurrencyTotalsDto>,
     movements: Vec<HistoryMovementDto>,
@@ -94,6 +95,7 @@ pub fn summarize_history_api(
             currency: m.currency.into(),
             amount_minor: m.amount_minor,
             month: m.month,
+            affects_totals: m.affects_totals,
         }),
     )
     .map(|totals| totals.into_iter().map(CurrencyTotalsDto::from).collect())

@@ -104,6 +104,7 @@ void main() {
   group('mixed ledger', () {
     late String salary;
     late String coffee;
+    late String gift;
     late String crossOut;
     late String reversal;
 
@@ -118,7 +119,7 @@ void main() {
         _at(3, 1),
         note: 'Зарплата',
       );
-      await record(
+      gift = await record(
         'pc',
         TransactionKindDto.deposit,
         '50.00',
@@ -168,7 +169,7 @@ void main() {
         reversal,
         crossOut,
         coffee,
-        page.entries[3].transaction.id,
+        gift,
         salary,
       ]);
       final byId = {for (final e in page.entries) e.transaction.id: e};
@@ -186,7 +187,11 @@ void main() {
       expect(cross.currency, CurrencyDto.uzs);
       expect(cross.originalAmountMinor, 1000);
       expect(cross.originalCurrency, CurrencyDto.usd);
-      expect(cross.rateDisplay, isNotEmpty);
+      expect(cross.rateDisplay, '1 USD = 12 017.70 UZS');
+      expect(cross.rateNumerator, _usdToUzs().rateNumerator);
+      expect(cross.rateDenominator, _usdToUzs().rateDenominator);
+      expect(cross.rateEffectiveAt, _usdToUzs().effectiveAt);
+      expect(cross.rateRetrievedAt, _usdToUzs().retrievedAt);
       expect(cross.rateProvider, 'Тестовый курс');
     });
 
@@ -243,9 +248,9 @@ void main() {
       final all = await history.summarize(const HistoryFilter());
       expect(all.map((t) => t.currency), [CurrencyDto.uzs, CurrencyDto.usd]);
       final uzs = all.first;
-      // Deposits: 1 000 000 plus the 30 000 reversal of the withdrawal.
-      expect(uzs.depositsMinor.toInt(), 1030000);
-      expect(uzs.withdrawalsMinor.toInt(), 150177);
+      // The original coffee withdrawal and its reversal are counted as records.
+      expect(uzs.depositsMinor.toInt(), 1000000);
+      expect(uzs.withdrawalsMinor.toInt(), 120177);
       expect(uzs.netMinor.toInt(), 879823);
       expect(uzs.count, 4);
       // The net change equals the balance actually stored for the goal.
@@ -257,7 +262,14 @@ void main() {
       final searched = await history.summarize(
         const HistoryFilter(query: 'кофе'),
       );
-      expect(searched.single.withdrawalsMinor.toInt(), 30000);
+      expect(searched.single.withdrawalsMinor.toInt(), 0);
+      expect(searched.single.netMinor.toInt(), 0);
+      expect(searched.single.months, isEmpty);
+      final betweenOriginalAndCorrection = await history.summarize(
+        HistoryFilter(from: _at(3, 5), to: _at(3, 5)),
+      );
+      expect(betweenOriginalAndCorrection.single.count, 1);
+      expect(betweenOriginalAndCorrection.single.netMinor.toInt(), 0);
       expect(searched.single.count, 1);
       expect(
         await history.summarize(const HistoryFilter(query: 'нет такого')),
@@ -346,9 +358,101 @@ void main() {
     expect(total.single.months.single.month, 202704);
   });
 
-  test('summary rejects corrupt amounts through Rust', () {
+  test(
+    'large goal history uses stable, sparse pages and exact totals',
+    () async {
+      await goals.createGoal(
+        _goal('bulk', 'Цель для проверки', CurrencyDto.uzs),
+      );
+      final instant = DateTime(2027, 3, 1).millisecondsSinceEpoch;
+      final batch = db.rawDatabase.batch();
+      // Insert a ledger fixture in one batch. Transaction validation and replay
+      // are exercised through the real write path in the smaller fixtures.
+      for (var i = 1; i <= 3100; i++) {
+        batch.insert('transactions', {
+          'id': 'bulk-$i',
+          'goal_id': 'bulk',
+          'kind': 'deposit',
+          'amount_minor': i,
+          'currency': 'UZS',
+          'created_at_ms': instant,
+          'note': i % 73 == 0 ? 'Подарок_%' : null,
+        });
+      }
+      await batch.commit(noResult: true);
+      const filter = HistoryFilter(goalId: 'bulk', query: 'ПОДАРОК_%');
+      HistoryCursor? cursor;
+      final seen = <int>[];
+      while (true) {
+        final page = await history.loadPage(
+          filter,
+          cursor: cursor,
+          pageSize: 7,
+        );
+        expect(page.entries.length, lessThanOrEqualTo(7));
+        seen.addAll(page.entries.map((e) => e.transaction.amountMinor));
+        if (!page.hasMore) break;
+        cursor = page.nextCursor;
+      }
+      expect(seen, [for (var i = 3066; i > 0; i -= 73) i]);
+      final totals = (await history.summarize(filter)).single;
+      expect(totals.count, 42);
+      expect(totals.netMinor.toInt(), 65919);
+      final exactPage = await history.loadPage(filter, pageSize: 42);
+      expect(exactPage.hasMore, isFalse);
+    },
+  );
+
+  test('date boundaries use consecutive local midnights and preserve deletion semantics', () async {
+    final day = DateTime(2027, 3, 14);
+    final next = DateTime(2027, 3, 15);
+    final tick = const Duration(milliseconds: 1);
+    await goals.createGoal(_goal('trip', 'Даты', CurrencyDto.uzs));
+    final before = await record(
+      'trip',
+      TransactionKindDto.deposit,
+      '1',
+      CurrencyDto.uzs,
+      day.subtract(tick),
+    );
+    final first = await record(
+      'trip',
+      TransactionKindDto.deposit,
+      '2',
+      CurrencyDto.uzs,
+      day,
+    );
+    final last = await record(
+      'trip',
+      TransactionKindDto.deposit,
+      '3',
+      CurrencyDto.uzs,
+      next.subtract(tick),
+    );
+    final after = await record(
+      'trip',
+      TransactionKindDto.deposit,
+      '4',
+      CurrencyDto.uzs,
+      next,
+    );
+    final range = HistoryFilter(from: day, to: day);
+    final page = await history.loadPage(range);
+    expect(page.entries.map((row) => row.transaction.id), [last, first]);
+    expect((await history.summarize(range)).single.netMinor.toInt(), 5);
     expect(
-      () => summarizeHistoryApi(
+      (await history.loadPage(const HistoryFilter())).entries
+          .map((row) => row.transaction.id),
+      [after, last, first, before],
+    );
+    await db.rawDatabase.delete('goals', where: 'id = ?', whereArgs: ['trip']);
+    expect(await history.hasAnyTransactions(), isFalse);
+    expect((await history.loadPage(range)).entries, isEmpty);
+  });
+
+  test('summary rejects corrupt amounts through Rust', () async {
+    await expectLater(
+      summarizeHistoryApi(
         previous: const [],
         movements: const [
           HistoryMovementDto(
@@ -356,6 +460,7 @@ void main() {
             currency: CurrencyDto.uzs,
             amountMinor: 0,
             month: 202703,
+            affectsTotals: true,
           ),
         ],
       ),

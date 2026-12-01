@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:nexus_pig/core/preferences/app_preferences.dart';
 
 /// Motion tokens and accessible animation primitives for NEXUS PIG.
 abstract final class NexusMotion {
@@ -19,16 +18,6 @@ abstract final class NexusMotion {
   static Duration resolve(BuildContext context, Duration duration) {
     return MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
   }
-
-  /// True when decorative motion should not play: reduced motion from the
-  /// system or the app, or decorative animations switched off in Settings.
-  static bool decorativeDisabled(BuildContext context) =>
-      MediaQuery.disableAnimationsOf(context) ||
-      !AppPreferences.of(context).decorativeAnimations;
-
-  /// Like [resolve], also honouring the decorative animations setting.
-  static Duration resolveDecorative(BuildContext context, Duration duration) =>
-      decorativeDisabled(context) ? Duration.zero : duration;
 
   /// Subtle slide-up + fade route transition that becomes instant when reduced
   /// motion is enabled.
@@ -106,10 +95,7 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
     if (_hasStarted) return;
     _hasStarted = true;
 
-    final resolvedDuration = NexusMotion.resolveDecorative(
-      context,
-      widget.duration,
-    );
+    final resolvedDuration = NexusMotion.resolve(context, widget.duration);
     if (resolvedDuration == Duration.zero) {
       _controller.value = 1;
       return;

@@ -12,6 +12,11 @@ import 'package:nexus_pig/features/history/state/history_controller.dart';
 import 'package:nexus_pig/src/rust/api/history.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
+final _historyCaption = NexusTypography.caption.copyWith(
+  fontSize: 12,
+  color: NexusColors.textSecondary,
+);
+
 /// Ledger history across goals with search, filters and per-currency totals.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
@@ -19,12 +24,14 @@ class HistoryScreen extends StatefulWidget {
     required this.controller,
     required this.goalsController,
     required this.onShowMessage,
+    required this.onOpenGoals,
   });
 
   /// Null when the app runs without local SQLite storage.
   final HistoryController? controller;
   final GoalsController goalsController;
   final ValueChanged<String> onShowMessage;
+  final VoidCallback onOpenGoals;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -50,7 +57,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   bool _onScroll(ScrollNotification notification) {
-    if (notification.metrics.extentAfter < 480) {
+    if (notification is ScrollUpdateNotification &&
+        notification.metrics.extentAfter < 480) {
       unawaited(widget.controller?.loadMore());
     }
     return false;
@@ -62,6 +70,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       context: context,
       backgroundColor: NexusColors.elevatedSurface,
       showDragHandle: true,
+      sheetAnimationStyle: _sheetMotion(context),
       builder: (context) => SafeArea(
         child: ListView(
           shrinkWrap: true,
@@ -83,23 +92,52 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       ),
     );
-    if (selected != null) controller.setGoal(selected.goalId);
+    if (mounted && selected != null) controller.setGoal(selected.goalId);
   }
 
   Future<void> _pickPeriod(HistoryController controller) async {
+    final selected = await showModalBottomSheet<HistoryPeriod>(
+      context: context,
+      backgroundColor: NexusColors.elevatedSurface,
+      showDragHandle: true,
+      sheetAnimationStyle: _sheetMotion(context),
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: <Widget>[
+            for (final period in HistoryPeriod.values)
+              _GoalOption(
+                label: period.label,
+                trailing: null,
+                selected: period == controller.period,
+                onTap: () => Navigator.pop(context, period),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    if (selected != HistoryPeriod.custom) {
+      controller.setPeriod(selected);
+      return;
+    }
+
     final today = widget.goalsController.currentCalendarDate;
     final lastDate = DateTime(today.year, today.month, today.day);
     final filter = controller.filter;
     final range = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2000),
+      locale: const Locale('ru'),
+      firstDate: DateTime(1900),
       lastDate: lastDate,
       currentDate: lastDate,
       initialDateRange: filter.from != null && filter.to != null
           ? DateTimeRange(start: filter.from!, end: filter.to!)
           : null,
       helpText: 'Период операций',
+      switchToInputEntryModeIcon: const Icon(Icons.edit_outlined),
       saveText: 'Применить',
+      confirmText: 'Применить',
       cancelText: 'Отмена',
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
@@ -113,7 +151,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
         child: child ?? const SizedBox.shrink(),
       ),
     );
-    if (range != null) controller.setDateRange(range.start, range.end);
+    if (mounted && range != null) {
+      controller.setCustomRange(range.start, range.end);
+    }
+  }
+
+  AnimationStyle? _sheetMotion(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : null;
+
+  void _reset(HistoryController controller) {
+    _search.clear();
+    controller.resetFilters();
   }
 
   Future<void> _openDetails(HistoryEntry entry) {
@@ -145,7 +195,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _Header(subtitle: 'Нет локального хранилища'),
-              Expanded(child: _EmptyHistory(filtered: false, onReset: null)),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'История недоступна',
+                    style: NexusTypography.titleMedium,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -160,8 +217,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
           0,
           (sum, t) => sum + t.count,
         );
-        final rows = _buildRows(entries);
-        final showEmpty = controller.hasLoaded && entries.isEmpty;
+        final showEmpty =
+            controller.hasLoaded && !controller.isLoading && entries.isEmpty;
+        final today = widget.goalsController.currentCalendarDate;
         return SafeArea(
           bottom: false,
           child: NotificationListener<ScrollNotification>(
@@ -185,14 +243,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             _Header(
-                              subtitle: controller.hasLoaded
+                              subtitle:
+                                  controller.hasLoaded &&
+                                      !controller.isSummarizing &&
+                                      controller.error == null
                                   ? MoneyFormatter.formatTransactionCountRu(
                                       count,
                                     )
-                                  : ' ',
+                                  : null,
+                              onReset: filter.isDefault
+                                  ? null
+                                  : () => _reset(controller),
                             ),
                             if (!controller.ledgerIsEmpty ||
-                                !filter.isDefault) ...[
+                                !filter.isDefault ||
+                                controller.isLoading) ...[
                               const SizedBox(height: NexusSpacing.lg),
                               _SearchField(
                                 controller: _search,
@@ -206,19 +271,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               const SizedBox(height: NexusSpacing.sm),
                               _ScopeRow(
                                 goalLabel: _goalLabel(filter.goalId),
-                                periodLabel: _periodLabel(filter),
+                                periodLabel: _periodLabel(controller),
                                 hasGoal: filter.goalId != null,
                                 hasPeriod: filter.hasDateRange,
                                 onGoal: () => _pickGoal(controller),
                                 onPeriod: () => _pickPeriod(controller),
-                                onClearPeriod: () =>
-                                    controller.setDateRange(null, null),
-                                onReset: filter.isDefault
-                                    ? null
-                                    : () {
-                                        _search.clear();
-                                        controller.resetFilters();
-                                      },
                               ),
                             ],
                             if (controller.summary.isNotEmpty) ...[
@@ -226,12 +283,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               _Summary(totals: controller.summary),
                             ],
                             if (controller.error != null) ...[
-                              const SizedBox(height: NexusSpacing.md),
-                              Text(
-                                controller.error!,
-                                style: NexusTypography.bodySmall.copyWith(
-                                  color: NexusColors.error,
-                                ),
+                              const SizedBox(height: NexusSpacing.lg),
+                              _LoadError(
+                                message: controller.error!,
+                                onRetry: controller.refresh,
                               ),
                             ],
                             const SizedBox(height: NexusSpacing.md),
@@ -241,57 +296,57 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ),
                   ),
                 ),
-                if (showEmpty)
+                if (showEmpty && controller.error == null)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: _EmptyHistory(
-                      filtered: !controller.ledgerIsEmpty,
-                      onReset: filter.isDefault
-                          ? null
-                          : () {
-                              _search.clear();
-                              controller.resetFilters();
-                            },
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontal),
-                    sliver: SliverList.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (context, index) {
-                        final row = rows[index];
-                        final child = row.entry == null
-                            ? _DayHeader(row.day!)
-                            : _HistoryTile(
-                                entry: row.entry!,
-                                onTap: () => _openDetails(row.entry!),
-                              );
-                        return Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 520),
-                            child: child,
-                          ),
-                        );
-                      },
+                      ledgerIsEmpty: controller.ledgerIsEmpty,
+                      hasQuery: filter.query.trim().isNotEmpty,
+                      onReset: () => _reset(controller),
+                      onOpenGoals: widget.onOpenGoals,
                     ),
                   ),
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 72,
-                    child:
-                        controller.isLoadingMore ||
-                            (controller.isLoading && !controller.hasLoaded)
-                        ? const Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: NexusColors.textSecondary,
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontal),
+                  sliver: SliverList.builder(
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) {
+                      final entry = entries[index];
+                      final day = _operationDay(entry);
+                      final startOfGroup =
+                          index == 0 ||
+                          _operationDay(entries[index - 1]) != day;
+                      return Center(
+                        key: ValueKey(entry.transaction.id),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (startOfGroup) _DayHeader(day, today: today),
+                              _HistoryTile(
+                                entry: entry,
+                                onTap: () => _openDetails(entry),
                               ),
-                            ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(NexusSpacing.lg),
+                    child: controller.nextPageError != null
+                        ? _LoadError(
+                            message: controller.nextPageError!,
+                            onRetry: () => controller.loadMore(retry: true),
                           )
+                        : controller.isLoadingMore ||
+                              controller.isLoading ||
+                              controller.isSummarizing
+                        ? const Center(child: _HistoryProgress())
                         : null,
                   ),
                 ),
@@ -308,43 +363,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
     for (final goal in widget.goalsController.goals) {
       if (goal.id == goalId) return goal.name;
     }
-    return 'Все цели';
+    return 'Цель удалена';
   }
 
-  String _periodLabel(HistoryFilter filter) {
-    final from = filter.from;
-    final to = filter.to;
-    if (from == null && to == null) return 'Весь период';
-    if (from != null && to != null && from == to) {
-      return MoneyFormatter.formatDeadlineRu(from);
+  String _periodLabel(HistoryController controller) {
+    if (controller.period != HistoryPeriod.custom) {
+      return controller.period.label;
     }
-    final start = from == null ? '…' : MoneyFormatter.formatDeadlineRu(from);
-    final end = to == null ? '…' : MoneyFormatter.formatDeadlineRu(to);
-    return '$start – $end';
+    final from = controller.filter.from!;
+    final to = controller.filter.to!;
+    final start = MoneyFormatter.formatDeadlineRu(from);
+    return from == to
+        ? start
+        : '$start – ${MoneyFormatter.formatDeadlineRu(to)}';
   }
 
-  static List<_Row> _buildRows(List<HistoryEntry> entries) {
-    final rows = <_Row>[];
-    DateTime? currentDay;
-    for (final entry in entries) {
-      final local = entry.transaction.createdAt.toLocal();
-      final day = DateTime(local.year, local.month, local.day);
-      if (day != currentDay) {
-        rows.add(_Row.day(day));
-        currentDay = day;
-      }
-      rows.add(_Row.entry(entry));
-    }
-    return rows;
+  static DateTime _operationDay(HistoryEntry entry) {
+    final local = entry.transaction.createdAt.toLocal();
+    return DateTime(local.year, local.month, local.day);
   }
-}
-
-class _Row {
-  const _Row.day(DateTime this.day) : entry = null;
-  const _Row.entry(HistoryEntry this.entry) : day = null;
-
-  final DateTime? day;
-  final HistoryEntry? entry;
 }
 
 class _GoalChoice {
@@ -353,17 +390,42 @@ class _GoalChoice {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.subtitle});
+  const _Header({required this.subtitle, this.onReset});
 
-  final String subtitle;
+  final String? subtitle;
+  final VoidCallback? onReset;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      const Text('История', style: NexusTypography.headlineMedium),
-      const SizedBox(height: 2),
-      Text(subtitle, style: NexusTypography.monoMeta),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('История', style: NexusTypography.headlineMedium),
+            if (subtitle case final label?) ...[
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: NexusTypography.monoMeta.copyWith(
+                  color: NexusColors.textSecondary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      if (onReset != null)
+        TextButton(
+          key: const ValueKey<String>('history-reset'),
+          onPressed: onReset,
+          style: TextButton.styleFrom(
+            foregroundColor: NexusColors.textSecondary,
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          child: const Text('Сбросить'),
+        ),
     ],
   );
 }
@@ -389,9 +451,10 @@ class _SearchField extends StatelessWidget {
         color: NexusColors.textPrimary,
       ),
       decoration: InputDecoration(
-        hintText: 'Поиск по заметке или цели',
-        hintStyle: NexusTypography.bodyMedium.copyWith(
-          color: NexusColors.textMuted,
+        labelText: 'Заметка или цель',
+        floatingLabelBehavior: FloatingLabelBehavior.never,
+        labelStyle: NexusTypography.bodyMedium.copyWith(
+          color: NexusColors.textSecondary,
         ),
         prefixIcon: const Icon(
           Icons.search_rounded,
@@ -411,7 +474,7 @@ class _SearchField extends StatelessWidget {
                   icon: const Icon(
                     Icons.close_rounded,
                     size: 18,
-                    color: NexusColors.textMuted,
+                    color: NexusColors.textSecondary,
                   ),
                 ),
         ),
@@ -445,54 +508,67 @@ class _KindFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: NexusColors.surface,
         borderRadius: NexusRadii.borderMd,
         border: Border.all(color: NexusColors.hairline),
       ),
-      child: Row(
-        children: <Widget>[
-          for (final kind in HistoryKindFilter.values)
-            Expanded(
-              child: Semantics(
-                selected: kind == selected,
-                inMutuallyExclusiveGroup: true,
-                button: true,
-                child: InkWell(
-                  key: ValueKey<String>('history-kind-${kind.name}'),
-                  onTap: () => onSelected(kind),
-                  borderRadius: NexusRadii.borderSm,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: kind == selected
-                          ? NexusColors.surfaceHighlight
-                          : Colors.transparent,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final twoColumns =
+              MediaQuery.textScalerOf(context).scale(13) > 16 ||
+              constraints.maxWidth < 300;
+          final unit = constraints.maxWidth / (twoColumns ? 2 : 10);
+          return Wrap(
+            children: [
+              for (final kind in HistoryKindFilter.values)
+                SizedBox(
+                  width: twoColumns
+                      ? unit
+                      : unit *
+                            switch (kind) {
+                              HistoryKindFilter.deposits => 3.4,
+                              HistoryKindFilter.all => 1.6,
+                              _ => 2.5,
+                            },
+                  child: Semantics(
+                    selected: kind == selected,
+                    inMutuallyExclusiveGroup: true,
+                    button: true,
+                    child: InkWell(
+                      key: ValueKey<String>('history-kind-${kind.name}'),
+                      onTap: () => onSelected(kind),
                       borderRadius: NexusRadii.borderSm,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _labels[kind]!,
-                        maxLines: 1,
-                        style: NexusTypography.bodySmall.copyWith(
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
                           color: kind == selected
-                              ? NexusColors.textPrimary
-                              : NexusColors.textSecondary,
-                          fontWeight: kind == selected
-                              ? FontWeight.w500
-                              : FontWeight.w400,
+                              ? NexusColors.surfaceHighlight
+                              : Colors.transparent,
+                          borderRadius: NexusRadii.borderSm,
+                        ),
+                        child: Text(
+                          _labels[kind]!,
+                          textAlign: TextAlign.center,
+                          style: NexusTypography.bodySmall.copyWith(
+                            color: kind == selected
+                                ? NexusColors.textPrimary
+                                : NexusColors.textSecondary,
+                            fontWeight: kind == selected
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -506,8 +582,6 @@ class _ScopeRow extends StatelessWidget {
     required this.hasPeriod,
     required this.onGoal,
     required this.onPeriod,
-    required this.onClearPeriod,
-    required this.onReset,
   });
 
   final String goalLabel;
@@ -516,8 +590,6 @@ class _ScopeRow extends StatelessWidget {
   final bool hasPeriod;
   final VoidCallback onGoal;
   final VoidCallback onPeriod;
-  final VoidCallback onClearPeriod;
-  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) {
@@ -540,17 +612,6 @@ class _ScopeRow extends StatelessWidget {
           active: hasPeriod,
           onTap: onPeriod,
         ),
-        if (onReset != null)
-          TextButton(
-            key: const ValueKey<String>('history-reset'),
-            onPressed: onReset,
-            style: TextButton.styleFrom(
-              foregroundColor: NexusColors.textSecondary,
-              minimumSize: const Size(48, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            child: const Text('Сбросить'),
-          ),
       ],
     );
   }
@@ -577,7 +638,7 @@ class _ScopeChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: NexusRadii.borderSm,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: active ? NexusColors.surfaceHighlight : NexusColors.surface,
@@ -589,13 +650,15 @@ class _ScopeChip extends StatelessWidget {
           children: <Widget>[
             Icon(icon, size: 15, color: color),
             const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 200),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: NexusTypography.bodySmall.copyWith(color: color),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 216),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: NexusTypography.bodySmall.copyWith(color: color),
+                ),
               ),
             ),
             const SizedBox(width: 2),
@@ -640,6 +703,7 @@ class _GoalOption extends StatelessWidget {
         color: NexusColors.textPrimary,
       ),
     ),
+    selected: selected,
     trailing: trailing == null
         ? null
         : Text(trailing!, style: NexusTypography.monoMeta),
@@ -660,14 +724,22 @@ class _Summary extends StatelessWidget {
       key: const ValueKey<String>('history-summary'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const Text('Изменение баланса', style: NexusTypography.sectionLabel),
-        const SizedBox(height: NexusSpacing.xs),
+        const Text('Итоги без отмен', style: NexusTypography.sectionLabel),
+        const SizedBox(height: 4),
         for (final currencyTotals in totals)
           _CurrencyTotals(totals: currencyTotals),
-        if (single != null && single.months.length >= 2) ...[
-          const SizedBox(height: NexusSpacing.xl),
-          _MonthlyActivity(totals: single),
-        ],
+        if (single != null && single.months.length >= 2)
+          ExpansionTile(
+            key: const PageStorageKey<String>('history-chart-toggle'),
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : null,
+            title: const Text('По месяцам', style: NexusTypography.bodyMedium),
+            children: [_MonthlyActivity(totals: single)],
+          ),
       ],
     );
   }
@@ -682,18 +754,15 @@ class _CurrencyTotals extends StatelessWidget {
   Widget build(BuildContext context) {
     final currency = totals.currency;
     String amount(int minor) => MoneyFormatter.formatAmount(minor, currency);
-    final details =
-        'внесено ${amount(totals.depositsMinor.toInt())} · '
-        'снято ${amount(totals.withdrawalsMinor.toInt())} · '
-        '${MoneyFormatter.formatTransactionCountRu(totals.count)}';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+          Semantics(
+            label:
+                'Чистое изменение: ${signedAmount(totals.netMinor.toInt(), currency)}',
+            excludeSemantics: true,
             child: Text(
               signedAmount(totals.netMinor.toInt(), currency),
               style: NexusTypography.titleMedium.copyWith(
@@ -702,12 +771,20 @@ class _CurrencyTotals extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            details,
-            style: NexusTypography.caption.copyWith(
-              fontFeatures: NexusTypography.tabularFeatures,
-            ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Внесено ${amount(totals.depositsMinor.toInt())}',
+                style: _historyCaption,
+              ),
+              Text(
+                'Снято ${amount(totals.withdrawalsMinor.toInt())}',
+                style: _historyCaption,
+              ),
+            ],
           ),
         ],
       ),
@@ -715,7 +792,7 @@ class _CurrencyTotals extends StatelessWidget {
   }
 }
 
-/// The last six active months of one currency as thin paired bars.
+/// Up to six consecutive months ending with the latest matching activity.
 class _MonthlyActivity extends StatelessWidget {
   const _MonthlyActivity({required this.totals});
 
@@ -723,33 +800,39 @@ class _MonthlyActivity extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final months = totals.months.length > 6
-        ? totals.months.sublist(totals.months.length - 6)
-        : totals.months;
+    final byMonth = {for (final month in totals.months) month.month: month};
+    int monthIndex(int month) => (month ~/ 100) * 12 + month % 100 - 1;
+    final first = monthIndex(totals.months.first.month);
+    final last = monthIndex(totals.months.last.month);
+    final months = <(int, int, int)>[];
     var largest = 1;
-    for (final month in months) {
-      final deposits = month.depositsMinor.toInt();
-      final withdrawals = month.withdrawalsMinor.toInt();
+    for (var at = last; at >= first && at > last - 6; at--) {
+      final key = (at ~/ 12) * 100 + at % 12 + 1;
+      final bucket = byMonth[key];
+      final deposits = bucket?.depositsMinor.toInt() ?? 0;
+      final withdrawals = bucket?.withdrawalsMinor.toInt() ?? 0;
       if (deposits > largest) largest = deposits;
       if (withdrawals > largest) largest = withdrawals;
+      months.add((key, deposits, withdrawals));
     }
-    return Semantics(
-      container: true,
-      label: 'Активность по месяцам: зелёная полоса — внесено, серая — снято',
-      child: Column(
-        key: const ValueKey<String>('history-months'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const Text('По месяцам', style: NexusTypography.sectionLabel),
-          const SizedBox(height: NexusSpacing.sm),
-          for (final month in months.reversed)
-            _MonthRow(
-              month: month,
-              largest: largest,
-              currency: totals.currency,
-            ),
-        ],
-      ),
+    return Column(
+      key: const ValueKey<String>('history-months'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          '${MoneyFormatter.currencyCode(totals.currency)} · верхняя полоса — внесено, нижняя — снято',
+          style: _historyCaption,
+        ),
+        const SizedBox(height: NexusSpacing.sm),
+        for (final (month, deposits, withdrawals) in months)
+          _MonthRow(
+            month: month,
+            deposits: deposits,
+            withdrawals: withdrawals,
+            largest: largest,
+            currency: totals.currency,
+          ),
+      ],
     );
   }
 }
@@ -757,11 +840,15 @@ class _MonthlyActivity extends StatelessWidget {
 class _MonthRow extends StatelessWidget {
   const _MonthRow({
     required this.month,
+    required this.deposits,
+    required this.withdrawals,
     required this.largest,
     required this.currency,
   });
 
-  final MonthBucketDto month;
+  final int month;
+  final int deposits;
+  final int withdrawals;
   final int largest;
   final CurrencyDto currency;
 
@@ -782,47 +869,80 @@ class _MonthRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final deposits = month.depositsMinor.toInt();
-    final withdrawals = month.withdrawalsMinor.toInt();
-    final label =
-        '${_names[month.month % 100 - 1]} ${month.month ~/ 100 % 100}';
-    // Bar lengths are layout only; amounts shown stay exact integers.
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: <Widget>[
-          SizedBox(
-            width: 52,
-            child: Text(label, style: NexusTypography.monoMeta),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                _Bar(fraction: deposits / largest, color: NexusColors.primary),
-                const SizedBox(height: 3),
-                _Bar(
-                  fraction: withdrawals / largest,
-                  color: NexusColors.textMuted,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: NexusSpacing.md),
-          SizedBox(
-            width: 116,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(
-                signedAmount(deposits - withdrawals, currency),
-                style: NexusTypography.monoMeta.copyWith(
-                  color: NexusColors.textPrimary,
+    final label = '${_names[month % 100 - 1]} ${month ~/ 100 % 100}';
+    final description =
+        '$label: внесено ${MoneyFormatter.formatAmount(deposits, currency)}, '
+        'снято ${MoneyFormatter.formatAmount(withdrawals, currency)}';
+    // Ratios affect drawing only. Text and accessibility use exact amounts.
+    return Semantics(
+      label: description,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: description,
+        excludeFromSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: <Widget>[
+              Flexible(
+                flex: 2,
+                child: Text(
+                  label,
+                  style: NexusTypography.monoMeta.copyWith(
+                    color: NexusColors.textSecondary,
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _Bar(
+                      fraction: deposits / largest,
+                      color: NexusColors.primary,
+                    ),
+                    const SizedBox(height: 4),
+                    _Bar(
+                      fraction: withdrawals / largest,
+                      color: NexusColors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                flex: 4,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (deposits == 0 && withdrawals == 0)
+                        const Text(
+                          'Нет операций',
+                          style: NexusTypography.bodySmall,
+                        ),
+                      if (deposits > 0)
+                        Text(
+                          signedAmount(deposits, currency),
+                          textAlign: TextAlign.end,
+                          style: NexusTypography.bodySmall,
+                        ),
+                      if (withdrawals > 0)
+                        Text(
+                          signedAmount(-withdrawals, currency),
+                          textAlign: TextAlign.end,
+                          style: NexusTypography.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -836,7 +956,7 @@ class _Bar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FractionallySizedBox(
-    widthFactor: fraction == 0 ? 0.0 : fraction.clamp(0.02, 1.0),
+    widthFactor: fraction,
     alignment: Alignment.centerLeft,
     child: Container(
       height: 4,
@@ -849,24 +969,33 @@ class _Bar extends StatelessWidget {
 }
 
 class _DayHeader extends StatelessWidget {
-  const _DayHeader(this.day);
+  const _DayHeader(this.day, {required this.today});
 
   final DateTime day;
+  final DateTime today;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: NexusSpacing.lg, bottom: 4),
-    child: Align(
-      alignment: Alignment.centerLeft,
+  Widget build(BuildContext context) {
+    final localToday = DateTime(today.year, today.month, today.day);
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final label = day == localToday
+        ? 'Сегодня'
+        : day == yesterday
+        ? 'Вчера'
+        : MoneyFormatter.formatDeadlineRu(day);
+    return Padding(
+      padding: const EdgeInsets.only(top: NexusSpacing.lg, bottom: 4),
       child: Semantics(
         header: true,
         child: Text(
-          MoneyFormatter.formatDeadlineRu(day),
-          style: NexusTypography.monoMeta,
+          label,
+          style: NexusTypography.monoMeta.copyWith(
+            color: NexusColors.textSecondary,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _HistoryTile extends StatelessWidget {
@@ -883,10 +1012,11 @@ class _HistoryTile extends StatelessWidget {
     final time =
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     final note = tx.note?.trim();
-    final meta = <String>[entry.goalName, time];
     final origin = tx.isCrossCurrency
-        ? '${entry.isDeposit ? 'из' : 'снято'} '
-              '${MoneyFormatter.formatAmount(tx.originalAmountMinor!, tx.originalCurrency!)}'
+        ? MoneyFormatter.formatAmount(
+            tx.originalAmountMinor!,
+            tx.originalCurrency!,
+          )
         : null;
     final IconData glyph = entry.isReversal
         ? Icons.undo_rounded
@@ -902,108 +1032,110 @@ class _HistoryTile extends StatelessWidget {
       entry.isDeposit ? tx.amountMinor : -tx.amountMinor,
       tx.currency,
     );
+    final title = Text(
+      entry.typeLabel,
+      style: NexusTypography.bodyMedium.copyWith(
+        color: muted ? NexusColors.textSecondary : NexusColors.textPrimary,
+        fontWeight: FontWeight.w500,
+      ),
+    );
     return Semantics(
       button: true,
-      label:
-          '${entry.typeLabel}, $signed, ${entry.goalName}'
-          '${entry.isReversed ? ', отменено' : ''}',
+      onTap: onTap,
+      label: [
+        entry.typeLabel,
+        signed,
+        if (origin != null) 'Исходная сумма $origin',
+        entry.goalName,
+        MoneyFormatter.formatDeadlineRu(local),
+        time,
+        if (entry.isReversed) 'отменено',
+        if (note != null && note.isNotEmpty) note,
+      ].join(', '),
       excludeSemantics: true,
       child: InkWell(
         key: ValueKey<String>('history-entry-${tx.id}'),
         onTap: onTap,
+        excludeFromSemantics: true,
         borderRadius: NexusRadii.borderSm,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: NexusColors.surface,
-                  borderRadius: NexusRadii.borderSm,
-                  border: Border.all(color: NexusColors.hairline),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: NexusColors.surface,
+                    borderRadius: NexusRadii.borderSm,
+                  ),
+                  child: Icon(glyph, size: 16, color: glyphColor),
                 ),
-                child: Icon(glyph, size: 16, color: glyphColor),
-              ),
-              const SizedBox(width: NexusSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            entry.typeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: NexusTypography.bodyMedium.copyWith(
-                              color: muted
-                                  ? NexusColors.textSecondary
-                                  : NexusColors.textPrimary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        if (entry.isReversed) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            'отменено',
-                            style: NexusTypography.monoMeta.copyWith(
-                              fontSize: 11,
-                            ),
-                          ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          title,
+                          if (entry.isReversed)
+                            Text('отменено', style: _historyCaption),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      meta.join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: NexusTypography.caption,
-                    ),
-                    if (note != null && note.isNotEmpty)
+                      ),
+                      const SizedBox(height: 4),
                       Text(
-                        note,
+                        entry.goalName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: NexusTypography.caption.copyWith(
-                          color: NexusColors.textMuted,
+                        style: _historyCaption,
+                      ),
+                      if (note != null && note.isNotEmpty)
+                        Text(
+                          note,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _historyCaption,
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.46,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        signed,
+                        textAlign: TextAlign.end,
+                        style: NexusTypography.bodyMedium.copyWith(
+                          color: muted
+                              ? NexusColors.textSecondary
+                              : NexusColors.textPrimary,
+                          fontFeatures: NexusTypography.tabularFeatures,
+                          decoration: muted ? TextDecoration.lineThrough : null,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: NexusSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  Text(
-                    signed,
-                    style: NexusTypography.bodyMedium.copyWith(
-                      color: muted
-                          ? NexusColors.textMuted
-                          : NexusColors.textPrimary,
-                      fontFeatures: NexusTypography.tabularFeatures,
-                      decoration: muted ? TextDecoration.lineThrough : null,
-                      decorationColor: NexusColors.textMuted,
-                    ),
+                      if (origin != null)
+                        Text(
+                          origin,
+                          textAlign: TextAlign.end,
+                          style: _historyCaption,
+                        ),
+                    ],
                   ),
-                  if (origin != null)
-                    Text(
-                      origin,
-                      style: NexusTypography.caption.copyWith(
-                        color: NexusColors.textMuted,
-                        fontFeatures: NexusTypography.tabularFeatures,
-                      ),
-                    ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1012,44 +1144,94 @@ class _HistoryTile extends StatelessWidget {
 }
 
 class _EmptyHistory extends StatelessWidget {
-  const _EmptyHistory({required this.filtered, required this.onReset});
+  const _EmptyHistory({
+    required this.ledgerIsEmpty,
+    required this.hasQuery,
+    required this.onReset,
+    required this.onOpenGoals,
+  });
 
-  final bool filtered;
-  final VoidCallback? onReset;
+  final bool ledgerIsEmpty;
+  final bool hasQuery;
+  final VoidCallback onReset;
+  final VoidCallback onOpenGoals;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: NexusSpacing.xl),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[
-        Text(
-          filtered ? 'Ничего не найдено' : 'Операций пока нет',
-          style: NexusTypography.titleMedium,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: NexusSpacing.sm),
-        Text(
-          filtered ? 'Измените поиск или фильтры' : 'Пополнения и снятия появятся здесь после первой записи в копилку',
-          style: NexusTypography.bodySmall,
-          textAlign: TextAlign.center,
-        ),
-        if (filtered && onReset != null) ...[
-          const SizedBox(height: NexusSpacing.lg),
+  Widget build(BuildContext context) {
+    final title = ledgerIsEmpty
+        ? 'Операций пока нет'
+        : hasQuery
+        ? 'Поиск ничего не нашёл'
+        : 'Нет операций по этим фильтрам';
+    final description = ledgerIsEmpty
+        ? 'Здесь появятся пополнения и снятия по вашим целям'
+        : hasQuery
+        ? 'Попробуйте другое слово из заметки или названия цели'
+        : 'Выберите другую цель, тип операции или период';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            title,
+            style: NexusTypography.titleMedium,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            description,
+            style: NexusTypography.bodyMedium,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
           OutlinedButton(
-            onPressed: onReset,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: NexusColors.textPrimary,
-              side: const BorderSide(color: NexusColors.hairline),
-              minimumSize: const Size(0, 44),
-            ),
-            child: const Text('Сбросить фильтры'),
+            onPressed: ledgerIsEmpty ? onOpenGoals : onReset,
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+            child: Text(ledgerIsEmpty ? 'Перейти к целям' : 'Сбросить фильтры'),
           ),
         ],
-        const SizedBox(height: 96),
+      ),
+    );
+  }
+}
+
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Column(
+      children: [
+        Text(
+          message,
+          style: NexusTypography.bodyMedium,
+          textAlign: TextAlign.center,
+        ),
+        TextButton(onPressed: onRetry, child: const Text('Повторить')),
       ],
     ),
   );
+}
+
+class _HistoryProgress extends StatelessWidget {
+  const _HistoryProgress();
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.disableAnimationsOf(context)
+      ? const Text('Загрузка…', style: NexusTypography.bodySmall)
+      : const SizedBox.square(
+          dimension: 20,
+          child: CircularProgressIndicator(
+            semanticsLabel: 'Загрузка истории',
+            strokeWidth: 2,
+            color: NexusColors.textSecondary,
+          ),
+        );
 }
 
 /// `+500 000 UZS`, `−120 177 UZS` or `0 UZS`, using a true minus sign.

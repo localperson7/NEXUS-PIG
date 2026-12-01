@@ -6,16 +6,13 @@ import 'package:nexus_pig/features/history/data/sqlite_history_repository.dart';
 import 'package:nexus_pig/features/history/domain/history_models.dart';
 import 'package:nexus_pig/src/rust/api/history.dart';
 
-/// Filter state, paging and per-currency summary for the History Studio.
-///
-/// Every request carries a sequence number, so a slow response for an older
-/// filter never replaces the result of a newer one.
+/// Owns the current filters, pages and summary while the History tab is alive.
 class HistoryController extends ChangeNotifier {
   HistoryController({
     required this.repository,
     required this.goalsController,
     this.pageSize = SqliteHistoryRepository.defaultPageSize,
-    this.searchDebounce = const Duration(milliseconds: 250),
+    this.searchDebounce = const Duration(milliseconds: 220),
   }) {
     goalsController.addListener(_onLedgerChanged);
   }
@@ -26,85 +23,134 @@ class HistoryController extends ChangeNotifier {
   final Duration searchDebounce;
 
   HistoryFilter _filter = const HistoryFilter();
-  List<HistoryEntry> _entries = const <HistoryEntry>[];
-  List<CurrencyTotalsDto> _summary = const <CurrencyTotalsDto>[];
+  HistoryFilter? _displayedFilter;
+  HistoryPeriod _period = HistoryPeriod.all;
+  List<HistoryEntry> _entries = const [];
+  List<CurrencyTotalsDto> _summary = const [];
   HistoryCursor? _cursor;
+  Timer? _searchTimer;
+  int _sequence = 0;
+  bool _disposed = false;
+  bool _started = false;
   bool _hasMore = false;
   bool _isLoading = false;
   bool _isLoadingMore = false;
+  bool _isSummarizing = false;
   bool _hasLoaded = false;
   bool _ledgerIsEmpty = true;
   String? _error;
-  int _sequence = 0;
-  Timer? _searchTimer;
-  bool _disposed = false;
+  String? _nextPageError;
 
   HistoryFilter get filter => _filter;
+  HistoryPeriod get period => _period;
   List<HistoryEntry> get entries => _entries;
   List<CurrencyTotalsDto> get summary => _summary;
-  bool get hasMore => _hasMore;
   bool get isLoading => _isLoading;
   bool get isLoadingMore => _isLoadingMore;
+  bool get isSummarizing => _isSummarizing;
   bool get hasLoaded => _hasLoaded;
-
-  /// True when the ledger has no rows at all, regardless of filters.
   bool get ledgerIsEmpty => _ledgerIsEmpty;
   String? get error => _error;
+  String? get nextPageError => _nextPageError;
 
   void _onLedgerChanged() {
-    if (goalsController.isLoading || !_hasLoaded) return;
-    final goalId = _filter.goalId;
-    if (goalId != null && goalsController.goals.every((g) => g.id != goalId)) {
-      _filter = _filter.copyWith(clearGoal: true);
-    }
-    unawaited(refresh());
+    if (_started && !goalsController.isLoading) unawaited(refresh());
   }
 
-  /// Loads the first page and the summary for the current filter.
+  /// Re-resolves a relative period when returning to the tab on another day.
+  void checkCalendarDate() {
+    if (_resolvedFilter() != _filter) unawaited(refresh());
+  }
+
+  HistoryFilter _resolvedFilter() {
+    final today = goalsController.currentCalendarDate;
+    final start = _period.startOn(today);
+    return start == null
+        ? _filter
+        : _filter.copyWith(
+            from: start,
+            to: DateTime(today.year, today.month, today.day),
+          );
+  }
+
   Future<void> refresh() async {
     if (_disposed) return;
+    _started = true;
+    _searchTimer?.cancel();
     final request = ++_sequence;
+    bool isCurrent() => !_disposed && request == _sequence;
+    final filter = _filter = _resolvedFilter();
+    final filterChanged = _displayedFilter != filter;
+    if (filterChanged) {
+      _entries = const [];
+      _hasLoaded = false;
+    }
+    _summary = const [];
     _isLoading = true;
+    _isLoadingMore = false;
+    _isSummarizing = true;
     _error = null;
-    _notify();
+    _nextPageError = null;
+    notifyListeners();
+
     try {
-      final filter = _filter;
-      final page = await repository.loadPage(filter, pageSize: pageSize);
-      final summary = await repository.summarize(filter);
+      final page = await repository.loadPage(
+        filter,
+        pageSize: pageSize,
+        isCurrent: isCurrent,
+      );
+      if (!isCurrent()) return;
       final anyRows =
           page.entries.isNotEmpty ||
           (!filter.isDefault && await repository.hasAnyTransactions());
-      if (_disposed || request != _sequence) return;
+      if (!isCurrent()) return;
       _entries = page.entries;
       _cursor = page.nextCursor;
       _hasMore = page.hasMore;
-      _summary = summary;
+      _displayedFilter = filter;
       _ledgerIsEmpty = !anyRows;
+      _hasLoaded = true;
+      _isLoading = false;
+      notifyListeners();
+
+      final summary = await repository.summarize(filter, isCurrent: isCurrent);
+      if (isCurrent()) _summary = summary;
     } catch (_) {
-      if (_disposed || request != _sequence) return;
-      _error = 'Не удалось загрузить историю';
+      if (isCurrent()) {
+        _error = _isLoading
+            ? 'Не удалось загрузить историю'
+            : 'Не удалось рассчитать итоги';
+      }
     } finally {
-      if (!_disposed && request == _sequence) {
+      if (isCurrent()) {
         _isLoading = false;
-        _hasLoaded = true;
-        _notify();
+        _isSummarizing = false;
+        notifyListeners();
       }
     }
   }
 
-  /// Appends the next page. Ignored while a load is in progress.
-  Future<void> loadMore() async {
-    if (_disposed || !_hasMore || _isLoading || _isLoadingMore) return;
+  Future<void> loadMore({bool retry = false}) async {
+    if (_disposed ||
+        !_hasMore ||
+        _isLoading ||
+        _isLoadingMore ||
+        (_nextPageError != null && !retry)) {
+      return;
+    }
     final request = _sequence;
+    bool isCurrent() => !_disposed && request == _sequence;
     _isLoadingMore = true;
-    _notify();
+    _nextPageError = null;
+    notifyListeners();
     try {
       final page = await repository.loadPage(
-        _filter,
+        _displayedFilter!,
         cursor: _cursor,
         pageSize: pageSize,
+        isCurrent: isCurrent,
       );
-      if (_disposed || request != _sequence) return;
+      if (!isCurrent()) return;
       _entries = List.unmodifiable(<HistoryEntry>[
         ..._entries,
         ...page.entries,
@@ -112,53 +158,60 @@ class HistoryController extends ChangeNotifier {
       _cursor = page.nextCursor;
       _hasMore = page.hasMore;
     } catch (_) {
-      if (_disposed || request != _sequence) return;
-      _error = 'Не удалось загрузить историю';
+      if (isCurrent()) {
+        _nextPageError = 'Не удалось загрузить следующие операции';
+      }
     } finally {
-      if (!_disposed && request == _sequence) {
+      if (isCurrent()) {
         _isLoadingMore = false;
-        _notify();
+        notifyListeners();
       }
     }
   }
 
   void setKind(HistoryKindFilter kind) => _apply(_filter.copyWith(kind: kind));
 
-  void setGoal(String? goalId) => _apply(
-    goalId == null
-        ? _filter.copyWith(clearGoal: true)
-        : _filter.copyWith(goalId: goalId),
-  );
+  void setGoal(String? goalId) =>
+      _apply(_filter.copyWith(goalId: goalId, clearGoal: goalId == null));
 
-  void setDateRange(DateTime? from, DateTime? to) => _apply(
-    from == null && to == null
-        ? _filter.copyWith(clearDates: true)
-        : _filter.copyWith(from: from, to: to),
-  );
+  void setPeriod(HistoryPeriod period) {
+    if (period == _period || period == HistoryPeriod.custom) return;
+    _period = period;
+    _filter = _filter.copyWith(clearDates: true);
+    unawaited(refresh());
+  }
 
-  /// Applies the search text after a short pause in typing.
+  void setCustomRange(DateTime from, DateTime to) {
+    _period = HistoryPeriod.custom;
+    _apply(_filter.copyWith(from: from, to: to));
+  }
+
+  /// Invalidates old results immediately and starts work after typing pauses.
   void setQuery(String query) {
     if (query == _filter.query) return;
     _filter = _filter.copyWith(query: query);
     _searchTimer?.cancel();
+    _sequence++;
+    _isLoadingMore = false;
+    if (query.trim().isEmpty) {
+      unawaited(refresh());
+      return;
+    }
     _searchTimer = Timer(searchDebounce, () => unawaited(refresh()));
-    _notify();
+    if (!_isLoading) {
+      _isLoading = true;
+      notifyListeners();
+    }
   }
 
   void resetFilters() {
-    _searchTimer?.cancel();
+    _period = HistoryPeriod.all;
     _apply(const HistoryFilter());
   }
 
   void _apply(HistoryFilter next) {
-    if (next == _filter) return;
-    _searchTimer?.cancel();
     _filter = next;
     unawaited(refresh());
-  }
-
-  void _notify() {
-    if (!_disposed) notifyListeners();
   }
 
   @override
