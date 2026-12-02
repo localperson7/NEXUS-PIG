@@ -1,134 +1,100 @@
 # NEXUS PIG
 
-**Save smarter. Dream bigger.**
+**Save smarter. Dream bigger.** NEXUS PIG — локальный трекер личных накоплений на Flutter и Rust. Создавайте цели, записывайте пополнения и снятия и смотрите, сколько осталось отложить. Операции вводятся вручную. Приложение не подключается к банковским счетам.
 
-Локальный персональный трекер накоплений на базе **Flutter** и **Rust** (`flutter_rust_bridge`) с поддержкой целочисленной финансовой арифметики (`i64` / `BigInt`), мультивалютных операций (`UZS`, `USD`, `EUR`), планировщика накоплений, истории операций, тем оформления, поздравлений и «Письма себе в будущее».
+<p>
+  <img src="docs/screenshots/stage06b1_final/emerald_home_390x844.png" alt="Главный экран с прогрессом цели" width="230">
+  <img src="docs/screenshots/stage05_final/06_saved_trajectory_390x844.png" alt="График и расчёт плана накоплений" width="230">
+  <img src="docs/screenshots/stage06a_final/h01_history_populated_390x844.png" alt="История пополнений и снятий" width="230">
+</p>
 
----
+Скриншоты сделаны в приложении с демонстрационными данными.
 
-## Скриншоты
+## Скачать и запустить
 
-| Главный экран | Авторотация целей | Активные цели | Выполненные цели |
-| :---: | :---: | :---: | :---: |
-| ![Главная](docs/screenshots/stage06c1_final/01_home_featured_99pct_390x844.png) | ![Авторотация](docs/screenshots/stage06c1_final/04_home_after_rotation_iphone_78pct_390x844.png) | ![Активные](docs/screenshots/stage06c1_final/05_goals_active_tab_390x844.png) | ![Выполненные](docs/screenshots/stage06c1_final/06_goals_completed_tab_390x844.png) |
+Версия `v1.0.0-rc.1` — предварительный выпуск. Скачайте файл для своей платформы и `SHA256SUMS.txt`. [GitHub Releases](https://github.com/localperson7/NEXUS-PIG/releases/tag/v1.0.0-rc.1)
 
----
+| Платформа | Как запустить |
+| --- | --- |
+| Linux x86-64 | Скачайте `.AppImage`, разрешите запуск через `chmod +x NEXUS-PIG-1.0.0-rc.1-linux-x86_64.AppImage` и запустите файл. |
+| Windows x64 | Запустите установщик EXE или полностью распакуйте portable ZIP и откройте `nexus_pig.exe` из распакованной папки. |
+| iPhone и браузер | Откройте [PWA Public Beta](https://nexus-pig-stage10-preview.netlify.app). На iPhone в Safari выберите **Поделиться → На экран «Домой»**. |
+| Android | APK доступен как **экспериментальная сборка для тестов**. Он подписан Android Debug, запуск на реальном устройстве не проверен. |
 
-## Каналы распространения
+В Linux проверьте скачанные файлы командой `sha256sum --ignore-missing -c SHA256SUMS.txt`. В Windows вычислите хеш через `Get-FileHash -Algorithm SHA256 <файл>` и сравните его с соответствующей строкой в списке.
 
-1. **Android (`.apk`)** — нативная сборка с Rust FFI-библиотеками (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
-   > При настроенном `android/key.properties` Gradle использует закрытый ключ владельца. Без этого файла APK имеет debug-подпись. В GitHub Actions имя такого файла содержит `android-internal-test`. [Настройка подписи](docs/ANDROID_RELEASE_SIGNING.md).
-2. **Linux (`.AppImage`)** — переносимый пакет `NEXUS-PIG-1.0.0-linux-x86_64.AppImage`, собираемый скриптом `packaging/linux/build_appimage.sh`.
-   - Запуск: `chmod +x NEXUS-PIG-1.0.0-linux-x86_64.AppImage && ./NEXUS-PIG-1.0.0-linux-x86_64.AppImage`
-3. **Windows (`.exe` / `.zip`)** — нативный Windows runner в `windows/`, установщик Inno Setup (`packaging/windows/nexus_pig.iss`) и автоматическая сборка в GitHub Actions (`windows-latest`).
-4. **iPhone / iOS (PWA через Netlify)** — веб-приложение `build/web` с `netlify.toml`, iOS meta-тегами и `manifest.json` (`standalone`).
-   - Установка на iPhone: открыть сайт в Safari → **Поделиться** → **На экран «Домой»**.
-   - [Превью Stage 10.1](https://nexus-pig-stage10-preview.netlify.app) и [действующая версия Stage 09](https://nexus-pig.netlify.app) используют разные хранилища браузера. Автоматическая миграция происходит при обновлении на том же адресе.
+Перед запуском сборки Windows ознакомьтесь с условиями Microsoft для включённой среды Visual C++. Использование среды означает принятие этих условий. [Лицензия Microsoft Visual C++](https://visualstudio.microsoft.com/license-terms/vs2026-ga-visualcpp-v14-redist-runtime/)
 
----
+### Возможности
 
-## Архитектура и приватность
+- Цели с суммой, сроком, фотографией и визуальным прогрессом.
+- Журнал операций, фильтры и отмена записи обратной операцией.
+- Валюты UZS, USD и EUR. История сохраняет курс, использованный при записи операции.
+- План накоплений с ежедневными, еженедельными или ежемесячными взносами.
+- Письма себе в будущее, открывающиеся после достижения цели.
+- Пять цветовых тем, настройка анимаций и экспорт записей в JSON.
 
-- **Local-first и приватность:** приложение не использует облачную синхронизацию, серверные аккаунты или телеметрию. Нативные платформы хранят данные в SQLite v7. Web/iPhone PWA начиная со Stage 10.1 использует браузерную БД `nexus_pig_db` (IndexedDB v2). При обновлении существующие записи автоматически переносятся из `localStorage` (`nexus_pig_store_v1`). Исходная запись остаётся в браузере как копия на момент обновления.
-- **Целочисленная финансовая математика:**
-  - Native (Linux / Android / Windows): финансовое ядро на Rust (`rust/src/engine/`) с хранением в минорных единицах (`i64`) и промежуточными вычислениями в `i128` / `u128`.
-  - Web / iPhone PWA: паритетный движок `WebSavingsEngine` на чистом Dart `BigInt` (`lib/features/web/web_savings_engine.dart`) без `double`-арифметики для денег.
-- **Поддерживаемые валюты:** `UZS` (0 знаков после запятой), `USD` (2 знака), `EUR` (2 знака).
-- **Планировщик и курсы на Web:** Savings Planner поддерживает планы накоплений в браузере. Курсы ЦБ РУз запрашиваются через Netlify Function по адресу `/api/cbu-rates`. Исторические операции сохраняют использованный при записи курс.
-- **Экспорт данных:** JSON `nexus-pig-export` v2 сохраняет денежные значения десятичными строками. Для фотографий целей файл содержит только отметку об их наличии. Импорт и восстановление данных пока недоступны. [Описание формата](docs/EXPORT_FORMAT.md).
+## Данные и приватность
 
----
+У приложения нет аккаунтов, облачной синхронизации и телеметрии. Нативные сборки хранят данные в локальной SQLite. PWA Public Beta хранит записи и фото в IndexedDB текущего браузера. Курсы ЦБ Узбекистана обновляются по сети. В PWA запрос проходит через `/api/cbu-rates` и не передаёт ваши операции или письма.
 
-## Структура проекта
+В браузере данные привязаны к адресу сайта. [Исходная версия PWA](https://nexus-pig.netlify.app) и Public Beta используют отдельные хранилища. При обновлении на прежнем адресе приложение переносит записи из `localStorage` в IndexedDB.
 
-```text
-NEXUS-PIG/
-├── lib/
-│   ├── app/                  # Точка входа, bootstrap_native / bootstrap_web, NexusPigApp
-│   ├── core/                 # Форматирование, анимации, платформенные адаптеры, дизайн-система
-│   ├── features/             # Главная, цели, операции, курсы валют, история, планировщик, настройки, web
-│   └── src/rust/             # Автосгенерированные FFI-привязки flutter_rust_bridge
-├── rust/                     # Rust-ядро nexus_pig_core
-├── android/                  # Android-раннер + Cargokit
-├── linux/                    # Linux desktop-раннер
-├── windows/                  # Windows desktop-раннер
-├── web/                      # PWA-оболочка (index.html, manifest.json, иконки)
-├── packaging/                # Скрипты упаковки Linux AppImage и Windows Inno Setup
-├── .github/workflows/        # CI (ci.yml) и multi-platform релиз (release.yml)
-├── netlify.toml              # Конфигурация публикации build/web на Netlify
-└── test/                     # Unit-, widget-, FFI- и web-паритетные тесты
-```
+JSON-экспорт включает финансовые записи и может содержать ещё закрытые письма. Храните экспорт отдельно. В нём есть признак наличия фотографии, а сами фото остаются в приложении. Импорт, ZIP-резервирование и восстановление пока недоступны. Очистка хранилища сайта может удалить все данные PWA. [Формат экспорта](docs/EXPORT_FORMAT.md)
 
----
+## Архитектура
 
-## Команды сборки и проверки (CachyOS Linux)
+Flutter отвечает за интерфейс и платформенные интеграции. В Linux, Windows и Android вычисления выполняет ядро Rust через `flutter_rust_bridge`. Суммы хранятся в минорных единицах валюты. В браузере эквивалентные вычисления выполняет движок Dart с `BigInt`.
 
-### Проверка Rust и Flutter
+- `lib/` — интерфейс, данные и веб-адаптеры Flutter.
+- `rust/` — финансовое ядро и тесты Rust.
+- `packaging/` — сборка AppImage, установщика и проверка запуска.
+- `netlify/` — функция получения курсов для веб-приложения.
+
+[Архитектура данных](docs/DATA_ARCHITECTURE.md)
+
+## Сборка из исходников
+
+Понадобятся Flutter 3.50.1 и стабильный Rust с Cargo. Для Linux установите инструменты сборки C/C++, CMake, Ninja, pkg-config и заголовки GTK 3 и SQLite. Для Windows нужен Visual Studio с компонентами **Desktop development with C++**. Для Android понадобятся Android SDK/NDK и JDK 21. Для упаковки используются appimagetool и Inno Setup.
+
+Из корня репозитория выполните:
+
 ```bash
-cd /home/abdu/Projects/NEXUS-PIG/rust
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-
-cd /home/abdu/Projects/NEXUS-PIG
+flutter pub get
+cargo test --locked --manifest-path rust/Cargo.toml
+cargo build --locked --manifest-path rust/Cargo.toml
 flutter analyze
-flutter test --reporter compact
+flutter test
 ```
 
-### Локальные сборки
-```bash
-# Linux AppImage
-flutter build linux --release
-./packaging/linux/build_appimage.sh 1.0.0
+Затем выберите нужную платформу:
 
-# Android APK (внутренний тест, если android/key.properties не задан)
+```bash
+# Linux и AppImage
+flutter build linux --release
+./packaging/linux/build_appimage.sh 1.0.0-rc.1
+
+# Windows, на Windows
+flutter build windows --release
+
+# Android
 flutter build apk --release
 
-# Web / iPhone PWA
+# Web
 flutter build web --release --no-wasm-dry-run
 ```
 
-Браузерные тесты фото целей (Stage 10.1):
+Упаковка Windows описана в [workflow](.github/workflows/release.yml). Параметры релизной сборки Android приведены в [руководстве по подписи](docs/ANDROID_RELEASE_SIGNING.md).
 
-```bash
-# Dart-тесты в настоящем Chrome (декодирование, EXIF, сжатие, IndexedDB v1→v2)
-CHROME_EXECUTABLE=$(command -v google-chrome-stable) flutter test --platform chrome test/browser
+## Ограничения предварительного выпуска
 
-# Playwright E2E по release-сборке (выбор/отмена/замена/удаление, перезапуск, квота, темы)
-(cd build/web && python3 -m http.server 8791 --bind 127.0.0.1) &
-NODE_PATH=<каталог с playwright> node tool/web_e2e/goal_images_e2e.cjs http://127.0.0.1:8791 /tmp/nexus-e2e
-```
-
-Тест Netlify-функции курсов ЦБ РУз (`/api/cbu-rates`):
-
-```bash
-node --test netlify/tests/
-```
-
-Тест лежит вне `netlify/functions/`: Netlify упаковывает каждый файл этой папки как функцию и отклоняет деплой с именем `cbu-rates.test` (HTTP 422).
-
-### Деплой Web-превью (Netlify CLI)
-```bash
-# Только превью-сайт nexus-pig-stage10-preview; production nexus-pig этой командой не затрагивается
-npx netlify deploy --prod --no-build \
-  --site 86740fee-bd96-4b03-a742-aba8e34071d0 \
-  --dir build/web --functions netlify/functions
-```
-
-Без `--functions netlify/functions` (например, при drag-and-drop) маршрут `/api/cbu-rates` пропадёт.
-
----
-
-## Известные ограничения
-
-- **Android подпись:** без приватного `android/key.properties` и keystore релизный APK подписывается debug-ключом и предназначен только для внутреннего тестирования, а не для публичного релиза.
-- **Windows:** конфигурация и workflow (`windows-latest`) подготовлены и проверяются через GitHub Actions; локально на Linux бинарник `.exe` не запускался.
-- **Фото целей на Web / iPhone PWA (Stage 10.1):** хранятся в IndexedDB (`goal_images`, БД v2) после сжатия до 1280 px. HEIC открывается в Safari; в браузерах без поддержки HEIC показывается подсказка. В JSON-экспорт фото не входят.
-- **Бейдж «Powered by Netlify»:** Netlify внедряет его на стороне сервера, а не из кода проекта. На превью `nexus-pig-stage10-preview` он отключён штатной настройкой проекта (`built_with_badge_enabled=false`, Project configuration → General → Powered by Netlify badge), и нижняя навигация больше не перекрывается. Настройка действует для каждого сайта отдельно: на production `nexus-pig` бейдж включён, пока его не выключат там же. CSS/JS-обходы для скрытия не используются.
-- **Хранилище PWA:** пользователь, браузер или ОС могут очистить данные сайта, включая финансовые записи, письма и фото. JSON-экспорт хранится отдельно и не включает изображения. Для холодного запуска PWA требуется сеть.
-
----
+- **Android.** Используйте экспериментальный APK только для тестов, без важных записей. Android не установит APK с другим сертификатом поверх существующей установки. Удаление приложения перед установкой версии с новой подписью может удалить локальные данные.
+- **Windows.** Установщик и portable ZIP проверены на x64-раннере GitHub Actions. Установщик проверен на установку, запуск и удаление.
+- **iPhone PWA.** Для холодного запуска нужна сеть. Добавление фото и обработка HEIC на физическом iPhone ещё не проверены.
+- **Резервирование.** JSON сохраняет записи для внешнего использования. Восстановление данных и фото требует отдельной функции.
 
 ## Лицензия
 
-Лицензия программного обеспечения для репозитория ещё не выбрана владельцем проекта (все права сохраняются за автором до явного добавления файла `LICENSE`).
+Код NEXUS PIG опубликован по MIT. Лицензия разрешает использовать, изменять и распространять код, в том числе коммерчески, при сохранении уведомления об авторских правах и текста лицензии. [MIT License](LICENSE)
+
+Шрифты, сторонние библиотеки, среда выполнения AppImage и компоненты Windows распространяются на собственных условиях. [Сведения о сторонних лицензиях](docs/THIRD_PARTY_NOTICES.md)
