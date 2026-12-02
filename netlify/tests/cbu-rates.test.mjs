@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCbuRatesHandler } from './cbu-rates.mjs';
+import { createCbuRatesHandler } from '../functions/cbu-rates.mjs';
 
 test('cbu-rates rejects non-GET requests with 405', async () => {
   const handler = createCbuRatesHandler({

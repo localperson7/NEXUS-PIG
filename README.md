@@ -96,6 +96,24 @@ CHROME_EXECUTABLE=$(which google-chrome) flutter test --platform chrome test/bro
 NODE_PATH=<каталог с playwright> node tool/web_e2e/goal_images_e2e.cjs http://127.0.0.1:8791 /tmp/nexus-e2e
 ```
 
+Тест Netlify-функции курсов ЦБ РУз (`/api/cbu-rates`):
+
+```bash
+node --test netlify/tests/
+```
+
+Тест лежит вне `netlify/functions/`: Netlify упаковывает каждый файл этой папки как функцию и отклоняет деплой с именем `cbu-rates.test` (HTTP 422).
+
+### Деплой Web-превью (Netlify CLI)
+```bash
+# Только превью-сайт nexus-pig-stage10-preview; production nexus-pig этой командой не затрагивается
+npx netlify deploy --prod --no-build \
+  --site 86740fee-bd96-4b03-a742-aba8e34071d0 \
+  --dir build/web --functions netlify/functions
+```
+
+Без `--functions netlify/functions` (например, при drag-and-drop) маршрут `/api/cbu-rates` пропадёт.
+
 ---
 
 ## Известные ограничения
@@ -103,7 +121,7 @@ NODE_PATH=<каталог с playwright> node tool/web_e2e/goal_images_e2e.cjs h
 - **Android подпись:** без приватного `android/key.properties` и keystore релизный APK подписывается debug-ключом и предназначен только для внутреннего тестирования, а не для публичного релиза.
 - **Windows:** конфигурация и workflow (`windows-latest`) подготовлены и проверяются через GitHub Actions; локально на Linux бинарник `.exe` не запускался.
 - **Фото целей на Web / iPhone PWA (Stage 10.1):** хранятся в IndexedDB (`goal_images`, БД v2) после сжатия до 1280 px. HEIC открывается в Safari; в браузерах без поддержки HEIC показывается подсказка. В JSON-экспорт фото не входят.
-- **Бейдж «Powered by Netlify»:** на бесплатном тарифе Netlify внедряет его на все страницы сайта; скрыть его нельзя ни в настройках проекта, ни кнопкой посетителя. Он может перекрывать правый нижний пункт навигации на узких экранах.
+- **Бейдж «Powered by Netlify»:** Netlify внедряет его на стороне сервера, а не из кода проекта. На превью `nexus-pig-stage10-preview` он отключён штатной настройкой проекта (`built_with_badge_enabled=false`, Project configuration → General → Powered by Netlify badge), и нижняя навигация больше не перекрывается. Настройка действует для каждого сайта отдельно: на production `nexus-pig` бейдж включён, пока его не выключат там же. CSS/JS-обходы для скрытия не используются.
 - **iPhone PWA:** прямое обновление курсов ЦБ РУз в браузере ограничено CORS-политикой `cbu.uz` (`_WebOfflineExchangeRateProvider` явно сообщает об этом вместо подстановки фиктивных курсов); модуль планировщика `SavingsPlanner` на Web отключён (`plannerRepository == null`) до отдельного порта на Dart.
 
 ---
