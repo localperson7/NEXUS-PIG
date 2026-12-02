@@ -1,6 +1,6 @@
 # Настройка релизной подписи Android (NEXUS PIG)
 
-Релизная сборка `android/app/build.gradle.kts` в текущей конфигурации использует `signingConfigs.getByName("debug")` для локальной проверки сборки. **Не публикуйте сборку с debug-подписью в Google Play.**
+Gradle автоматически читает `android/key.properties`, если файл существует. Без него release-сборка получает debug-подпись. Такой APK предназначен для внутреннего тестирования. В GitHub Actions имя файла содержит `android-internal-test`.
 
 Все ключи, пароли и файлы `key.properties` / `*.jks` / `*.keystore` должны храниться **строго вне Git** (они уже добавлены в `.gitignore`).
 
@@ -24,10 +24,14 @@ keyAlias=nexus-pig-upload
 storeFile=/home/<user>/nexus-pig-upload-key.jks
 ```
 
-## 3. Подключение в `android/app/build.gradle.kts` перед публикацией
+## 3. Сборка и проверка подписи перед публикацией
 
-Перед загрузкой в Google Play замените `signingConfig = signingConfigs.getByName("debug")` на чтение `key.properties`, а затем соберите App Bundle:
+В `android/app/build.gradle.kts` уже настроен выбор подписи. При наличии `key.properties` Gradle создаёт конфигурацию `release` из четырёх указанных полей и выбирает её для сборки. Используйте абсолютный путь к файлу хранилища. Отсутствие файла свойств включает debug-подпись. Если файл есть, но параметры или ключ неверны, сборка завершится ошибкой.
+
+Для Google Play соберите App Bundle. Для распространения вне магазина соберите APK и сверьте SHA-256 сертификата с ожидаемым сертификатом владельца:
 
 ```bash
 flutter build appbundle --release
+flutter build apk --release
+apksigner verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
 ```
