@@ -82,12 +82,22 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products * -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          if (-not $dumpbin) { throw "x64 dumpbin not found" }
           $present = (Get-ChildItem $bundle -Filter *.dll).Name | ForEach-Object { $_.ToLower() }
           $missing = @()
           foreach ($bin in (Get-ChildItem $bundle -Include *.exe, *.dll -Recurse -Depth 0)) {
-            $deps = & $dumpbin.FullName /nologo /dependents $bin.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLower() }
-            Write-Host "$($bin.Name): $($deps -join ', ')"
-            foreach ($d in $deps) {
+            $report = & $dumpbin.FullName /nologo /dependents $bin.FullName
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $($bin.Name)" }
+            Write-Host "$($bin.Name):"
+            $delayLoad = $false
+            foreach ($line in $report) {
+              if ($line -match 'following delay load dependencies:') { $delayLoad = $true }
+              if ($line -notmatch '^\s+(\S+\.dll)\s*$') { continue }
+              $d = $Matches[1].ToLowerInvariant()
+              Write-Host "  $d (delay-load=$delayLoad)"
+              # jni supports hosting a JVM on desktop via a delay-loaded import.
+              # NEXUS PIG uses JNI only on Android and starts on Windows without Java.
+              if ($delayLoad -and $bin.Name -eq 'dartjni.dll' -and $d -eq 'jvm.dll') { continue }
               $isSystem = (Test-Path "$env:WINDIR\System32\$d") -and -not ($d -match '^(msvcp|vcruntime)')
               if (-not $isSystem -and -not ($present -contains $d) -and -not ($d -match '^api-ms-win-')) { $missing += "$($bin.Name) -> $d" }
             }
@@ -158,7 +168,7 @@ jobs:
           flutter-version: '3.50.1'
           channel: stable
           cache: true
-      - name: Build Android APK (internal test / unsigned unless keystore secrets provided)
+      - name: Build Android APK (internal test)
         run: |
           VERSION="${{ inputs.version || '1.0.0' }}"
           flutter pub get
