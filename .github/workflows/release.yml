@@ -89,15 +89,10 @@ jobs:
             $report = & $dumpbin.FullName /nologo /dependents $bin.FullName
             if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $($bin.Name)" }
             Write-Host "$($bin.Name):"
-            $delayLoad = $false
             foreach ($line in $report) {
-              if ($line -match 'following delay load dependencies:') { $delayLoad = $true }
               if ($line -notmatch '^\s+(\S+\.dll)\s*$') { continue }
               $d = $Matches[1].ToLowerInvariant()
-              Write-Host "  $d (delay-load=$delayLoad)"
-              # jni supports hosting a JVM on desktop via a delay-loaded import.
-              # NEXUS PIG uses JNI only on Android and starts on Windows without Java.
-              if ($delayLoad -and $bin.Name -eq 'dartjni.dll' -and $d -eq 'jvm.dll') { continue }
+              Write-Host "  $d"
               $isSystem = (Test-Path "$env:WINDIR\System32\$d") -and -not ($d -match '^(msvcp|vcruntime)')
               if (-not $isSystem -and -not ($present -contains $d) -and -not ($d -match '^api-ms-win-')) { $missing += "$($bin.Name) -> $d" }
             }
