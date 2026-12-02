@@ -262,7 +262,7 @@ void main() {
         ),
       );
       final doc = await exportService.buildDocument();
-      expect((doc['app']! as Map<String, Object?>)['database_schema'], 'indexeddb-v1');
+      expect((doc['app']! as Map<String, Object?>)['database_schema'], 'indexeddb-v2');
       expect((doc['savings_plans']! as List).length, 2);
       expect((doc['future_me_letters']! as List).length, 1);
     });

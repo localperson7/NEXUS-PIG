@@ -186,7 +186,7 @@ void main() {
       final doc = await exportService.buildDocument();
       expect(doc['format'], 'nexus-pig-export');
       expect(doc['schema_version'], 2);
-      expect((doc['app']! as Map<String, Object?>)['database_schema'], 'indexeddb-v1');
+      expect((doc['app']! as Map<String, Object?>)['database_schema'], 'indexeddb-v2');
       expect((doc['goals']! as List).length, 1);
       expect((doc['transactions']! as List).length, 2);
     });

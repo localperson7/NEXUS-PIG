@@ -85,12 +85,25 @@ flutter build apk --release
 flutter build web --release --no-wasm-dry-run
 ```
 
+Браузерные тесты фото целей (Stage 10.1):
+
+```bash
+# Dart-тесты в настоящем Chrome (декодирование, EXIF, сжатие, IndexedDB v1→v2)
+CHROME_EXECUTABLE=$(which google-chrome) flutter test --platform chrome test/browser
+
+# Playwright E2E по release-сборке (выбор/отмена/замена/удаление, перезапуск, квота, темы)
+(cd build/web && python3 -m http.server 8791 --bind 127.0.0.1) &
+NODE_PATH=<каталог с playwright> node tool/web_e2e/goal_images_e2e.cjs http://127.0.0.1:8791 /tmp/nexus-e2e
+```
+
 ---
 
 ## Известные ограничения
 
 - **Android подпись:** без приватного `android/key.properties` и keystore релизный APK подписывается debug-ключом и предназначен только для внутреннего тестирования, а не для публичного релиза.
 - **Windows:** конфигурация и workflow (`windows-latest`) подготовлены и проверяются через GitHub Actions; локально на Linux бинарник `.exe` не запускался.
+- **Фото целей на Web / iPhone PWA (Stage 10.1):** хранятся в IndexedDB (`goal_images`, БД v2) после сжатия до 1280 px. HEIC открывается в Safari; в браузерах без поддержки HEIC показывается подсказка. В JSON-экспорт фото не входят.
+- **Бейдж «Powered by Netlify»:** на бесплатном тарифе Netlify внедряет его на все страницы сайта; скрыть его нельзя ни в настройках проекта, ни кнопкой посетителя. Он может перекрывать правый нижний пункт навигации на узких экранах.
 - **iPhone PWA:** прямое обновление курсов ЦБ РУз в браузере ограничено CORS-политикой `cbu.uz` (`_WebOfflineExchangeRateProvider` явно сообщает об этом вместо подстановки фиктивных курсов); модуль планировщика `SavingsPlanner` на Web отключён (`plannerRepository == null`) до отдельного порта на Dart.
 
 ---

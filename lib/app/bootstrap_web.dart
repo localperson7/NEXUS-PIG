@@ -1,15 +1,13 @@
-import 'dart:io'
-    if (dart.library.js_interop) 'package:nexus_pig/core/platform/io_file_stub.dart';
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:nexus_pig/app/nexus_pig_app.dart';
 import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
-import 'package:nexus_pig/features/goals/domain/goal_image_picker.dart';
-import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/state/goals_controller.dart';
 import 'package:nexus_pig/features/settings/domain/app_info.dart';
 import 'package:nexus_pig/features/settings/state/settings_controller.dart';
 import 'package:nexus_pig/features/web/web_exchange_rate_provider.dart';
+import 'package:nexus_pig/features/web/web_goal_image_store.dart';
 import 'package:nexus_pig/features/web/web_local_persistence.dart';
 import 'package:nexus_pig/features/web/web_savings_engine.dart';
 import 'package:nexus_pig/features/web/web_savings_planner_engine.dart';
@@ -22,13 +20,24 @@ Future<void> bootstrapApp() async {
   final store = await WebLocalStore.open();
   final goalsRepo = WebGoalsRepository(store);
   final txRepo = WebTransactionsRepository(store);
+  final imageStore = WebGoalImageStore(store.storageDriver);
   final controller = GoalsController(
     repository: goalsRepo,
     transactionsRepository: txRepo,
-    imageStore: const _WebUnsupportedImageStore(),
+    imageStore: imageStore,
     engine: engine,
   );
   await controller.load();
+  // Best-effort cleanup of images whose goal commit never happened (e.g. the
+  // tab was closed mid-save). Runs before any user interaction is possible.
+  unawaited(
+    goalsRepo
+        .listGoals()
+        .then(
+          (goals) => imageStore.removeOrphans(goals.map((g) => g.imagePath)),
+        )
+        .catchError((Object _) => 0),
+  );
 
   final exchangeRateController = ExchangeRateController(
     provider: WebCbuExchangeRateProvider(),
@@ -46,41 +55,14 @@ Future<void> bootstrapApp() async {
     NexusPigApp(
       controller: controller,
       exchangeRateController: exchangeRateController,
-      plannerRepository: WebSavingsPlanRepository(
-        store,
-        engine: plannerEngine,
-      ),
+      plannerRepository: WebSavingsPlanRepository(store, engine: plannerEngine),
       plannerEngine: plannerEngine,
       historyRepository: WebHistoryRepository(store),
       settingsController: settings,
       appInfo: appInfo,
-      imagePicker: const _WebNoopImagePicker(),
+      imagePicker: WebGoalImagePicker(imageStore),
       exportService: WebExportService(store, appInfo: appInfo),
       exportPicker: const WebDownloadLocationPicker(),
     ),
   );
-}
-
-class _WebUnsupportedImageStore implements GoalImageStore {
-  const _WebUnsupportedImageStore();
-
-  @override
-  Future<String> importFromSourcePath(String sourcePath) async {
-    throw const GoalImageImportException(
-      'Локальные фото целей доступны в нативных приложениях (Android / Linux / Windows).',
-    );
-  }
-
-  @override
-  Future<File?> resolveReadableFile(String? managedRef) async => null;
-
-  @override
-  Future<void> deleteManagedImage(String managedRef) async {}
-}
-
-class _WebNoopImagePicker implements GoalImagePicker {
-  const _WebNoopImagePicker();
-
-  @override
-  Future<String?> pickImagePath() async => null;
 }

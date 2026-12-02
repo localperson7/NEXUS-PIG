@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 Widget buildPlatformFileImage(
   String path, {
   required WidgetBuilder fallbackBuilder,
+  // Accepted for API parity with Web; native decoding is unchanged.
+  Size? displaySize,
 }) {
   return Image.file(
     io.File(path),

@@ -51,6 +51,9 @@ class WebLocalStore {
 
   final PlatformWebStorage _storage;
 
+  /// The underlying browser storage driver (shared with the goal image store).
+  PlatformWebStorage get storageDriver => _storage;
+
   final List<SavingsGoal> _goals = <SavingsGoal>[];
   final List<SavingsTransaction> _transactions = <SavingsTransaction>[];
   final List<_StoredSavingsPlan> _savingsPlans = <_StoredSavingsPlan>[];
@@ -1437,12 +1440,18 @@ class WebExportService implements DataExportPort {
         'name': 'NEXUS PIG',
         'version': appInfo.versionLabel,
         'rust_core': appInfo.rustCoreVersion,
-        'database_schema': 'indexeddb-v1',
+        'database_schema': 'indexeddb-v2',
       },
       'currencies': const <String, int>{'UZS': 0, 'USD': 2, 'EUR': 2},
       'preferences': AppSettings.fromStored(_store._settings).toJson(),
       'includes_goal_images': false,
-      'goals': _store._goals.map(WebLocalStore._goalToJson).toList(),
+      'goals': <Map<String, Object?>>[
+        for (final g in _store._goals)
+          <String, Object?>{
+            ...WebLocalStore._goalToJson(g),
+            'has_image': g.imagePath != null,
+          },
+      ],
       'transactions': _store._transactions.map(WebLocalStore._txToJson).toList(),
       'savings_plans': _store._savingsPlans
           .map(

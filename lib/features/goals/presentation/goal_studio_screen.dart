@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
@@ -130,6 +131,18 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     });
   }
 
+  static final ValueNotifier<bool> _idleImageProcessing = ValueNotifier<bool>(
+    false,
+  );
+
+  /// Reports Web image decoding/resizing after the user picked a file.
+  ValueListenable<bool> get _imageProcessing {
+    final picker = widget.imagePicker;
+    return picker is ProcessingGoalImagePicker
+        ? picker.isProcessing
+        : _idleImageProcessing;
+  }
+
   bool get _hasActiveImage {
     if (_pickedImagePath != null && _pickedImagePath!.trim().isNotEmpty) {
       return true;
@@ -247,7 +260,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   }
 
   Future<void> _pickImage() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _imageProcessing.value) return;
     setState(() => _imageError = null);
     try {
       final path = await widget.imagePicker.pickImagePath();
@@ -272,7 +285,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   }
 
   void _clearImage() {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _imageProcessing.value) return;
     setState(() {
       _pickedImagePath = null;
       _removeExistingImage = true;
@@ -417,7 +430,7 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
   }
 
   Future<void> _submit() async {
-    if (_isSubmitting || _openingLetter) return;
+    if (_isSubmitting || _openingLetter || _imageProcessing.value) return;
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -1053,37 +1066,46 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
           ),
           const SizedBox(width: NexusSpacing.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  _hasActiveImage ? 'Фото выбрано' : 'Фото покупки',
-                  style: context.nexusType.titleMedium,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Локальная копия в приложении',
-                  style: context.nexusType.caption,
-                ),
-                const SizedBox(height: NexusSpacing.sm),
-                Wrap(
-                  spacing: NexusSpacing.sm,
-                  runSpacing: NexusSpacing.xs,
-                  children: <Widget>[
-                    _SurfaceActionButton(
-                      label: _hasActiveImage ? 'Заменить' : 'Выбрать фото',
-                      onTap: _pickImage,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _imageProcessing,
+              builder: (context, processing, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    _hasActiveImage ? 'Фото выбрано' : 'Фото покупки',
+                    style: context.nexusType.titleMedium,
+                  ),
+                  const SizedBox(height: 2),
+                  Semantics(
+                    liveRegion: processing,
+                    child: Text(
+                      processing
+                          ? 'Обработка фото…'
+                          : 'Локальная копия в приложении',
+                      key: const ValueKey<String>('goal-image-caption'),
+                      style: context.nexusType.caption,
                     ),
-                    if (_hasActiveImage)
+                  ),
+                  const SizedBox(height: NexusSpacing.sm),
+                  Wrap(
+                    spacing: NexusSpacing.sm,
+                    runSpacing: NexusSpacing.xs,
+                    children: <Widget>[
                       _SurfaceActionButton(
-                        label: 'Удалить',
-                        isDestructive: true,
-                        onTap: _clearImage,
+                        label: _hasActiveImage ? 'Заменить' : 'Выбрать фото',
+                        onTap: _pickImage,
                       ),
-                  ],
-                ),
-              ],
+                      if (_hasActiveImage)
+                        _SurfaceActionButton(
+                          label: 'Удалить',
+                          isDestructive: true,
+                          onTap: _clearImage,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],

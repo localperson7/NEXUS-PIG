@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
+
 import 'dart:io'
     if (dart.library.js_interop) 'package:nexus_pig/core/platform/io_file_stub.dart';
+
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/platform_image_web.dart'
@@ -141,6 +143,7 @@ class _GoalArtworkSlotState extends State<GoalArtworkSlot> {
       child: buildPlatformFileImage(
         file.path,
         fallbackBuilder: _buildDefaultIllustration,
+        displaySize: Size(widget.width, widget.height),
       ),
     );
   }

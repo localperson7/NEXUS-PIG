@@ -133,6 +133,16 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 Implemented by `LocalGoalImageStore` under `<ApplicationSupportDirectory>/goal_images/`:
 - Magic-byte validation (PNG, JPEG, WEBP, GIF), max 15 MB, atomic `.tmp -> rename`, path-traversal prevention, graceful `null` resolution for missing files, rollback on DB write failure, and reference-counted deletion only after DB commit.
 
+### Web / iPhone PWA (Stage 10.1)
+
+Implemented by `WebGoalImageStore` + `WebGoalImagePicker` (`lib/features/web/web_goal_image_store.dart`):
+- **Picker.** A hidden `<input type="file" accept="image/*,.heic,.heif">` opened synchronously from the tap (iOS Safari requirement). On iPhone this offers Photo Library, Take Photo and Files; the `cancel` event resolves to "no change".
+- **Processing before storage.** Size limit 40 MB, magic-byte sniffing (JPEG, PNG, WebP, GIF, HEIC/HEIF, AVIF), header dimension check (max 64 MP), browser decode via `<img>.decode()` (applies EXIF orientation; Safari also decodes HEIC), downscale to max 1280 px on the long side, re-encode to JPEG q0.85 (PNG kept for alpha-capable sources up to 1.5 MB). Failures raise `GoalImageImportException` with Russian messages and never touch the existing image.
+- **IndexedDB v2.** `nexus_pig_db` version 2 adds a separate `goal_images` object store (keyPath `id`, records `{id, mime, width, height, byte_length, created_at_ms, data: ArrayBuffer}`). The upgrade only creates missing stores, so all v1 financial stores and the `localStorage` backup are untouched. `goal_images` is excluded from the clear-and-rewrite snapshot commits. ArrayBuffer (not Blob) is stored for consistent Safari behaviour. A tab holding the old schema now delays rather than fails the upgrade, and connections close on `versionchange`.
+- **References.** `goals.image_ref = web-<32 hex>.<jpg|png|webp>`. Display uses a cached `blob:` URL per reference and decodes at most a 2×-slot-sized bitmap.
+- **Consistency.** Same controller lifecycle as native: the new image is written first; if the goal write fails it is deleted; the old image is deleted only after the goal commit. Quota errors (`QuotaExceededError`) surface as a Russian message. A startup sweep removes images no goal references (e.g. a tab closed mid-save).
+- **Backup.** Images are not part of JSON export v2 (`includes_goal_images: false`, per-goal `has_image`).
+
 ---
 
 ## 7. Savings Planner (Stage 05)

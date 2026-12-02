@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'goal_image_validation.dart';
 
 /// Thrown when writing to browser persistence (IndexedDB / storage) fails.
 class WebStorageWriteException implements Exception {
@@ -21,9 +24,7 @@ class WebStorageMigrationException implements Exception {
 
 /// In-memory IndexedDB + `localStorage` + HTTP fetch driver for VM tests.
 class PlatformWebStorage {
-  PlatformWebStorage({
-    this.httpGetFetcher,
-  });
+  PlatformWebStorage({this.httpGetFetcher});
 
   final Future<String> Function(String url)? httpGetFetcher;
   final Map<String, String> _localStorage = <String, String>{};
@@ -37,6 +38,15 @@ class PlatformWebStorage {
         'settings': <Map<String, Object?>>[],
         'meta': <Map<String, Object?>>[],
       };
+
+  /// Binary goal images (`goal_images` object store), kept outside the
+  /// snapshot stores so financial writes never clear them.
+  final Map<String, StoredGoalImage> _goalImages = <String, StoredGoalImage>{};
+
+  /// Test hooks for simulating image store failures.
+  bool failNextImageWriteWithQuota = false;
+  bool failNextImageWrite = false;
+  bool failNextImageDelete = false;
 
   /// Test hooks for simulating IndexedDB write failure or mid-migration abort.
   bool failNextWrite = false;
@@ -62,9 +72,11 @@ class PlatformWebStorage {
     return <String, List<Map<String, Object?>>>{
       for (final entry in _idbStores.entries)
         entry.key: entry.value
-            .map((row) => Map<String, Object?>.from(
-                  jsonDecode(jsonEncode(row)) as Map<String, dynamic>,
-                ))
+            .map(
+              (row) => Map<String, Object?>.from(
+                jsonDecode(jsonEncode(row)) as Map<String, dynamic>,
+              ),
+            )
             .toList(growable: false),
     };
   }
@@ -76,7 +88,9 @@ class PlatformWebStorage {
     if (!_opened) await open();
     if (failNextWrite) {
       failNextWrite = false;
-      throw const WebStorageWriteException('Simulated IndexedDB write failure.');
+      throw const WebStorageWriteException(
+        'Simulated IndexedDB write failure.',
+      );
     }
     if (isMigration && failBeforeMetaCommit) {
       failBeforeMetaCommit = false;
@@ -88,9 +102,11 @@ class PlatformWebStorage {
     for (final key in _idbStores.keys) {
       final rows = stores[key] ?? const <Map<String, Object?>>[];
       _idbStores[key] = rows
-          .map((row) => Map<String, Object?>.from(
-                jsonDecode(jsonEncode(row)) as Map<String, dynamic>,
-              ))
+          .map(
+            (row) => Map<String, Object?>.from(
+              jsonDecode(jsonEncode(row)) as Map<String, dynamic>,
+            ),
+          )
           .toList(growable: false);
     }
   }
@@ -100,6 +116,45 @@ class PlatformWebStorage {
     return <String, int>{
       for (final entry in _idbStores.entries) entry.key: entry.value.length,
     };
+  }
+
+  Future<void> putGoalImage(StoredGoalImage image) async {
+    if (!_opened) await open();
+    if (failNextImageWriteWithQuota) {
+      failNextImageWriteWithQuota = false;
+      throw const WebStorageQuotaExceededException();
+    }
+    if (failNextImageWrite) {
+      failNextImageWrite = false;
+      throw const WebStorageWriteException('Simulated image write failure.');
+    }
+    _goalImages[image.id] = StoredGoalImage(
+      id: image.id,
+      bytes: Uint8List.fromList(image.bytes),
+      mimeType: image.mimeType,
+      width: image.width,
+      height: image.height,
+      createdAtMs: image.createdAtMs,
+    );
+  }
+
+  Future<StoredGoalImage?> getGoalImage(String id) async {
+    if (!_opened) await open();
+    return _goalImages[id];
+  }
+
+  Future<void> deleteGoalImage(String id) async {
+    if (!_opened) await open();
+    if (failNextImageDelete) {
+      failNextImageDelete = false;
+      throw const WebStorageWriteException('Simulated image delete failure.');
+    }
+    _goalImages.remove(id);
+  }
+
+  Future<List<String>> listGoalImageIds() async {
+    if (!_opened) await open();
+    return _goalImages.keys.toList(growable: false);
   }
 
   Future<String> fetchGetText(

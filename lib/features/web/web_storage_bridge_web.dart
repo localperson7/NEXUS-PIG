@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
+
+import 'goal_image_validation.dart';
 
 /// Thrown when writing to browser persistence (IndexedDB / storage) fails.
 class WebStorageWriteException implements Exception {
@@ -43,7 +46,10 @@ external void _revokeObjectUrl(JSString url);
 external _JsIdbFactory? get _indexedDb;
 
 @JS('window.fetch')
-external JSPromise<_JsResponse> _windowFetch(JSString url, _JsFetchOptions opts);
+external JSPromise<_JsResponse> _windowFetch(
+  JSString url,
+  _JsFetchOptions opts,
+);
 
 @JS('AbortController')
 extension type _JsAbortController._(JSObject _) implements JSObject {
@@ -105,6 +111,7 @@ extension type _JsIdbDatabase(JSObject _) implements JSObject {
     JSString mode,
   );
   external void close();
+  external set onversionchange(JSFunction? fn);
 }
 
 extension type _JsStoreOptions._(JSObject _) implements JSObject {
@@ -124,6 +131,13 @@ extension type _JsIdbObjectStore(JSObject _) implements JSObject {
   external _JsIdbRequest clear();
   external _JsIdbRequest put(JSAny? value);
   external _JsIdbRequest count();
+  external _JsIdbRequest get(JSAny key);
+  external _JsIdbRequest delete(JSAny key);
+  external _JsIdbRequest getAllKeys();
+}
+
+extension type _JsDomError(JSObject _) implements JSObject {
+  external String get name;
 }
 
 extension type _JsIdbRequest(JSObject _) implements JSObject {
@@ -136,7 +150,17 @@ extension type _JsIdbRequest(JSObject _) implements JSObject {
 /// Real browser IndexedDB + `localStorage` + Blob download + `fetch` bridge.
 class PlatformWebStorage {
   static const String dbName = 'nexus_pig_db';
-  static const int dbVersion = 1;
+
+  /// v1: financial snapshot stores. v2 (Stage 10.1): adds the separate
+  /// `goal_images` binary store. Upgrades only create missing stores, so
+  /// existing goals, transactions, plans, letters, rates and settings are
+  /// never touched.
+  static const int dbVersion = 2;
+
+  /// Binary goal images (ArrayBuffer + metadata), keyed by managed ref.
+  /// Deliberately excluded from [storeNames] so the clear-and-rewrite
+  /// snapshot commits in [writeAllStores] never touch image data.
+  static const String goalImagesStore = 'goal_images';
   static const List<String> storeNames = <String>[
     'goals',
     'transactions',
@@ -155,6 +179,7 @@ class PlatformWebStorage {
     'exchange_rates': 'pair_key',
     'settings': 'key',
     'meta': 'key',
+    goalImagesStore: 'id',
   };
 
   _JsIdbDatabase? _db;
@@ -180,7 +205,7 @@ class PlatformWebStorage {
     req.onupgradeneeded = ((JSObject event) {
       final db = req.result;
       final existing = db.objectStoreNames;
-      for (final name in storeNames) {
+      for (final name in <String>[...storeNames, goalImagesStore]) {
         final contains = existing.callMethod<JSBoolean>(
           'contains'.toJS,
           name.toJS,
@@ -208,17 +233,150 @@ class PlatformWebStorage {
       }
     }).toJS;
 
+    // A schema upgrade waits for other tabs holding an older connection to
+    // close; only fail if they do not release it within a reasonable time.
+    Timer? blockedTimer;
     req.onblocked = ((JSObject _) {
-      if (!completer.isCompleted) {
+      blockedTimer ??= Timer(const Duration(seconds: 10), () {
+        if (!completer.isCompleted) {
+          completer.completeError(
+            const WebStorageWriteException(
+              'Открытие IndexedDB заблокировано другой вкладкой NEXUS PIG. '
+              'Закройте её и перезапустите приложение.',
+            ),
+          );
+        }
+      });
+    }).toJS;
+
+    try {
+      final db = await completer.future;
+      // Release this connection when a newer app version upgrades the schema.
+      db.onversionchange = ((JSObject _) {
+        db.close();
+        if (identical(_db, db)) _db = null;
+      }).toJS;
+      _db = db;
+    } finally {
+      blockedTimer?.cancel();
+    }
+  }
+
+  Future<T> _runImageRequest<T>(
+    String mode,
+    _JsIdbRequest Function(_JsIdbObjectStore store) makeRequest,
+    T Function(JSAny? result) mapResult,
+  ) async {
+    await open();
+    final tx = _db!.transaction(
+      <JSString>[goalImagesStore.toJS].toJS,
+      mode.toJS,
+    );
+    final completer = Completer<T>();
+    late final _JsIdbRequest req;
+    T? value;
+
+    void fail() {
+      if (completer.isCompleted) return;
+      final error = tx.error ?? req.error;
+      final name = error == null ? '' : _JsDomError(error).name;
+      if (name == 'QuotaExceededError') {
+        completer.completeError(const WebStorageQuotaExceededException());
+      } else {
         completer.completeError(
-          const WebStorageWriteException(
-            'Открытие IndexedDB заблокировано другой вкладкой.',
+          WebStorageWriteException(
+            'Ошибка хранилища фото IndexedDB${name.isEmpty ? '' : ' ($name)'}.',
           ),
         );
       }
-    }).toJS;
+    }
 
-    _db = await completer.future;
+    tx.oncomplete = ((JSObject _) {
+      if (!completer.isCompleted) completer.complete(value as T);
+    }).toJS;
+    tx.onerror = ((JSObject _) => fail()).toJS;
+    tx.onabort = ((JSObject _) => fail()).toJS;
+
+    req = makeRequest(tx.objectStore(goalImagesStore.toJS));
+    req.onsuccess = ((JSObject _) {
+      value = mapResult(req.result);
+    }).toJS;
+    return completer.future;
+  }
+
+  /// Persists [image] as an ArrayBuffer record in `goal_images`.
+  ///
+  /// Throws [WebStorageQuotaExceededException] when the origin quota is full.
+  Future<void> putGoalImage(StoredGoalImage image) {
+    final record = JSObject()
+      ..setProperty('id'.toJS, image.id.toJS)
+      ..setProperty('mime'.toJS, image.mimeType.toJS)
+      ..setProperty('width'.toJS, image.width.toJS)
+      ..setProperty('height'.toJS, image.height.toJS)
+      ..setProperty('byte_length'.toJS, image.bytes.length.toJS)
+      ..setProperty('created_at_ms'.toJS, image.createdAtMs.toJS)
+      ..setProperty('data'.toJS, Uint8List.fromList(image.bytes).buffer.toJS);
+    return _runImageRequest<void>(
+      'readwrite',
+      (store) => store.put(record),
+      (_) {},
+    );
+  }
+
+  /// Reads the image record [id], or `null` when it does not exist.
+  Future<StoredGoalImage?> getGoalImage(String id) {
+    return _runImageRequest<StoredGoalImage?>(
+      'readonly',
+      (store) => store.get(id.toJS),
+      (result) {
+        if (result == null || result.isUndefinedOrNull) return null;
+        final obj = result as JSObject;
+        final data = obj.getProperty<JSAny?>('data'.toJS);
+        if (data == null || data.isUndefinedOrNull) return null;
+        final bytes = (data as JSArrayBuffer).toDart.asUint8List();
+        int readInt(String key) {
+          final v = obj.getProperty<JSAny?>(key.toJS);
+          return v != null && v.isA<JSNumber>() ? (v as JSNumber).toDartInt : 0;
+        }
+
+        final mime = obj.getProperty<JSAny?>('mime'.toJS);
+        return StoredGoalImage(
+          id: id,
+          bytes: bytes,
+          mimeType: mime != null && mime.isA<JSString>()
+              ? (mime as JSString).toDart
+              : 'image/jpeg',
+          width: readInt('width'),
+          height: readInt('height'),
+          createdAtMs: readInt('created_at_ms'),
+        );
+      },
+    );
+  }
+
+  /// Deletes the image record [id]; a no-op when it is already missing.
+  Future<void> deleteGoalImage(String id) {
+    return _runImageRequest<void>(
+      'readwrite',
+      (store) => store.delete(id.toJS),
+      (_) {},
+    );
+  }
+
+  /// Lists every stored image id (used for orphan cleanup).
+  Future<List<String>> listGoalImageIds() {
+    return _runImageRequest<List<String>>(
+      'readonly',
+      (store) => store.getAllKeys(),
+      (result) {
+        final keys = result?.dartify();
+        if (keys is! List) return const <String>[];
+        return <String>[
+          for (final k in keys)
+            if (k is String) k,
+        ];
+      },
+    );
   }
 
   Future<Map<String, List<Map<String, Object?>>>> readAllStores() async {
@@ -260,9 +418,7 @@ class PlatformWebStorage {
         if (dartVal is List) {
           for (final item in dartVal) {
             if (item is Map) {
-              rows.add(
-                item.map((k, v) => MapEntry(k.toString(), v)),
-              );
+              rows.add(item.map((k, v) => MapEntry(k.toString(), v)));
             }
           }
         }
@@ -339,7 +495,9 @@ class PlatformWebStorage {
     tx.onerror = ((JSObject _) {
       if (!txCompleter.isCompleted) {
         txCompleter.completeError(
-          const WebStorageWriteException('Ошибка проверки записей в IndexedDB.'),
+          const WebStorageWriteException(
+            'Ошибка проверки записей в IndexedDB.',
+          ),
         );
       }
     }).toJS;
@@ -365,8 +523,8 @@ class PlatformWebStorage {
       controller.abort();
     });
     try {
-      final headers = <String, String>{'accept': 'application/json'}.jsify()!
-          as JSObject;
+      final headers =
+          <String, String>{'accept': 'application/json'}.jsify()! as JSObject;
       final res = await _windowFetch(
         url.toJS,
         _JsFetchOptions(
