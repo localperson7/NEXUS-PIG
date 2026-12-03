@@ -120,15 +120,22 @@ class _NavItem extends StatelessWidget {
         const Spacer(),
         Icon(icon, size: 20, color: foreground),
         const SizedBox(height: 4),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: NexusTypography.sansFamily,
-            fontSize: 11,
-            fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
-            color: foreground,
+        // Keeps the full label with large text on narrow phones: unchanged
+        // when it fits, otherwise scaled down just enough instead of "…".
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: NexusTypography.sansFamily,
+                fontSize: 11,
+                fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+                color: foreground,
+              ),
+            ),
           ),
         ),
         const Spacer(),

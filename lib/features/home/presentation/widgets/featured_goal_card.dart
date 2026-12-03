@@ -4,6 +4,7 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/core/widgets/status_line.dart';
 import 'package:nexus_pig/features/goals/domain/goal_image_store.dart';
 import 'package:nexus_pig/features/goals/presentation/widgets/goal_artwork_slot.dart';
 import 'package:nexus_pig/features/home/domain/savings_models.dart';
@@ -176,17 +177,11 @@ class FeaturedGoalCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 3),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        deadline != null
-                            ? '$approxPrefixЦель $targetText · до ${MoneyFormatter.formatDeadlineRu(deadline!)}'
-                            : '$approxPrefixЦель $targetText',
-                        style: context.nexusType.bodySmall,
-                        maxLines: 1,
-                      ),
-                    ),
+                    StatusLine(<String>[
+                      '$approxPrefixЦель $targetText',
+                      if (deadline != null)
+                        'до ${MoneyFormatter.formatDeadlineRu(deadline!)}',
+                    ], style: context.nexusType.bodySmall),
                     const SizedBox(height: 10),
                     Row(
                       children: <Widget>[

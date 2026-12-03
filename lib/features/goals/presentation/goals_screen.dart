@@ -4,6 +4,7 @@ import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/core/widgets/status_line.dart';
 import 'package:nexus_pig/features/exchange/state/exchange_rate_controller.dart';
 import 'package:nexus_pig/features/future_me/presentation/future_me_views.dart';
 import 'package:nexus_pig/features/goals/domain/goal_entity.dart';
@@ -854,17 +855,11 @@ class _GoalListCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 3),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              goal.deadline != null
-                                  ? 'Цель $targetText · до ${MoneyFormatter.formatDeadlineRu(goal.deadline!)}'
-                                  : 'Цель $targetText',
-                              style: context.nexusType.bodySmall,
-                              maxLines: 1,
-                            ),
-                          ),
+                          StatusLine(<String>[
+                            'Цель $targetText',
+                            if (goal.deadline != null)
+                              'до ${MoneyFormatter.formatDeadlineRu(goal.deadline!)}',
+                          ], style: context.nexusType.bodySmall),
                           const SizedBox(height: 10),
                           Row(
                             children: <Widget>[

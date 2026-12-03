@@ -7,6 +7,7 @@ import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
+import 'package:nexus_pig/core/widgets/status_line.dart';
 import 'package:nexus_pig/features/exchange/domain/exchange_rate_snapshot.dart';
 import 'package:nexus_pig/features/exchange/presentation/widgets/display_currency_selector.dart';
 import 'package:nexus_pig/features/exchange/presentation/widgets/exchange_rate_status_banner.dart';
@@ -499,19 +500,13 @@ class _SavingsTransactionSheetContentState
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   const SizedBox(height: 2),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      _goalStatusLine(goal, progress),
-                                      style: context.nexusType.caption.copyWith(
-                                        fontSize: 12,
-                                        color:
-                                            context.nexusColors.textSecondary,
-                                        fontFeatures:
-                                            NexusTypography.tabularFeatures,
-                                      ),
-                                      maxLines: 1,
+                                  StatusLine(
+                                    _goalStatusParts(goal, progress),
+                                    style: context.nexusType.caption.copyWith(
+                                      fontSize: 12,
+                                      color: context.nexusColors.textSecondary,
+                                      fontFeatures:
+                                          NexusTypography.tabularFeatures,
                                     ),
                                   ),
                                 ],
@@ -1245,7 +1240,7 @@ class _SavingsTransactionSheetContentState
     );
   }
 
-  String _goalStatusLine(SavingsGoal goal, GoalProgressDto progress) {
+  List<String> _goalStatusParts(SavingsGoal goal, GoalProgressDto progress) {
     final savedText = MoneyFormatter.formatAmount(
       goal.savedMinor,
       goal.currency,
@@ -1255,16 +1250,16 @@ class _SavingsTransactionSheetContentState
         progress.overfundedMinor.toInt(),
         goal.currency,
       );
-      return 'Накоплено $savedText · сверх цели +$extra';
+      return <String>['Накоплено $savedText', 'сверх цели +$extra'];
     }
     if (progress.isCompleted) {
-      return 'Накоплено $savedText · цель достигнута';
+      return <String>['Накоплено $savedText', 'цель достигнута'];
     }
     final remaining = MoneyFormatter.formatAmount(
       progress.remainingMinor.toInt(),
       goal.currency,
     );
-    return 'Накоплено $savedText · осталось $remaining';
+    return <String>['Накоплено $savedText', 'осталось $remaining'];
   }
 
   String _formatLiveProgressLine(
