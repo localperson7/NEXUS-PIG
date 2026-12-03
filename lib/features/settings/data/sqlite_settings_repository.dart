@@ -24,15 +24,19 @@ class SqliteSettingsRepository implements SettingsRepository {
   };
 
   @override
-  Future<void> write(String key, String value) async {
-    await _database.rawDatabase.insert(
-      GoalsDatabase.appSettingsTable,
-      <String, Object?>{
+  Future<void> write(String key, String value) => writeAll({key: value});
+
+  @override
+  Future<void> writeAll(Map<String, String> values) async {
+    final timestamp = _clock().millisecondsSinceEpoch;
+    final batch = _database.rawDatabase.batch();
+    for (final MapEntry(:key, :value) in values.entries) {
+      batch.insert(GoalsDatabase.appSettingsTable, {
         'key': key,
         'value': value,
-        'updated_at_ms': _clock().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+        'updated_at_ms': timestamp,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
   }
 }

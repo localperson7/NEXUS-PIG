@@ -14,7 +14,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Label,
   [Parameter(Mandatory = $true)][string]$ScreenshotPath,
   [int]$StartupSeconds = 25,
-  [int]$ExpectedSchema = 7
+  [int]$ExpectedSchema = 8
 )
 $ErrorActionPreference = 'Stop'
 

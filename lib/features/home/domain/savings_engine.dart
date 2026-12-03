@@ -116,6 +116,16 @@ abstract class SavingsCalculationEngine {
     required String eurToUzs,
   });
 
+  /// Composes an exact CBU pair, honoring both quote nominals.
+  RatePairDto buildCbuQuotedRatePair({
+    required CurrencyDto source,
+    required CurrencyDto target,
+    required String sourceRate,
+    required int sourceNominal,
+    required String targetRate,
+    required int targetNominal,
+  });
+
   /// Converts a non-negative minor-unit amount between currencies using exact
   /// rational arithmetic and Half-Up rounding via Rust.
   ///
@@ -234,10 +244,9 @@ class RustSavingsEngine implements SavingsCalculationEngine {
   @override
   int parseTargetAmount(String rawInput, CurrencyDto currency) {
     try {
-      return rust_api.parseTargetAmountApi(
-        rawInput: rawInput,
-        currency: currency,
-      ).toInt();
+      return rust_api
+          .parseTargetAmountApi(rawInput: rawInput, currency: currency)
+          .toInt();
     } catch (error) {
       throw _normalizeRustError(error);
     }
@@ -341,6 +350,29 @@ class RustSavingsEngine implements SavingsCalculationEngine {
   }
 
   @override
+  RatePairDto buildCbuQuotedRatePair({
+    required CurrencyDto source,
+    required CurrencyDto target,
+    required String sourceRate,
+    required int sourceNominal,
+    required String targetRate,
+    required int targetNominal,
+  }) {
+    try {
+      return rust_api.buildCbuQuotedRatePairApi(
+        source: source,
+        target: target,
+        sourceRate: sourceRate,
+        sourceNominal: sourceNominal,
+        targetRate: targetRate,
+        targetNominal: targetNominal,
+      );
+    } catch (error) {
+      throw _normalizeRustError(error);
+    }
+  }
+
+  @override
   int convertMinorAmount({
     required int amountMinor,
     required CurrencyDto sourceCurrency,
@@ -349,13 +381,15 @@ class RustSavingsEngine implements SavingsCalculationEngine {
     required int rateDenominator,
   }) {
     try {
-      return rust_api.convertMinorAmountApi(
-        amountMinor: toPlatformInt64(amountMinor),
-        sourceCurrency: sourceCurrency,
-        targetCurrency: targetCurrency,
-        rateNumerator: toPlatformInt64(rateNumerator),
-        rateDenominator: toPlatformInt64(rateDenominator),
-      ).toInt();
+      return rust_api
+          .convertMinorAmountApi(
+            amountMinor: toPlatformInt64(amountMinor),
+            sourceCurrency: sourceCurrency,
+            targetCurrency: targetCurrency,
+            rateNumerator: toPlatformInt64(rateNumerator),
+            rateDenominator: toPlatformInt64(rateDenominator),
+          )
+          .toInt();
     } catch (error) {
       throw _normalizeRustError(error);
     }

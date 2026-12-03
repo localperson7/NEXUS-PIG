@@ -1,3 +1,5 @@
+import 'package:nexus_pig/features/goals/data/goals_database.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -304,6 +306,7 @@ void main() {
         'reduce_motion': false,
         'haptics': false,
         'display_currency': 'EUR',
+        'visible_currencies': ['UZS', 'USD', 'EUR', 'RUB', 'BYN'],
       });
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -333,7 +336,7 @@ void main() {
       final version = await tester.runAsync(
         () => app.ledger.db.rawDatabase.rawQuery('PRAGMA user_version'),
       );
-      expect(version?.single['user_version'], 7);
+      expect(version?.single['user_version'], GoalsDatabase.schemaVersion);
     },
   );
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/features/future_me/domain/future_me_letter.dart';
+import 'package:nexus_pig/features/goals/data/goals_database.dart';
 import 'package:nexus_pig/features/goals/presentation/goal_studio_screen.dart';
 import 'package:nexus_pig/features/history/presentation/history_screen.dart';
 import 'package:nexus_pig/features/planner/data/sqlite_savings_plan_repository.dart';
@@ -105,6 +106,40 @@ void main() {
       semantics.dispose();
     },
   );
+
+  for (final currency in [CurrencyDto.rub, CurrencyDto.byn]) {
+    testWidgets('celebrates and reveals a hidden ${currency.name} goal', (
+      tester,
+    ) async {
+      final app = await mountThemeApp(
+        tester,
+        size: const Size(360, 800),
+        systemReducedMotion: true,
+        textScale: 1.5,
+        seed: false,
+      );
+      final fixture = app.ledger;
+      await tester.runAsync(() async {
+        await app.settings.setCurrencyVisible(currency, false);
+        await fixture.goals.createGoal(
+          rawName: _goal,
+          rawTargetAmount: '1.01',
+          currency: currency,
+          futureMe: const FutureMeEdit(_letter),
+        );
+        await fixture.goals.load();
+      });
+      await tester.pumpAndSettle();
+      await prepareDeposit(tester, '1.01');
+      await waitForCelebrationStart(tester);
+      expect(fixture.goals.featuredGoal!.savedMinor, 101);
+      expect(fixture.goals.featuredGoal!.currency, currency);
+      expect(find.text(_letter, findRichText: true), findsNothing);
+      await tapAndSettle(tester, stageKey('celebration-reveal'));
+      expect(find.text(_letter, findRichText: true), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'cross-currency completion without a letter renders instantly with reduced motion',
@@ -384,7 +419,7 @@ void main() {
     expect(
       (await f.db.rawDatabase.rawQuery('PRAGMA user_version'))
           .single['user_version'],
-      7,
+      GoalsDatabase.schemaVersion,
     );
     final after = await _export(f).buildDocument();
     for (final section in [

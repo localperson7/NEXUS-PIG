@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
 /// Interface preferences that widgets read while building.
 ///
@@ -13,6 +14,7 @@ class AppPreferences extends InheritedWidget {
     required this.decorativeAnimations,
     required this.haptics,
     required this.systemReduceMotion,
+    this.visibleCurrencies = CurrencyDto.values,
     required super.child,
   });
 
@@ -23,6 +25,7 @@ class AppPreferences extends InheritedWidget {
   final bool haptics;
 
   final bool systemReduceMotion;
+  final List<CurrencyDto> visibleCurrencies;
 
   static const AppPreferences _defaults = AppPreferences(
     decorativeAnimations: true,
@@ -38,7 +41,8 @@ class AppPreferences extends InheritedWidget {
   bool updateShouldNotify(AppPreferences oldWidget) =>
       decorativeAnimations != oldWidget.decorativeAnimations ||
       haptics != oldWidget.haptics ||
-      systemReduceMotion != oldWidget.systemReduceMotion;
+      systemReduceMotion != oldWidget.systemReduceMotion ||
+      !listEquals(visibleCurrencies, oldWidget.visibleCurrencies);
 }
 
 /// Haptic feedback that respects the user's setting and ignores platforms

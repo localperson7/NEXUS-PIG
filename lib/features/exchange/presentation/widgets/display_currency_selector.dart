@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
+import 'package:nexus_pig/core/theme/nexus_spacing.dart';
 import 'package:nexus_pig/core/theme/nexus_typography.dart';
 import 'package:nexus_pig/src/rust/api/savings.dart' show CurrencyDto;
 
-/// Compact 3-segment display currency selector (`UZS` / `USD` / `EUR`).
+/// The existing compact currency capsule, filtered by visible currency preferences.
 ///
 /// The 36dp capsule is visually centered within 48dp touch targets.
 class DisplayCurrencySelector extends StatelessWidget {
@@ -15,6 +17,7 @@ class DisplayCurrencySelector extends StatelessWidget {
     required this.goalCurrency,
     required this.onSelected,
     this.enabled = true,
+    this.includeGoalCurrency = false,
   });
 
   final CurrencyDto selectedCurrency;
@@ -22,14 +25,17 @@ class DisplayCurrencySelector extends StatelessWidget {
   final ValueChanged<CurrencyDto> onSelected;
   final bool enabled;
 
-  static const List<CurrencyDto> _currencies = <CurrencyDto>[
-    CurrencyDto.uzs,
-    CurrencyDto.usd,
-    CurrencyDto.eur,
-  ];
+  /// Keep same-currency operations available for an existing hidden goal.
+  final bool includeGoalCurrency;
 
   @override
   Widget build(BuildContext context) {
+    final visible = AppPreferences.of(context).visibleCurrencies;
+    final currencies = CurrencyDto.values.where(
+      (currency) =>
+          visible.contains(currency) ||
+          (includeGoalCurrency && currency == goalCurrency),
+    );
     final duration = NexusMotion.resolve(
       context,
       const Duration(milliseconds: 180),
@@ -53,9 +59,9 @@ class DisplayCurrencySelector extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: Material(
             type: MaterialType.transparency,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: _currencies.map((currency) {
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              children: currencies.map((currency) {
                 final code = MoneyFormatter.currencyCode(currency);
                 final isSelected = currency == selectedCurrency;
                 final isConvertedActive =
@@ -66,6 +72,8 @@ class DisplayCurrencySelector extends StatelessWidget {
                   selected: isSelected,
                   label: isConvertedActive
                       ? 'Отображать в $code (пересчёт)'
+                      : includeGoalCurrency && !visible.contains(currency)
+                      ? '$code (валюта цели)'
                       : 'Отображать в $code',
                   child: InkWell(
                     onTap: enabled ? () => onSelected(currency) : null,
@@ -138,4 +146,45 @@ class DisplayCurrencySelector extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Keeps the approved label/capsule row when they fit and stacks the same
+/// controls for narrow surfaces or accessibility text sizes.
+class CurrencySelectorLine extends StatelessWidget {
+  const CurrencySelectorLine({
+    super.key,
+    required this.label,
+    required this.selector,
+  });
+
+  final Widget label;
+  final Widget selector;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final visible = AppPreferences.of(context).visibleCurrencies;
+      final largeText = MediaQuery.textScalerOf(context).scale(11) > 14;
+      if (largeText || (visible.length > 3 && bounds.maxWidth < 316)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            label,
+            const SizedBox(height: NexusSpacing.xs),
+            Align(alignment: Alignment.centerRight, child: selector),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: label),
+          const SizedBox(width: NexusSpacing.sm),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: bounds.maxWidth * 0.8),
+            child: selector,
+          ),
+        ],
+      );
+    },
+  );
 }

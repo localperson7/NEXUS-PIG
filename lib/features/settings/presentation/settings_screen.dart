@@ -214,6 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const _SectionLabel('Валюта отображения'),
                   _CurrencyChoice(
                     selected: displayCurrency,
+                    currencies: settings.visibleCurrencies,
                     onSelected: widget.onDisplayCurrencyChanged,
                   ),
                   const SizedBox(height: NexusSpacing.sm),
@@ -224,6 +225,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Для сумм на главной. Если курс недоступен, '
                               'используется валюта цели',
                     style: context.nexusType.bodySmall,
+                  ),
+                  const _SectionLabel('Отображаемые валюты'),
+                  _CurrencyVisibility(
+                    visible: settings.visibleCurrencies,
+                    onChanged: widget.settings.setCurrencyVisible,
                   ),
                   const _SectionLabel('Курсы валют'),
                   _RatesSection(rates: rates),
@@ -336,17 +342,15 @@ class _SwitchRow extends StatelessWidget {
 }
 
 class _CurrencyChoice extends StatelessWidget {
-  const _CurrencyChoice({required this.selected, required this.onSelected});
+  const _CurrencyChoice({
+    required this.selected,
+    required this.currencies,
+    required this.onSelected,
+  });
 
   final CurrencyDto? selected;
+  final List<CurrencyDto> currencies;
   final ValueChanged<CurrencyDto?> onSelected;
-
-  static const _options = <(CurrencyDto?, String)>[
-    (null, 'Валюта цели'),
-    (CurrencyDto.uzs, 'UZS'),
-    (CurrencyDto.usd, 'USD'),
-    (CurrencyDto.eur, 'EUR'),
-  ];
 
   @override
   Widget build(BuildContext context) => Material(
@@ -359,20 +363,17 @@ class _CurrencyChoice extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       child: LayoutBuilder(
         builder: (context, bounds) {
-          final useTwoColumns =
-              bounds.maxWidth < 300 ||
-              MediaQuery.textScalerOf(context).scale(13) > 16;
+          final largeText = MediaQuery.textScalerOf(context).scale(13) > 16;
+          final useEqualColumns =
+              currencies.length > 3 || bounds.maxWidth < 300 || largeText;
+          final columns = largeText || currencies.length < 4 ? 2 : 3;
           return Wrap(
             children: [
-              for (final (currency, label) in _options)
+              for (final currency in [null, ...currencies])
                 SizedBox(
-                  width:
-                      bounds.maxWidth *
-                      (useTwoColumns
-                          ? 0.5
-                          : currency == null
-                          ? 0.4
-                          : 0.2),
+                  width: useEqualColumns
+                      ? bounds.maxWidth / columns
+                      : bounds.maxWidth * (currency == null ? 0.4 : 0.2),
                   child: Semantics(
                     selected: currency == selected,
                     inMutuallyExclusiveGroup: true,
@@ -394,7 +395,9 @@ class _CurrencyChoice extends StatelessWidget {
                           alignment: Alignment.center,
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Text(
-                            label,
+                            currency == null
+                                ? 'Валюта цели'
+                                : MoneyFormatter.currencyCode(currency),
                             textAlign: TextAlign.center,
                             style: context.nexusType.bodySmall.copyWith(
                               color: currency == selected
@@ -415,6 +418,50 @@ class _CurrencyChoice extends StatelessWidget {
         },
       ),
     ),
+  );
+}
+
+class _CurrencyVisibility extends StatelessWidget {
+  const _CurrencyVisibility({required this.visible, required this.onChanged});
+
+  final List<CurrencyDto> visible;
+  final void Function(CurrencyDto, bool) onChanged;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+      final spacing = NexusSpacing.xs.toDouble();
+      final columns = ((bounds.maxWidth + spacing) ~/ (92 * scale + spacing))
+          .clamp(1, CurrencyDto.values.length);
+      final width = (bounds.maxWidth - spacing * (columns - 1)) / columns;
+      return Wrap(
+        spacing: spacing,
+        children: [
+          for (final currency in CurrencyDto.values)
+            SizedBox(
+              width: width,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: CheckboxListTile(
+                  key: ValueKey('currency-visible-${currency.name}'),
+                  value: visible.contains(currency),
+                  onChanged: visible.length == 1 && visible.contains(currency)
+                      ? null
+                      : (value) => onChanged(currency, value!),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  dense: true,
+                  title: Text(
+                    MoneyFormatter.currencyCode(currency),
+                    style: context.nexusType.bodySmall,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
   );
 }
 

@@ -105,6 +105,9 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
           symbol: '€',
           decimalPlaces: 2,
         );
+      case CurrencyDto.rub:
+      case CurrencyDto.byn:
+        return CurrencyMetadataDto(currency: currency, code: currency.name.toUpperCase(), symbol: currency == CurrencyDto.rub ? '₽' : 'Br', decimalPlaces: 2);
     }
   }
 
@@ -270,6 +273,16 @@ class _FakeSavingsEngine implements SavingsCalculationEngine {
   }) {
     return const <RatePairDto>[];
   }
+
+  @override
+  RatePairDto buildCbuQuotedRatePair({
+    required CurrencyDto source,
+    required CurrencyDto target,
+    required String sourceRate,
+    required int sourceNominal,
+    required String targetRate,
+    required int targetNominal,
+  }) => throw UnimplementedError();
 
   @override
   int convertMinorAmount({

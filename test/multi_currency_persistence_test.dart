@@ -512,10 +512,10 @@ void main() {
         throwsA(isA<ExchangeRateFetchException>()),
       );
 
-      // Unsupported Nominal != "1"
+      // A nominal must be positive. Non-unit nominal is covered separately.
       final badNominalProvider = CbuExchangeRateProvider(
         rawJsonFetcher: () async => '''[
-            {"Ccy":"USD","Nominal":"10","Rate":"120177.00","Date":"15.04.2026"},
+            {"Ccy":"USD","Nominal":"0","Rate":"120177.00","Date":"15.04.2026"},
             {"Ccy":"EUR","Nominal":"1","Rate":"13179.81","Date":"15.04.2026"}
           ]''',
       );

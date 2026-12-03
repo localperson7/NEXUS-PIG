@@ -1,6 +1,7 @@
 const CBU_OFFICIAL_URL = 'https://cbu.uz/en/arkhiv-kursov-valyut/json/';
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8000;
+const QUOTED_CURRENCIES = ['USD', 'EUR', 'RUB', 'BYN'];
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -29,14 +30,20 @@ function validateCurrencyEntry(entry, expectedCcy) {
   if (ccy !== expectedCcy) {
     throw new Error(`Unexpected currency code for ${expectedCcy}.`);
   }
-  if (nominal !== '1') {
-    throw new Error(`Unsupported nominal "${nominal}" for ${expectedCcy}.`);
+  if (!/^\d{1,10}$/.test(nominal) || BigInt(nominal) < 1n || BigInt(nominal) > 0xffffffffn) {
+    throw new Error(`Invalid nominal for ${expectedCcy}.`);
   }
-  if (!/^\d+(\.\d+)?$/.test(rate) || !(Number(rate) > 0) || !Number.isFinite(Number(rate))) {
-    throw new Error(`Invalid rate "${rate}" for ${expectedCcy}.`);
+  if (!/^\d+(\.\d{1,12})?$/.test(rate) || !/[1-9]/.test(rate)) {
+    throw new Error(`Invalid rate for ${expectedCcy}.`);
   }
   if (!/^\d{2}\.\d{2}\.\d{4}$/.test(date)) {
-    throw new Error(`Invalid date "${date}" for ${expectedCcy}.`);
+    throw new Error(`Invalid date for ${expectedCcy}.`);
+  }
+  const [day, month, year] = date.split('.').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (year < 2000 || utc.getUTCFullYear() !== year ||
+      utc.getUTCMonth() + 1 !== month || utc.getUTCDate() !== day) {
+    throw new Error(`Invalid date for ${expectedCcy}.`);
   }
   return {
     Ccy: ccy,
@@ -143,27 +150,25 @@ export function createCbuRatesHandler({
       return jsonError(502, 'Upstream CBU response must be a JSON array.');
     }
 
-    let usd = null;
-    let eur = null;
+    const quotes = new Map();
     try {
       for (const item of parsed) {
         if (!item || typeof item !== 'object') continue;
         const ccy = String(item.Ccy ?? '').trim().toUpperCase();
-        if (ccy === 'USD') {
-          usd = validateCurrencyEntry(item, 'USD');
-        } else if (ccy === 'EUR') {
-          eur = validateCurrencyEntry(item, 'EUR');
-        }
+        if (!QUOTED_CURRENCIES.includes(ccy)) continue;
+        if (quotes.has(ccy)) throw new Error(`Duplicate quote for ${ccy}.`);
+        quotes.set(ccy, validateCurrencyEntry(item, ccy));
       }
     } catch (err) {
       return jsonError(502, err.message);
     }
 
-    if (!usd || !eur) {
+    if (!quotes.has('USD') || !quotes.has('EUR')) {
       return jsonError(502, 'Upstream CBU response missing USD or EUR rates.');
     }
 
-    return new Response(JSON.stringify([usd, eur]), {
+    const body = QUOTED_CURRENCIES.filter(code => quotes.has(code)).map(code => quotes.get(code));
+    return new Response(JSON.stringify(body), {
       status: 200,
       headers: {
         ...JSON_HEADERS,

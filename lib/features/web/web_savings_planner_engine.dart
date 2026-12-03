@@ -41,7 +41,8 @@ class WebSavingsPlannerEngine implements SavingsPlannerEngine {
     final isComplete = plan.remainingMinor == BigInt.zero;
     final hasDates = plan.count > 0;
     final regularMinor =
-        plan.quotient + (plan.remainder > BigInt.zero ? BigInt.one : BigInt.zero);
+        plan.quotient +
+        (plan.remainder > BigInt.zero ? BigInt.one : BigInt.zero);
     final regularCount = plan.remainder > BigInt.zero
         ? _toCheckedU32(plan.remainder)
         : plan.count;
@@ -126,7 +127,9 @@ class WebSavingsPlannerEngine implements SavingsPlannerEngine {
     return PlannerProgressDto(
       plannedMinor: toPlatformInt64(_toCheckedI64(plannedMinor)),
       actualMinor: toPlatformInt64(_toCheckedI64(actualMinor)),
-      differenceMinor: toPlatformInt64(_toCheckedI64(actualMinor - plannedMinor)),
+      differenceMinor: toPlatformInt64(
+        _toCheckedI64(actualMinor - plannedMinor),
+      ),
       status: status,
       planned: plan.chart(currentDate),
       actual: actual,
@@ -153,6 +156,8 @@ class WebSavingsPlannerEngine implements SavingsPlannerEngine {
       case CurrencyDto.uzs:
       case CurrencyDto.usd:
       case CurrencyDto.eur:
+      case CurrencyDto.rub:
+      case CurrencyDto.byn:
         break;
     }
   }
@@ -199,10 +204,7 @@ class WebSavingsPlannerEngine implements SavingsPlannerEngine {
 
   static int _daysBeforeYear(int year) {
     final previous = year - 1;
-    return 365 * previous +
-        previous ~/ 4 -
-        previous ~/ 100 +
-        previous ~/ 400;
+    return 365 * previous + previous ~/ 4 - previous ~/ 100 + previous ~/ 400;
   }
 
   static bool _isLeapYear(int year) =>
@@ -435,9 +437,7 @@ class _Plan {
       );
     }
     if (baselineDate.compareTo(deadline) <= 0) {
-      points.add(
-        WebSavingsPlannerEngine._point(deadline, balanceAfter(count)),
-      );
+      points.add(WebSavingsPlannerEngine._point(deadline, balanceAfter(count)));
     }
     if (marker != null &&
         marker.compareTo(baselineDate) >= 0 &&

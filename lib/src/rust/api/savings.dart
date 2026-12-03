@@ -157,6 +157,26 @@ List<RatePairDto> buildCbuRatePairsApi({
   eurToUzs: eurToUzs,
 );
 
+/// Builds one pair from the exact decimal prices and nominals of two CBU quotes.
+///
+/// # Errors
+/// Returns a localized error for invalid, nonpositive or unrepresentable rates.
+RatePairDto buildCbuQuotedRatePairApi({
+  required CurrencyDto source,
+  required CurrencyDto target,
+  required String sourceRate,
+  required int sourceNominal,
+  required String targetRate,
+  required int targetNominal,
+}) => RustLib.instance.api.crateApiSavingsBuildCbuQuotedRatePairApi(
+  source: source,
+  target: target,
+  sourceRate: sourceRate,
+  sourceNominal: sourceNominal,
+  targetRate: targetRate,
+  targetNominal: targetNominal,
+);
+
 /// Converts a non-negative minor-unit amount between currencies using an exact
 /// rational rate and Half-Up rounding.
 ///
@@ -323,6 +343,12 @@ enum CurrencyDto {
 
   /// Euro (2 decimal places).
   eur,
+
+  /// Russian ruble (2 decimal places).
+  rub,
+
+  /// Belarusian ruble (2 decimal places).
+  byn,
 }
 
 /// FFI-friendly metadata describing a supported currency.

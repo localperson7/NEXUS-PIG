@@ -4,16 +4,16 @@ import 'package:nexus_pig/src/rust/api/savings.dart';
 ///
 /// Never performs floating-point arithmetic on currency values.
 abstract final class MoneyFormatter {
-  static String currencyCode(CurrencyDto currency) {
-    switch (currency) {
-      case CurrencyDto.uzs:
-        return 'UZS';
-      case CurrencyDto.usd:
-        return 'USD';
-      case CurrencyDto.eur:
-        return 'EUR';
-    }
-  }
+  static String currencyCode(CurrencyDto currency) =>
+      currency.name.toUpperCase();
+
+  static const Map<String, int> currencyMinorDigits = {
+    'UZS': 0,
+    'USD': 2,
+    'EUR': 2,
+    'RUB': 2,
+    'BYN': 2,
+  };
 
   /// Formats [minorUnits] for [currency] without the trailing currency code.
   ///
@@ -30,6 +30,8 @@ abstract final class MoneyFormatter {
         return '$sign${_groupThousands(absMinor)}';
       case CurrencyDto.usd:
       case CurrencyDto.eur:
+      case CurrencyDto.rub:
+      case CurrencyDto.byn:
         final major = absMinor ~/ 100;
         final fraction = (absMinor % 100).toString().padLeft(2, '0');
         return '$sign${_groupThousands(major)}.$fraction';
@@ -157,6 +159,8 @@ abstract final class MoneyFormatter {
         return formatNumberOnly(minorUnits, currency);
       case CurrencyDto.usd:
       case CurrencyDto.eur:
+      case CurrencyDto.rub:
+      case CurrencyDto.byn:
         if (minorUnits % 100 == 0) {
           final isNegative = minorUnits < 0;
           final absMajor = (isNegative ? -minorUnits : minorUnits) ~/ 100;

@@ -57,16 +57,48 @@ class SettingsController extends ChangeNotifier {
   Future<void> setHaptics(bool value) =>
       _save(AppSettings.hapticsKey, '$value');
 
-  Future<void> setDisplayCurrency(CurrencyDto? currency) => _save(
-    AppSettings.displayCurrencyKey,
-    AppSettings.encodeCurrency(currency),
-  );
+  Future<void> setDisplayCurrency(CurrencyDto? currency) => _enqueue(() {
+    if (currency != null && !_settings.visibleCurrencies.contains(currency)) {
+      return const {};
+    }
+    return {
+      AppSettings.displayCurrencyKey: AppSettings.encodeCurrency(currency),
+    };
+  });
 
-  Future<void> _save(String key, String value) {
+  Future<void> setCurrencyVisible(CurrencyDto currency, bool visible) =>
+      _enqueue(() {
+        final enabled = _settings.visibleCurrencies.toSet();
+        visible ? enabled.add(currency) : enabled.remove(currency);
+        if (enabled.isEmpty) return const {};
+        final ordered = CurrencyDto.values.where(enabled.contains).toList();
+        final current = _settings.displayCurrency;
+        final primary = current != null && !enabled.contains(current)
+            ? ordered.first
+            : current;
+        return {
+          AppSettings.visibleCurrenciesKey: AppSettings.encodeVisibleCurrencies(
+            ordered,
+          ),
+          AppSettings.displayCurrencyKey: AppSettings.encodeCurrency(primary),
+        };
+      });
+
+  Future<void> _save(String key, String value) => _enqueue(() => {key: value});
+
+  Future<void> _enqueue(Map<String, String> Function() compute) {
     return _writes = _writes.then((_) async {
       try {
-        if (_stored[key] != value) await repository.write(key, value);
-        _stored[key] = value;
+        final changed = Map<String, String>.of(compute())
+          ..removeWhere((key, value) => _stored[key] == value);
+        if (changed.isEmpty) return;
+        if (changed.length == 1) {
+          final entry = changed.entries.single;
+          await repository.write(entry.key, entry.value);
+        } else {
+          await repository.writeAll(changed);
+        }
+        _stored.addAll(changed);
         _settings = AppSettings.fromStored(_stored);
         _error = null;
       } catch (_) {

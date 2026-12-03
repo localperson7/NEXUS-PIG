@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/platform/platform_int.dart';
 
 import 'package:flutter/services.dart';
@@ -286,7 +288,8 @@ class WebLocalStore {
     _rates.clear();
     _settings.clear();
 
-    for (final row in stores['future_me_letters'] ?? const <Map<String, Object?>>[]) {
+    for (final row
+        in stores['future_me_letters'] ?? const <Map<String, Object?>>[]) {
       final goalId = row['goal_id'] as String?;
       if (goalId != null) {
         _letters[goalId] = _letterFromJson(Map<String, dynamic>.from(row));
@@ -298,13 +301,16 @@ class WebLocalStore {
         _goalFromJson(Map<String, dynamic>.from(row), letter: _letters[id]),
       );
     }
-    for (final row in stores['transactions'] ?? const <Map<String, Object?>>[]) {
+    for (final row
+        in stores['transactions'] ?? const <Map<String, Object?>>[]) {
       _transactions.add(_txFromJson(Map<String, dynamic>.from(row)));
     }
-    for (final row in stores['savings_plans'] ?? const <Map<String, Object?>>[]) {
+    for (final row
+        in stores['savings_plans'] ?? const <Map<String, Object?>>[]) {
       _savingsPlans.add(_planFromJson(Map<String, dynamic>.from(row)));
     }
-    for (final row in stores['exchange_rates'] ?? const <Map<String, Object?>>[]) {
+    for (final row
+        in stores['exchange_rates'] ?? const <Map<String, Object?>>[]) {
       _rates.add(_rateFromJson(Map<String, dynamic>.from(row)));
     }
     for (final row in stores['settings'] ?? const <Map<String, Object?>>[]) {
@@ -383,9 +389,7 @@ class WebLocalStore {
   }
 
   Future<void> _commit() async {
-    await _storage.writeAllStores(
-      _serializeStores(includeMigrationMeta: true),
-    );
+    await _storage.writeAllStores(_serializeStores(includeMigrationMeta: true));
   }
 
   static Map<String, Object?> _goalToJson(SavingsGoal g) => <String, Object?>{
@@ -401,10 +405,7 @@ class WebLocalStore {
     'updated_at_ms': g.updatedAt.millisecondsSinceEpoch,
   };
 
-  SavingsGoal _goalFromJson(
-    Map<String, dynamic> j, {
-    FutureMeLetter? letter,
-  }) {
+  SavingsGoal _goalFromJson(Map<String, dynamic> j, {FutureMeLetter? letter}) {
     final id = j['id'] as String;
     final resolvedLetter = letter ?? _letters[id];
     return SavingsGoal(
@@ -476,7 +477,9 @@ class WebLocalStore {
       ),
       reversedTransactionId: j['reversed_transaction_id'] as String?,
       idempotencyKey: j['idempotency_key'] as String?,
-      originalAmountMinor: rawOrigMinor == null ? null : int.parse(rawOrigMinor),
+      originalAmountMinor: rawOrigMinor == null
+          ? null
+          : int.parse(rawOrigMinor),
       originalCurrency: rawOrigCurr == null
           ? null
           : currencyDtoFromDbCode(rawOrigCurr),
@@ -520,22 +523,23 @@ class WebLocalStore {
               ),
       );
 
-  static Map<String, Object?> _rateToJson(ExchangeRateSnapshot s) =>
-      <String, Object?>{
-        'pair_key':
-            '${currencyDtoToDbCode(s.sourceCurrency)}->${currencyDtoToDbCode(s.targetCurrency)}',
-        'source': currencyDtoToDbCode(s.sourceCurrency),
-        'target': currencyDtoToDbCode(s.targetCurrency),
-        'num': s.rateNumerator.toString(),
-        'den': s.rateDenominator.toString(),
-        'display': s.rateDisplay,
-        'provider_id': s.providerId,
-        'provider_label': s.providerLabel,
-        'is_official': s.isOfficial,
-        'is_test_fixture': s.isTestFixture,
-        'effective_at_ms': s.effectiveAt.millisecondsSinceEpoch,
-        'retrieved_at_ms': s.retrievedAt.millisecondsSinceEpoch,
-      };
+  static Map<String, Object?> _rateToJson(
+    ExchangeRateSnapshot s,
+  ) => <String, Object?>{
+    'pair_key':
+        '${currencyDtoToDbCode(s.sourceCurrency)}->${currencyDtoToDbCode(s.targetCurrency)}',
+    'source': currencyDtoToDbCode(s.sourceCurrency),
+    'target': currencyDtoToDbCode(s.targetCurrency),
+    'num': s.rateNumerator.toString(),
+    'den': s.rateDenominator.toString(),
+    'display': s.rateDisplay,
+    'provider_id': s.providerId,
+    'provider_label': s.providerLabel,
+    'is_official': s.isOfficial,
+    'is_test_fixture': s.isTestFixture,
+    'effective_at_ms': s.effectiveAt.millisecondsSinceEpoch,
+    'retrieved_at_ms': s.retrievedAt.millisecondsSinceEpoch,
+  };
 
   static ExchangeRateSnapshot _rateFromJson(Map<String, dynamic> j) =>
       ExchangeRateSnapshot(
@@ -666,7 +670,9 @@ class WebGoalsRepository implements FutureMeGoalsRepository {
   ) => _create(goal, edit);
 
   Future<SavingsGoal> _create(SavingsGoal goal, FutureMeEdit? edit) async {
-    final hasActiveFeatured = _store._goals.any((g) => g.isFeatured && g.isActive);
+    final hasActiveFeatured = _store._goals.any(
+      (g) => g.isFeatured && g.isActive,
+    );
     final shouldBeFeatured =
         goal.isActive && (goal.isFeatured || !hasActiveFeatured);
     if (shouldBeFeatured) {
@@ -1042,7 +1048,9 @@ class WebTransactionsRepository implements TransactionsRepository {
       note: validated.normalizedNote,
       createdAt: committedAt,
       idempotencyKey: idempotencyKey,
-      originalAmountMinor: isCross ? validated.originalAmountMinor.toInt() : null,
+      originalAmountMinor: isCross
+          ? validated.originalAmountMinor.toInt()
+          : null,
       originalCurrency: isCross ? validated.originalCurrency : null,
       rateNumerator: isCross ? validated.rateNumerator.toInt() : null,
       rateDenominator: isCross ? validated.rateDenominator.toInt() : null,
@@ -1165,10 +1173,14 @@ class WebTransactionsRepository implements TransactionsRepository {
           goalId: g.id,
           targetMinor: g.targetMinor,
           goalCurrency: g.currency,
-          entries: ledger.map((e) => e.toLedgerEntryDto()).toList(growable: false),
+          entries: ledger
+              .map((e) => e.toLedgerEntryDto())
+              .toList(growable: false),
         );
         if (progress.savedMinor != g.savedMinor) {
-          _store._goals[i] = g.copyWith(savedMinor: progress.savedMinor.toInt());
+          _store._goals[i] = g.copyWith(
+            savedMinor: progress.savedMinor.toInt(),
+          );
           changed = true;
         }
       } on GoalValidationException {
@@ -1226,8 +1238,7 @@ class WebHistoryRepository implements HistoryRepository {
     for (var i = _store._transactions.length - 1; i >= 0; i--) {
       final tx = _store._transactions[i];
       final revById = reversedBy[tx.id];
-      final isCorrection =
-          tx.reversedTransactionId != null || revById != null;
+      final isCorrection = tx.reversedTransactionId != null || revById != null;
       switch (filter.kind) {
         case HistoryKindFilter.all:
           break;
@@ -1279,7 +1290,10 @@ class WebHistoryRepository implements HistoryRepository {
     return HistoryPage(
       entries: slice,
       nextCursor: hasMore
-          ? HistoryCursor(slice.last.transaction.createdAt.millisecondsSinceEpoch, nextOffset)
+          ? HistoryCursor(
+              slice.last.transaction.createdAt.millisecondsSinceEpoch,
+              nextOffset,
+            )
           : null,
       hasMore: hasMore,
     );
@@ -1311,9 +1325,7 @@ class WebHistoryRepository implements HistoryRepository {
         }
       }
     }
-    return byCurrency.values
-        .map((a) => a.build())
-        .toList(growable: false);
+    return byCurrency.values.map((a) => a.build()).toList(growable: false);
   }
 
   @override
@@ -1379,10 +1391,11 @@ class WebSettingsRepository implements SettingsRepository {
       Map<String, String>.unmodifiable(_store._settings);
 
   @override
-  Future<void> write(String key, String value) async {
-    await _store._runAtomic(() {
-      _store._settings[key] = value;
-    });
+  Future<void> write(String key, String value) => writeAll({key: value});
+
+  @override
+  Future<void> writeAll(Map<String, String> values) async {
+    await _store._runAtomic(() => _store._settings.addAll(values));
   }
 }
 
@@ -1409,9 +1422,13 @@ class WebExchangeRateCache implements ExchangeRateCache {
   @override
   Future<void> saveAll(List<ExchangeRateSnapshot> snapshots) async {
     await _store._runAtomic(() {
+      final byPair = {
+        for (final rate in [..._store._rates, ...snapshots])
+          (rate.sourceCurrency, rate.targetCurrency): rate,
+      };
       _store._rates
         ..clear()
-        ..addAll(snapshots);
+        ..addAll(byPair.values);
     });
   }
 }
@@ -1442,7 +1459,7 @@ class WebExportService implements DataExportPort {
         'rust_core': appInfo.rustCoreVersion,
         'database_schema': 'indexeddb-v2',
       },
-      'currencies': const <String, int>{'UZS': 0, 'USD': 2, 'EUR': 2},
+      'currencies': MoneyFormatter.currencyMinorDigits,
       'preferences': AppSettings.fromStored(_store._settings).toJson(),
       'includes_goal_images': false,
       'goals': <Map<String, Object?>>[
@@ -1452,7 +1469,9 @@ class WebExportService implements DataExportPort {
             'has_image': g.imagePath != null,
           },
       ],
-      'transactions': _store._transactions.map(WebLocalStore._txToJson).toList(),
+      'transactions': _store._transactions
+          .map(WebLocalStore._txToJson)
+          .toList(),
       'savings_plans': _store._savingsPlans
           .map(
             (p) => WebLocalStore._planToJson(p.plan, p.baselineTransactionId),
@@ -1526,11 +1545,12 @@ class WebSavingsPlanRepository implements SavingsPlanRepository {
 
   @override
   Future<List<SavedSavingsPlan>> history(String goalId) async {
-    final items = _store._savingsPlans
-        .where((p) => p.plan.goalId == goalId)
-        .map((p) => p.plan)
-        .toList()
-      ..sort((a, b) => b.revision.compareTo(a.revision));
+    final items =
+        _store._savingsPlans
+            .where((p) => p.plan.goalId == goalId)
+            .map((p) => p.plan)
+            .toList()
+          ..sort((a, b) => b.revision.compareTo(a.revision));
     return List<SavedSavingsPlan>.unmodifiable(items);
   }
 

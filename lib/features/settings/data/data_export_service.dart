@@ -1,3 +1,5 @@
+import 'package:nexus_pig/core/formatting/money_formatter.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -57,12 +59,6 @@ class DataExportService implements DataExportPort {
   final AppInfo appInfo;
   final DateTime Function() _clock;
 
-  static const Map<String, int> _minorDigits = <String, int>{
-    'UZS': 0,
-    'USD': 2,
-    'EUR': 2,
-  };
-
   @override
   String suggestedFileName() {
     final now = _clock();
@@ -104,7 +100,7 @@ class DataExportService implements DataExportPort {
           'rust_core': appInfo.rustCoreVersion,
           'database_schema': GoalsDatabase.schemaVersion,
         },
-        'currencies': _minorDigits,
+        'currencies': MoneyFormatter.currencyMinorDigits,
         'preferences': AppSettings.fromStored(
           SqliteSettingsRepository.decodeRows(settings),
         ).toJson(),
@@ -117,7 +113,8 @@ class DataExportService implements DataExportPort {
     }, exclusive: false);
   }
 
-  static const String androidExportChannelName = 'com.nexuspig.nexus_pig/export';
+  static const String androidExportChannelName =
+      'com.nexuspig.nexus_pig/export';
   static const MethodChannel _defaultAndroidChannel = MethodChannel(
     androidExportChannelName,
   );
@@ -374,7 +371,7 @@ class DataExportService implements DataExportPort {
 
   /// Exact decimal text from integer minor units, without floating point.
   static String _decimal(int minor, String currency) {
-    final digits = _minorDigits[currency] ?? 0;
+    final digits = MoneyFormatter.currencyMinorDigits[currency] ?? 0;
     final negative = minor < 0;
     final abs = minor.abs().toString();
     if (digits == 0) return '${negative ? '-' : ''}$abs';

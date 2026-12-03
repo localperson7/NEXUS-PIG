@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
@@ -523,7 +525,15 @@ class _SavingsTransactionSheetContentState
                       if (widget.controller.goals.length > 1) ...<Widget>[
                         const SizedBox(height: NexusSpacing.sm),
                         SizedBox(
-                          height: 34,
+                          // 34 px at default scale; grows with large text so
+                          // chip labels (12 px, line height 1.3) are not
+                          // clipped below 6 px padding and a 1 px border.
+                          height: math.max(
+                            34,
+                            16 +
+                                MediaQuery.textScalerOf(context).scale(12) *
+                                    1.3,
+                          ),
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: widget.controller.goals.length,
@@ -607,36 +617,37 @@ class _SavingsTransactionSheetContentState
                       ],
                       const SizedBox(height: NexusSpacing.lg),
 
-                      // Amount label + contribution currency selector (deposit) or hint (withdrawal).
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              'Сумма',
-                              style: context.nexusType.sectionLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: NexusSpacing.sm),
-                          DisplayCurrencySelector(
-                            selectedCurrency: _contributionCurrency,
-                            goalCurrency: goal.currency,
-                            enabled: !_isSubmitting,
-                            onSelected: (currency) {
-                              if (currency == _contributionCurrency) return;
-                              setState(() {
-                                _contributionCurrency = currency;
-                                _staleRateConfirmed = false;
-                                _pendingIdempotencyKey = null;
-                                _submitError = null;
-                              });
-                            },
-                          ),
-                        ],
+                      CurrencySelectorLine(
+                        label: Text(
+                          'Сумма',
+                          style: context.nexusType.sectionLabel,
+                        ),
+                        selector: DisplayCurrencySelector(
+                          selectedCurrency: _contributionCurrency,
+                          goalCurrency: goal.currency,
+                          includeGoalCurrency: true,
+                          enabled: !_isSubmitting,
+                          onSelected: (currency) {
+                            if (currency == _contributionCurrency) return;
+                            setState(() {
+                              _contributionCurrency = currency;
+                              _staleRateConfirmed = false;
+                              _pendingIdempotencyKey = null;
+                              _submitError = null;
+                            });
+                          },
+                        ),
                       ),
                       const SizedBox(height: NexusSpacing.sm),
+
+                      if (!AppPreferences.of(context).visibleCurrencies
+                          .contains(goal.currency)) ...[
+                        Text(
+                          '$goalCode — валюта цели, скрыта в настройках',
+                          style: context.nexusType.bodySmall,
+                        ),
+                        const SizedBox(height: NexusSpacing.sm),
+                      ],
 
                       // Large tabular amount input.
                       TextFormField(
@@ -667,19 +678,11 @@ class _SavingsTransactionSheetContentState
                       ),
                       const SizedBox(height: NexusSpacing.xs),
 
-                      // Quiet currency note for withdrawal or same-currency deposit.
                       if (!isCrossCurrency)
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            isDeposit
-                                ? 'Валюта цели: $goalCode · Можно пополнить в UZS, USD или EUR'
-                                : 'Валюта цели: $goalCode · Можно забрать в UZS, USD или EUR',
-                            style: context.nexusType.monoMeta.copyWith(
-                              fontSize: 11,
-                            ),
-                            maxLines: 1,
+                        Text(
+                          'Валюта цели: $goalCode',
+                          style: context.nexusType.monoMeta.copyWith(
+                            fontSize: 11,
                           ),
                         ),
                       const SizedBox(height: NexusSpacing.md),

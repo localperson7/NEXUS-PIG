@@ -278,44 +278,48 @@ pub fn build_cbu_rate_pair(
     source: CurrencyCode,
     target: CurrencyCode,
 ) -> Result<RationalRate, ExchangeError> {
-    let usd = parse_decimal_rate_to_rational(usd_to_uzs_str, CurrencyCode::Usd, CurrencyCode::Uzs)?;
-    let eur = parse_decimal_rate_to_rational(eur_to_uzs_str, CurrencyCode::Eur, CurrencyCode::Uzs)?;
-
-    let usd_num = u128::try_from(usd.numerator).map_err(|_| ExchangeError::NonPositiveRate)?;
-    let usd_den = u128::try_from(usd.denominator).map_err(|_| ExchangeError::NonPositiveRate)?;
-    let eur_num = u128::try_from(eur.numerator).map_err(|_| ExchangeError::NonPositiveRate)?;
-    let eur_den = u128::try_from(eur.denominator).map_err(|_| ExchangeError::NonPositiveRate)?;
-
-    match (source, target) {
-        (a, b) if a == b => Ok(RationalRate::identity(a)),
-        (CurrencyCode::Usd, CurrencyCode::Uzs) => Ok(usd),
-        (CurrencyCode::Uzs, CurrencyCode::Usd) => {
-            RationalRate::from_u128(CurrencyCode::Uzs, CurrencyCode::Usd, usd_den, usd_num)
-        }
-        (CurrencyCode::Eur, CurrencyCode::Uzs) => Ok(eur),
-        (CurrencyCode::Uzs, CurrencyCode::Eur) => {
-            RationalRate::from_u128(CurrencyCode::Uzs, CurrencyCode::Eur, eur_den, eur_num)
-        }
-        (CurrencyCode::Eur, CurrencyCode::Usd) => {
-            let num = eur_num
-                .checked_mul(usd_den)
-                .ok_or(ExchangeError::RateOverflow)?;
-            let den = eur_den
-                .checked_mul(usd_num)
-                .ok_or(ExchangeError::RateOverflow)?;
-            RationalRate::from_u128(CurrencyCode::Eur, CurrencyCode::Usd, num, den)
-        }
-        (CurrencyCode::Usd, CurrencyCode::Eur) => {
-            let num = usd_num
-                .checked_mul(eur_den)
-                .ok_or(ExchangeError::RateOverflow)?;
-            let den = usd_den
-                .checked_mul(eur_num)
-                .ok_or(ExchangeError::RateOverflow)?;
-            RationalRate::from_u128(CurrencyCode::Usd, CurrencyCode::Eur, num, den)
-        }
+    let quote = |currency| match currency {
+        CurrencyCode::Uzs => Ok("1"),
+        CurrencyCode::Usd => Ok(usd_to_uzs_str),
+        CurrencyCode::Eur => Ok(eur_to_uzs_str),
         _ => Err(ExchangeError::CurrencyRateMismatch),
-    }
+    };
+    // Preserve validation of both legacy quotes even for an identity pair.
+    parse_decimal_rate_to_rational(usd_to_uzs_str, CurrencyCode::Usd, CurrencyCode::Uzs)?;
+    parse_decimal_rate_to_rational(eur_to_uzs_str, CurrencyCode::Eur, CurrencyCode::Uzs)?;
+    build_cbu_quoted_rate_pair(source, target, quote(source)?, 1, quote(target)?, 1)
+}
+
+/// Divides each CBU quote by its nominal before composing an exact cross-rate.
+/// For the base currency UZS the quote is 1 UZS for 1 UZS.
+///
+/// # Errors
+/// Returns [ExchangeError] for invalid quotes, a zero nominal or overflow.
+pub fn build_cbu_quoted_rate_pair(
+    source: CurrencyCode,
+    target: CurrencyCode,
+    source_rate: &str,
+    source_nominal: u32,
+    target_rate: &str,
+    target_nominal: u32,
+) -> Result<RationalRate, ExchangeError> {
+    let unit_quote = |currency, raw, nominal| {
+        let quote = parse_decimal_rate_to_rational(raw, currency, CurrencyCode::Uzs)?;
+        RationalRate::from_u128(
+            currency,
+            CurrencyCode::Uzs,
+            quote.numerator as u128,
+            (quote.denominator as u128) * u128::from(nominal),
+        )
+    };
+    let from = unit_quote(source, source_rate, source_nominal)?;
+    let to = unit_quote(target, target_rate, target_nominal)?;
+    RationalRate::from_u128(
+        source,
+        target,
+        (from.numerator as u128) * (to.denominator as u128),
+        (from.denominator as u128) * (to.numerator as u128),
+    )
 }
 
 /// Formats an unsigned integer with ASCII space thousands grouping (e.g., `12017` -> `"12 017"`).
@@ -689,8 +693,8 @@ pub fn validate_cross_currency_transaction(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_cbu_rate_pair, convert_goal_display, convert_minor_units, format_rate_display,
-        parse_decimal_rate_to_rational, validate_cross_currency_deposit,
+        build_cbu_quoted_rate_pair, build_cbu_rate_pair, convert_goal_display, convert_minor_units,
+        format_rate_display, parse_decimal_rate_to_rational, validate_cross_currency_deposit,
         validate_cross_currency_transaction, ExchangeError, RationalRate,
     };
     use crate::engine::currency::CurrencyCode;
@@ -702,6 +706,24 @@ mod tests {
 
     const CBU_USD_UZS: &str = "12017.70";
     const CBU_EUR_UZS: &str = "13179.81";
+
+    #[test]
+    fn cbu_quoted_nominals_compose_without_intermediate_rounding() {
+        let rub_to_byn = build_cbu_quoted_rate_pair(
+            CurrencyCode::Rub,
+            CurrencyCode::Byn,
+            "15000.00",
+            100,
+            "40000.00",
+            10,
+        )
+        .expect("valid RUB and BYN quotes");
+        assert_eq!((rub_to_byn.numerator, rub_to_byn.denominator), (3, 80));
+        assert_eq!(
+            build_cbu_quoted_rate_pair(CurrencyCode::Rub, CurrencyCode::Uzs, "15000", 0, "1", 1),
+            Err(ExchangeError::NonPositiveRate)
+        );
+    }
 
     #[test]
     fn parses_fractional_rates_and_reduces_via_gcd() {

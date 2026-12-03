@@ -12,14 +12,16 @@ test('cbu-rates rejects non-GET requests with 405', async () => {
   assert.equal(res.status, 405);
 });
 
-test('cbu-rates fetches fixed official CBU URL and returns validated USD & EUR', async () => {
+test('cbu-rates fetches fixed official CBU URL and returns validated USD, EUR, RUB and BYN', async () => {
   let calledUrl = null;
   const handler = createCbuRatesHandler({
     fetchImpl: async (url) => {
       calledUrl = url;
       return new Response(
         JSON.stringify([
-          { Ccy: 'RUB', Nominal: '1', Rate: '130.00', Date: '01.12.2026' },
+          { Ccy: 'RUB', Nominal: '100', Rate: '13000.00', Date: '01.12.2026' },
+          { Ccy: 'BYN', Nominal: '10', Rate: '39624.90', Date: '01.12.2026' },
+          { Ccy: 'KZT', Nominal: '1', Rate: '23.20', Date: '01.12.2026' },
           { Ccy: 'USD', Nominal: '1', Rate: '12850.25', Date: '01.12.2026', Extra: 'ignored' },
           { Ccy: 'EUR', Nominal: '1', Rate: '13610.50', Date: '01.12.2026' },
         ]),
@@ -36,6 +38,8 @@ test('cbu-rates fetches fixed official CBU URL and returns validated USD & EUR',
   assert.deepEqual(body, [
     { Ccy: 'USD', Nominal: '1', Rate: '12850.25', Date: '01.12.2026' },
     { Ccy: 'EUR', Nominal: '1', Rate: '13610.50', Date: '01.12.2026' },
+    { Ccy: 'RUB', Nominal: '100', Rate: '13000.00', Date: '01.12.2026' },
+    { Ccy: 'BYN', Nominal: '10', Rate: '39624.90', Date: '01.12.2026' },
   ]);
 });
 

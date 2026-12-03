@@ -1,12 +1,12 @@
 //! Synchronous `flutter_rust_bridge` API for savings progress calculations.
 
 use crate::engine::{
-    build_cbu_rate_pair, calculate_goal_progress, calculate_portfolio_summary,
-    convert_goal_display, convert_minor_units, format_rate_display, parse_target_amount,
-    plan_transaction_reversal, replay_goal_ledger, validate_cross_currency_deposit,
-    validate_cross_currency_transaction, validate_goal_name, validate_transaction,
-    ConvertedGoalDisplay, CurrencyCode, GoalInput, GoalProgressSnapshot, LedgerEntry,
-    PortfolioSummarySnapshot, RationalRate, ReversalPlan, TransactionKind,
+    build_cbu_quoted_rate_pair, build_cbu_rate_pair, calculate_goal_progress,
+    calculate_portfolio_summary, convert_goal_display, convert_minor_units, format_rate_display,
+    parse_target_amount, plan_transaction_reversal, replay_goal_ledger,
+    validate_cross_currency_deposit, validate_cross_currency_transaction, validate_goal_name,
+    validate_transaction, ConvertedGoalDisplay, CurrencyCode, GoalInput, GoalProgressSnapshot,
+    LedgerEntry, PortfolioSummarySnapshot, RationalRate, ReversalPlan, TransactionKind,
     ValidatedCrossCurrencyDeposit, ValidatedCrossCurrencyTransaction, ValidatedTransaction,
 };
 
@@ -22,6 +22,10 @@ pub enum CurrencyDto {
     Usd,
     /// Euro (2 decimal places).
     Eur,
+    /// Russian ruble (2 decimal places).
+    Rub,
+    /// Belarusian ruble (2 decimal places).
+    Byn,
 }
 
 impl From<CurrencyDto> for CurrencyCode {
@@ -30,6 +34,8 @@ impl From<CurrencyDto> for CurrencyCode {
             CurrencyDto::Uzs => Self::Uzs,
             CurrencyDto::Usd => Self::Usd,
             CurrencyDto::Eur => Self::Eur,
+            CurrencyDto::Rub => Self::Rub,
+            CurrencyDto::Byn => Self::Byn,
         }
     }
 }
@@ -40,6 +46,8 @@ impl From<CurrencyCode> for CurrencyDto {
             CurrencyCode::Uzs => Self::Uzs,
             CurrencyCode::Usd => Self::Usd,
             CurrencyCode::Eur => Self::Eur,
+            CurrencyCode::Rub => Self::Rub,
+            CurrencyCode::Byn => Self::Byn,
         }
     }
 }
@@ -635,6 +643,31 @@ pub fn build_cbu_rate_pairs_api(
         pairs.push(RatePairDto::from(rate));
     }
     Ok(pairs)
+}
+
+/// Builds one pair from the exact decimal prices and nominals of two CBU quotes.
+///
+/// # Errors
+/// Returns a localized error for invalid, nonpositive or unrepresentable rates.
+#[flutter_rust_bridge::frb(sync)]
+pub fn build_cbu_quoted_rate_pair_api(
+    source: CurrencyDto,
+    target: CurrencyDto,
+    source_rate: String,
+    source_nominal: u32,
+    target_rate: String,
+    target_nominal: u32,
+) -> Result<RatePairDto, String> {
+    build_cbu_quoted_rate_pair(
+        source.into(),
+        target.into(),
+        &source_rate,
+        source_nominal,
+        &target_rate,
+        target_nominal,
+    )
+    .map(RatePairDto::from)
+    .map_err(|err| err.to_string())
 }
 
 /// Converts a non-negative minor-unit amount between currencies using an exact

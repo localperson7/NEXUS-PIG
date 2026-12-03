@@ -8,7 +8,7 @@
 set -euo pipefail
 APPIMAGE="$(readlink -f "$1")"
 WAIT="${2:-20}"
-EXPECTED_SCHEMA="${EXPECTED_SCHEMA:-7}"
+EXPECTED_SCHEMA="${EXPECTED_SCHEMA:-8}"
 SANDBOX="$(mktemp -d)"
 trap 'kill "${PID:-0}" 2>/dev/null || true; rm -rf "$SANDBOX"' EXIT
 

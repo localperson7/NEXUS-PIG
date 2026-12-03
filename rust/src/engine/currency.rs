@@ -11,6 +11,10 @@ pub enum CurrencyCode {
     Usd,
     /// Euro (2 decimal places; 1 minor unit = 1 cent).
     Eur,
+    /// Russian ruble (2 decimal places).
+    Rub,
+    /// Belarusian ruble (2 decimal places).
+    Byn,
 }
 
 impl CurrencyCode {
@@ -21,6 +25,8 @@ impl CurrencyCode {
             Self::Uzs => "UZS",
             Self::Usd => "USD",
             Self::Eur => "EUR",
+            Self::Rub => "RUB",
+            Self::Byn => "BYN",
         }
     }
 
@@ -29,7 +35,7 @@ impl CurrencyCode {
     pub const fn decimal_places(self) -> u8 {
         match self {
             Self::Uzs => 0,
-            Self::Usd | Self::Eur => 2,
+            Self::Usd | Self::Eur | Self::Rub | Self::Byn => 2,
         }
     }
 
@@ -40,6 +46,8 @@ impl CurrencyCode {
             Self::Uzs => "so'm",
             Self::Usd => "$",
             Self::Eur => "€",
+            Self::Rub => "₽",
+            Self::Byn => "Br",
         }
     }
 }
@@ -70,5 +78,12 @@ mod tests {
         assert_eq!(CurrencyCode::Eur.decimal_places(), 2);
         assert_eq!(CurrencyCode::Eur.symbol(), "€");
         assert_eq!(CurrencyCode::Eur.to_string(), "EUR");
+
+        assert_eq!(CurrencyCode::Rub.code(), "RUB");
+        assert_eq!(CurrencyCode::Rub.decimal_places(), 2);
+        assert_eq!(CurrencyCode::Rub.symbol(), "₽");
+        assert_eq!(CurrencyCode::Byn.code(), "BYN");
+        assert_eq!(CurrencyCode::Byn.decimal_places(), 2);
+        assert_eq!(CurrencyCode::Byn.symbol(), "Br");
     }
 }

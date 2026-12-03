@@ -50,6 +50,10 @@ class _FailingRepository implements SettingsRepository {
   @override
   Future<void> write(String key, String value) =>
       Future<void>.error(const FileSystemException('disk full'));
+
+  @override
+  Future<void> writeAll(Map<String, String> values) =>
+      Future<void>.error(const FileSystemException('disk full'));
 }
 
 class _SelectiveRepository extends InMemorySettingsRepository {
@@ -328,7 +332,7 @@ void main() {
         expect(
           (await db.rawDatabase.rawQuery('PRAGMA user_version'))
               .single['user_version'],
-          7,
+          GoalsDatabase.schemaVersion,
         );
         expect(await db.rawDatabase.query('goals'), beforeGoals);
         expect(await db.rawDatabase.query('transactions'), beforeLedger);
@@ -377,7 +381,13 @@ void main() {
         'rust_core': '0.1.0',
         'database_schema': GoalsDatabase.schemaVersion,
       });
-      expect(json['currencies'], {'UZS': 0, 'USD': 2, 'EUR': 2});
+      expect(json['currencies'], {
+        'UZS': 0,
+        'USD': 2,
+        'EUR': 2,
+        'RUB': 2,
+        'BYN': 2,
+      });
       expect(json['includes_goal_images'], isFalse);
       expect(json['preferences'], {
         'color_theme': 'emerald',
@@ -385,6 +395,7 @@ void main() {
         'reduce_motion': true,
         'haptics': true,
         'display_currency': 'USD',
+        'visible_currencies': ['UZS', 'USD', 'EUR', 'RUB', 'BYN'],
       });
       if (Platform.isLinux) {
         expect((await File(target).stat()).mode & 0x1ff, 0x180);

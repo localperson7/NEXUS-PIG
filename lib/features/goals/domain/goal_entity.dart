@@ -23,35 +23,24 @@ String generateGoalId() {
 }
 
 /// Converts [CurrencyDto] into its canonical uppercase ISO-4217 database code.
-String currencyDtoToDbCode(CurrencyDto currency) {
-  switch (currency) {
-    case CurrencyDto.uzs:
-      return 'UZS';
-    case CurrencyDto.usd:
-      return 'USD';
-    case CurrencyDto.eur:
-      return 'EUR';
-  }
-}
+String currencyDtoToDbCode(CurrencyDto currency) => currency.name.toUpperCase();
 
 /// Parses an ISO-4217 database code into [CurrencyDto].
-CurrencyDto currencyDtoFromDbCode(String code) {
-  switch (code) {
-    case 'UZS':
-      return CurrencyDto.uzs;
-    case 'USD':
-      return CurrencyDto.usd;
-    case 'EUR':
-      return CurrencyDto.eur;
-    default:
-      throw FormatException('Неподдерживаемая валюта в базе данных: "$code".');
+CurrencyDto currencyDtoFromDbCode(String code) =>
+    tryCurrencyDtoFromDbCode(code) ??
+    (throw FormatException('Неподдерживаемая валюта в базе данных: "$code".'));
+
+CurrencyDto? tryCurrencyDtoFromDbCode(String code) {
+  for (final currency in CurrencyDto.values) {
+    if (currencyDtoToDbCode(currency) == code) return currency;
   }
+  return null;
 }
 
 /// Immutable domain entity representing a local savings goal.
 ///
 /// Monetary fields ([targetMinor], [savedMinor]) are always stored as exact
-/// integer minor units (e.g., so'm for UZS, cents for USD/EUR).
+/// integer minor units (whole so'm for UZS, hundredths otherwise).
 ///
 /// [imagePath] stores an app-managed image reference (e.g., `<uuid>.jpg`)
 /// resolved through `GoalImageStore`, ensuring portability across OS container
@@ -94,7 +83,7 @@ class SavingsGoal {
   /// Saved amount in integer minor units (`>= 0`, always `0` for new goals).
   final int savedMinor;
 
-  /// Goal currency (`UZS`, `USD`, or `EUR`).
+  /// Accounting currency of the goal.
   final CurrencyDto currency;
 
   /// Optional target date normalized to date-only UTC (`YYYY-MM-DD`).

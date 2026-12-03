@@ -11,8 +11,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// ## Schema Version 1 (Stage 02)
 /// Stores user savings goals strictly on the local device (`goals` table):
 /// - All monetary fields (`target_minor`, `saved_minor`) are exact 64-bit
-///   integers in minor currency units (`so'm` for UZS, cents for USD/EUR).
-/// - `currency` is constrained to ISO-4217 codes `'UZS'`, `'USD'`, `'EUR'`.
+///   integers in minor units (whole so'm for UZS, hundredths otherwise).
+/// - `currency` is constrained to supported ISO-4217 codes.
 /// - `deadline_iso` stores an optional date-only ISO-8601 string (`YYYY-MM-DD`).
 /// - `image_ref` stores an app-managed image filename resolved by
 ///   `LocalGoalImageStore`.
@@ -44,6 +44,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// ## Schema Version 7 (Stage 06C)
 /// Adds private Future Me letters linked to existing goals.
 ///
+/// ## Schema Version 8 (v1.1)
+/// Extends currency constraints to RUB and BYN, retaining all rows and rowids.
+///
 /// ## Migration Strategy
 /// - Every schema bump increments [schemaVersion] and registers a dedicated
 ///   incremental step in [_migrations] (`oldVersion + 1 .. newVersion`).
@@ -55,7 +58,9 @@ class GoalsDatabase {
   GoalsDatabase._({required this.database, required this.path});
 
   /// Current SQLite user_version schema number.
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
+  static const _legacyCurrencyCodes = "'UZS', 'USD', 'EUR'";
+  static const _currencyCodes = "$_legacyCurrencyCodes, 'RUB', 'BYN'";
 
   /// Default SQLite database filename stored inside application support storage.
   static const String defaultFileName = 'nexus_pig_goals.db';
@@ -144,6 +149,7 @@ class GoalsDatabase {
       version: schemaVersion,
       onConfigure: (Database db) => _onConfigure(db, isInMemory: isInMemory),
       onCreate: _onCreate,
+      onOpen: (db) => db.execute('PRAGMA foreign_keys = ON;'),
       onUpgrade: _onUpgrade,
       onDowngrade: _onDowngrade,
     );
@@ -167,7 +173,13 @@ class GoalsDatabase {
     Database db, {
     required bool isInMemory,
   }) async {
-    await db.execute('PRAGMA foreign_keys = ON;');
+    // SQLite only allows changing this pragma outside the upgrade transaction.
+    // V8 replaces parent tables atomically and validates references before commit.
+    final version = await db.getVersion();
+    final isUpgradingCurrencies = version > 0 && version < 8;
+    await db.execute(
+      'PRAGMA foreign_keys = ${isUpgradingCurrencies ? 'OFF' : 'ON'};',
+    );
     if (!isInMemory) {
       try {
         // Use rawQuery because PRAGMA journal_mode = WAL returns a result row.
@@ -180,10 +192,10 @@ class GoalsDatabase {
   }
 
   static Future<void> _onCreate(Database db, int version) async {
-    await _createGoalsSchemaV1(db);
-    await _createTransactionsSchemaV2(db);
-    await _migrateToSchemaV3(db);
-    await _createSavingsPlansSchemaV4(db);
+    await _createGoalsSchemaV1(db, currencies: _currencyCodes);
+    await _createTransactionsSchemaV2(db, currencies: _currencyCodes);
+    await _migrateToSchemaV3(db, currencies: _currencyCodes);
+    await _createSavingsPlansSchemaV4(db, currencies: _currencyCodes);
     await _createSettingsSchemaV6(db);
     await _createFutureMeSchemaV7(db);
   }
@@ -226,7 +238,10 @@ class GoalsDatabase {
     ''');
   }
 
-  static Future<void> _createSavingsPlansSchemaV4(DatabaseExecutor db) async {
+  static Future<void> _createSavingsPlansSchemaV4(
+    DatabaseExecutor db, {
+    String currencies = _legacyCurrencyCodes,
+  }) async {
     await db.execute('''
       CREATE TABLE $savingsPlansTable (
         id TEXT PRIMARY KEY NOT NULL,
@@ -236,7 +251,7 @@ class GoalsDatabase {
         baseline_date_iso TEXT NOT NULL,
         baseline_target_minor INTEGER NOT NULL CHECK(baseline_target_minor > 0),
         baseline_saved_minor INTEGER NOT NULL CHECK(baseline_saved_minor >= 0),
-        currency TEXT NOT NULL CHECK(currency IN ('UZS', 'USD', 'EUR')),
+        currency TEXT NOT NULL CHECK(currency IN ($currencies)),
         start_date_iso TEXT NOT NULL,
         deadline_iso TEXT NOT NULL,
         frequency TEXT NOT NULL CHECK(frequency IN ('daily', 'weekly', 'monthly')),
@@ -249,14 +264,17 @@ class GoalsDatabase {
     ''');
   }
 
-  static Future<void> _createGoalsSchemaV1(DatabaseExecutor db) async {
+  static Future<void> _createGoalsSchemaV1(
+    DatabaseExecutor db, {
+    String currencies = _legacyCurrencyCodes,
+  }) async {
     await db.execute('''
       CREATE TABLE $goalsTable (
         id TEXT PRIMARY KEY NOT NULL,
         name TEXT NOT NULL,
         target_minor INTEGER NOT NULL CHECK(target_minor > 0),
         saved_minor INTEGER NOT NULL DEFAULT 0 CHECK(saved_minor >= 0),
-        currency TEXT NOT NULL CHECK(currency IN ('UZS', 'USD', 'EUR')),
+        currency TEXT NOT NULL CHECK(currency IN ($currencies)),
         deadline_iso TEXT,
         image_ref TEXT,
         is_featured INTEGER NOT NULL DEFAULT 0 CHECK(is_featured IN (0, 1)),
@@ -275,14 +293,17 @@ class GoalsDatabase {
   ///
   /// Safe for both fresh installs (`onCreate`) and live upgrades from v1
   /// (`onUpgrade`) without touching existing rows in `goals`.
-  static Future<void> _createTransactionsSchemaV2(DatabaseExecutor db) async {
+  static Future<void> _createTransactionsSchemaV2(
+    DatabaseExecutor db, {
+    String currencies = _legacyCurrencyCodes,
+  }) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS $transactionsTable (
         id TEXT PRIMARY KEY NOT NULL,
         goal_id TEXT NOT NULL REFERENCES $goalsTable(id) ON DELETE CASCADE,
         kind TEXT NOT NULL CHECK(kind IN ('deposit', 'withdrawal')),
         amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
-        currency TEXT NOT NULL CHECK(currency IN ('UZS', 'USD', 'EUR')),
+        currency TEXT NOT NULL CHECK(currency IN ($currencies)),
         note TEXT,
         created_at_ms INTEGER NOT NULL,
         reversed_transaction_id TEXT REFERENCES $transactionsTable(id),
@@ -309,7 +330,10 @@ class GoalsDatabase {
   /// - Adds nullable cross-currency audit columns to `transactions` (preserving
   ///   all existing rows with `NULL` — never inventing historical rates).
   /// - Creates the `exchange_rates` local cache table.
-  static Future<void> _migrateToSchemaV3(DatabaseExecutor db) async {
+  static Future<void> _migrateToSchemaV3(
+    DatabaseExecutor db, {
+    String currencies = _legacyCurrencyCodes,
+  }) async {
     final tableInfo = await db.rawQuery(
       'PRAGMA table_info($transactionsTable);',
     );
@@ -318,14 +342,14 @@ class GoalsDatabase {
         if (row['name'] is String) row['name'] as String,
     };
 
-    const crossCurrencyColumns = <MapEntry<String, String>>[
+    final crossCurrencyColumns = <MapEntry<String, String>>[
       MapEntry<String, String>(
         'original_amount_minor',
         'original_amount_minor INTEGER',
       ),
       MapEntry<String, String>(
         'original_currency',
-        "original_currency TEXT CHECK(original_currency IS NULL OR original_currency IN ('UZS', 'USD', 'EUR'))",
+        "original_currency TEXT CHECK(original_currency IS NULL OR original_currency IN ($currencies))",
       ),
       MapEntry<String, String>('rate_numerator', 'rate_numerator INTEGER'),
       MapEntry<String, String>('rate_denominator', 'rate_denominator INTEGER'),
@@ -351,8 +375,8 @@ class GoalsDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS $exchangeRatesTable (
-        source_currency TEXT NOT NULL CHECK(source_currency IN ('UZS', 'USD', 'EUR')),
-        target_currency TEXT NOT NULL CHECK(target_currency IN ('UZS', 'USD', 'EUR')),
+        source_currency TEXT NOT NULL CHECK(source_currency IN ($currencies)),
+        target_currency TEXT NOT NULL CHECK(target_currency IN ($currencies)),
         rate_numerator INTEGER NOT NULL CHECK(rate_numerator > 0),
         rate_denominator INTEGER NOT NULL CHECK(rate_denominator > 0),
         rate_display TEXT NOT NULL,
@@ -366,6 +390,55 @@ class GoalsDatabase {
     ''');
   }
 
+  /// SQLite requires a table replacement to broaden a CHECK constraint.
+  /// Copy values and rowids verbatim, then restore the original indexes.
+  static Future<void> _migrateToSchemaV8(Database db) async {
+    final legacy = RegExp(r"'UZS',\s*'USD',\s*'EUR'");
+    for (final table in [
+      goalsTable,
+      transactionsTable,
+      exchangeRatesTable,
+      savingsPlansTable,
+    ]) {
+      final schema = await db.query(
+        'sqlite_master',
+        columns: ['type', 'sql'],
+        where: 'tbl_name = ? AND sql IS NOT NULL',
+        whereArgs: [table],
+        orderBy: 'type',
+      );
+      final createSql =
+          schema.singleWhere((row) => row['type'] == 'table')['sql'] as String;
+      if (!legacy.hasMatch(createSql)) continue;
+
+      final replacement = '${table}_v8';
+      final definition = createSql.substring(createSql.indexOf('('));
+      await db.execute(
+        'CREATE TABLE $replacement ${definition.replaceAll(legacy, _currencyCodes)}',
+      );
+      // Preserve rowids because History uses them to break timestamp ties.
+      final columns = (await db.rawQuery('PRAGMA table_info($table)'))
+          .map((row) => '"${row['name']}"')
+          .join(', ');
+      await db.execute(
+        'INSERT INTO $replacement (rowid, $columns) SELECT rowid, $columns FROM $table',
+      );
+      await db.execute('DROP TABLE $table');
+      await db.execute('ALTER TABLE $replacement RENAME TO $table');
+
+      for (final row in schema.where(
+        (row) => row['type'] == 'index' || row['type'] == 'trigger',
+      )) {
+        await db.execute(row['sql'] as String);
+      }
+    }
+    if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+      throw StateError(
+        'Не удалось проверить связи после расширения списка валют.',
+      );
+    }
+  }
+
   /// Registry of incremental schema migration steps keyed by target version.
   static final Map<int, Future<void> Function(Database db)> _migrations =
       <int, Future<void> Function(Database db)>{
@@ -375,13 +448,13 @@ class GoalsDatabase {
         5: _createHistoryIndicesV5,
         6: _createSettingsSchemaV6,
         7: _createFutureMeSchemaV7,
+        8: _migrateToSchemaV8,
       };
 
   /// Incremental, non-destructive schema migration dispatcher.
   ///
   /// Each version bump runs inside SQLite's upgrade transaction and preserves
-  /// all existing user data. Never execute `DROP TABLE goals` or
-  /// `DROP TABLE transactions`.
+  /// all existing user data, including when v8 replaces table definitions.
   static Future<void> _onUpgrade(
     Database db,
     int oldVersion,

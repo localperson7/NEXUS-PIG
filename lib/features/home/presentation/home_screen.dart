@@ -931,21 +931,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                topLeftLabel,
-                style: context.nexusType.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: NexusSpacing.sm),
-            topRightWidget,
-          ],
+        CurrencySelectorLine(
+          label: Text(topLeftLabel, style: context.nexusType.bodySmall),
+          selector: topRightWidget,
         ),
         const SizedBox(height: NexusSpacing.xs),
         SizedBox(

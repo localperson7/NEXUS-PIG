@@ -28,29 +28,18 @@ class WebSavingsEngine implements SavingsCalculationEngine {
 
   @override
   CurrencyMetadataDto currencyMetadata(CurrencyDto currency) {
-    switch (currency) {
-      case CurrencyDto.uzs:
-        return const CurrencyMetadataDto(
-          currency: CurrencyDto.uzs,
-          code: 'UZS',
-          symbol: "so'm",
-          decimalPlaces: 0,
-        );
-      case CurrencyDto.usd:
-        return const CurrencyMetadataDto(
-          currency: CurrencyDto.usd,
-          code: 'USD',
-          symbol: '\$',
-          decimalPlaces: 2,
-        );
-      case CurrencyDto.eur:
-        return const CurrencyMetadataDto(
-          currency: CurrencyDto.eur,
-          code: 'EUR',
-          symbol: '€',
-          decimalPlaces: 2,
-        );
-    }
+    return CurrencyMetadataDto(
+      currency: currency,
+      code: _code(currency),
+      decimalPlaces: _decimalPlaces(currency),
+      symbol: switch (currency) {
+        CurrencyDto.uzs => "so'm",
+        CurrencyDto.usd => r'$',
+        CurrencyDto.eur => '€',
+        CurrencyDto.rub => '₽',
+        CurrencyDto.byn => 'Br',
+      },
+    );
   }
 
   @override
@@ -74,8 +63,12 @@ class WebSavingsEngine implements SavingsCalculationEngine {
     final targetBig = BigInt.from(targetMinor);
     final rawBps = _roundHalfUp(savedBig * BigInt.from(10000), targetBig);
     final clampedBps = rawBps > BigInt.from(10000) ? 10000 : rawBps.toInt();
-    final remainingMinor = savedMinor >= targetMinor ? 0 : targetMinor - savedMinor;
-    final overfundedMinor = savedMinor > targetMinor ? savedMinor - targetMinor : 0;
+    final remainingMinor = savedMinor >= targetMinor
+        ? 0
+        : targetMinor - savedMinor;
+    final overfundedMinor = savedMinor > targetMinor
+        ? savedMinor - targetMinor
+        : 0;
 
     return GoalProgressDto(
       currency: currency,
@@ -140,7 +133,11 @@ class WebSavingsEngine implements SavingsCalculationEngine {
 
   @override
   String validateGoalName(String rawName) {
-    final normalized = rawName.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).join(' ');
+    final normalized = rawName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .join(' ');
     if (normalized.isEmpty) {
       throw const GoalValidationException('Введите название цели');
     }
@@ -207,9 +204,7 @@ class WebSavingsEngine implements SavingsCalculationEngine {
       throw const GoalValidationException('Сумма должна быть больше нуля');
     }
     if (parsed > BigInt.from(maxSavedMinor)) {
-      throw const GoalValidationException(
-        'Сумма превышает допустимый лимит',
-      );
+      throw const GoalValidationException('Сумма превышает допустимый лимит');
     }
     return parsed.toInt();
   }
@@ -337,9 +332,7 @@ class WebSavingsEngine implements SavingsCalculationEngine {
           );
         }
         if (!reversedIds.add(revId)) {
-          throw const GoalValidationException(
-            'Эта операция уже была отменена',
-          );
+          throw const GoalValidationException('Эта операция уже была отменена');
         }
       }
       if (entry.kind == TransactionKindDto.deposit) {
@@ -458,23 +451,54 @@ class WebSavingsEngine implements SavingsCalculationEngine {
       (CurrencyDto.usd, CurrencyDto.eur, usd.$1 * eur.$2, usd.$2 * eur.$1),
     ];
 
-    return pairs
-        .map((p) {
-          final reduced = _reduce(p.$3, p.$4);
-          return RatePairDto(
-            sourceCurrency: p.$1,
-            targetCurrency: p.$2,
-            rateNumerator: toPlatformInt64(_toCheckedInt(reduced.$1)),
-            rateDenominator: toPlatformInt64(_toCheckedInt(reduced.$2)),
-            rateDisplay: _formatRateDisplay(
-              p.$1,
-              p.$2,
-              reduced.$1,
-              reduced.$2,
-            ),
-          );
-        })
-        .toList(growable: false);
+    return [
+      for (final (from, to, num, den) in pairs) _ratePair(from, to, num, den),
+    ];
+  }
+
+  @override
+  RatePairDto buildCbuQuotedRatePair({
+    required CurrencyDto source,
+    required CurrencyDto target,
+    required String sourceRate,
+    required int sourceNominal,
+    required String targetRate,
+    required int targetNominal,
+  }) {
+    if (sourceNominal < 1 || targetNominal < 1) {
+      throw const GoalValidationException('Курс валют должен быть больше нуля');
+    }
+    final (fromNum, fromDen) = _parseRate(sourceRate);
+    final (toNum, toDen) = _parseRate(targetRate);
+    return _ratePair(
+      source,
+      target,
+      fromNum * toDen * BigInt.from(targetNominal),
+      fromDen * toNum * BigInt.from(sourceNominal),
+    );
+  }
+
+  static RatePairDto _ratePair(
+    CurrencyDto source,
+    CurrencyDto target,
+    BigInt numerator,
+    BigInt denominator,
+  ) {
+    final (num, den) = _reduce(numerator, denominator);
+    final checkedNum = _toCheckedInt(num);
+    final checkedDen = _toCheckedInt(den);
+    if (BigInt.from(checkedNum) != num || BigInt.from(checkedDen) != den) {
+      throw const GoalValidationException(
+        'Курс валют превышает допустимый диапазон',
+      );
+    }
+    return RatePairDto(
+      sourceCurrency: source,
+      targetCurrency: target,
+      rateNumerator: toPlatformInt64(checkedNum),
+      rateDenominator: toPlatformInt64(checkedDen),
+      rateDisplay: _formatRateDisplay(source, target, num, den),
+    );
   }
 
   @override
@@ -671,7 +695,10 @@ class WebSavingsEngine implements SavingsCalculationEngine {
       currency: goalCurrency,
     );
 
-    final reduced = _reduce(BigInt.from(rateNumerator), BigInt.from(rateDenominator));
+    final reduced = _reduce(
+      BigInt.from(rateNumerator),
+      BigInt.from(rateDenominator),
+    );
     return ValidatedCrossCurrencyTransactionDto(
       kind: kind,
       originalAmountMinor: toPlatformInt64(originalMinor),
@@ -712,11 +739,7 @@ class WebSavingsEngine implements SavingsCalculationEngine {
   static int _decimalPlaces(CurrencyDto currency) =>
       currency == CurrencyDto.uzs ? 0 : 2;
 
-  static String _code(CurrencyDto currency) => switch (currency) {
-    CurrencyDto.uzs => 'UZS',
-    CurrencyDto.usd => 'USD',
-    CurrencyDto.eur => 'EUR',
-  };
+  static String _code(CurrencyDto currency) => currency.name.toUpperCase();
 
   static bool _hasControlChars(String s) {
     for (final rune in s.runes) {
@@ -803,7 +826,9 @@ class WebSavingsEngine implements SavingsCalculationEngine {
     final rounded = _roundHalfUp(num * scale, den);
     final whole = rounded ~/ scale;
     final frac = (rounded % scale).toString().padLeft(decimals, '0');
-    return decimals == 0 ? _formatGrouped(whole) : '${_formatGrouped(whole)}.$frac';
+    return decimals == 0
+        ? _formatGrouped(whole)
+        : '${_formatGrouped(whole)}.$frac';
   }
 
   static String _formatRateDisplay(

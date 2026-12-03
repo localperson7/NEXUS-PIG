@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
+import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/formatting/money_formatter.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
@@ -109,6 +110,15 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
     _makeFeatured = existing?.isFeatured ?? false;
 
     _amountController.addListener(_onAmountChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = AppPreferences.of(context).visibleCurrencies;
+    if (!widget.isEditing && !visible.contains(_selectedCurrency)) {
+      _selectedCurrency = visible.first;
+    }
   }
 
   @override
@@ -561,6 +571,12 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final visibleCurrencies = AppPreferences.of(context).visibleCurrencies;
+    final originalCurrency = widget.existingGoal?.currency;
+    final hiddenAccountingCurrency =
+        originalCurrency != null &&
+        !visibleCurrencies.contains(originalCurrency);
+
     final screenWidth = MediaQuery.sizeOf(context).width;
     final horizontalPadding = screenWidth >= 390
         ? NexusSpacing.xl
@@ -748,6 +764,13 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                         ),
                         const SizedBox(height: NexusSpacing.sm),
                         _CurrencySegmentedControl(
+                          currencies: CurrencyDto.values
+                              .where(
+                                (currency) =>
+                                    visibleCurrencies.contains(currency) ||
+                                    currency == originalCurrency,
+                              )
+                              .toList(),
                           selected: _selectedCurrency,
                           enabled: !_isSubmitting && !_isCurrencyLocked,
                           onChanged: (currency) {
@@ -760,6 +783,13 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
                             }
                           },
                         ),
+                        if (hiddenAccountingCurrency) ...<Widget>[
+                          const SizedBox(height: NexusSpacing.xs),
+                          Text(
+                            '${MoneyFormatter.currencyCode(originalCurrency)} — валюта этой цели, скрыта в настройках',
+                            style: context.nexusType.bodySmall,
+                          ),
+                        ],
                         if (_isCurrencyLocked) ...<Widget>[
                           const SizedBox(height: NexusSpacing.xs),
                           Text(
@@ -1216,11 +1246,13 @@ class _GoalStudioScreenState extends State<GoalStudioScreen> {
 class _CurrencySegmentedControl extends StatelessWidget {
   const _CurrencySegmentedControl({
     required this.selected,
+    required this.currencies,
     required this.enabled,
     required this.onChanged,
   });
 
   final CurrencyDto selected;
+  final List<CurrencyDto> currencies;
   final bool enabled;
   final ValueChanged<CurrencyDto> onChanged;
 
@@ -1228,6 +1260,8 @@ class _CurrencySegmentedControl extends StatelessWidget {
     (CurrencyDto.uzs, "UZS · so'm"),
     (CurrencyDto.usd, 'USD · \$'),
     (CurrencyDto.eur, 'EUR · €'),
+    (CurrencyDto.rub, 'RUB · ₽'),
+    (CurrencyDto.byn, 'BYN · Br'),
   ];
 
   @override
@@ -1237,62 +1271,77 @@ class _CurrencySegmentedControl extends StatelessWidget {
       const Duration(milliseconds: 180),
     );
     return Container(
-      height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: context.nexusColors.surface,
         borderRadius: const BorderRadius.all(Radius.circular(12)),
         border: Border.all(color: context.nexusColors.hairline),
       ),
-      child: Row(
-        children: _options.map((entry) {
-          final currency = entry.$1;
-          final label = entry.$2;
-          final isSelected = currency == selected;
-          return Expanded(
-            child: Semantics(
-              button: true,
-              selected: isSelected,
-              label: label,
-              child: InkWell(
-                onTap: enabled ? () => onChanged(currency) : null,
-                borderRadius: const BorderRadius.all(Radius.circular(8)),
-                child: AnimatedContainer(
-                  duration: duration,
-                  curve: NexusMotion.curve,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? context.nexusColors.surfaceHighlight
-                        : Colors.transparent,
-                    borderRadius: const BorderRadius.all(Radius.circular(8)),
-                    border: isSelected
-                        ? Border.all(color: context.nexusColors.hairline)
-                        : null,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: context.nexusType.monoMeta.copyWith(
-                          color: isSelected
-                              ? context.nexusColors.primary
-                              : context.nexusColors.textSecondary,
-                          fontWeight: isSelected
-                              ? FontWeight.w500
-                              : FontWeight.w400,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+          final columns = (bounds.maxWidth ~/ (86 * scale)).clamp(
+            1,
+            currencies.length,
+          );
+          final width = bounds.maxWidth / columns;
+          return Wrap(
+            children: _options
+                .where((entry) => currencies.contains(entry.$1))
+                .map((entry) {
+                  final currency = entry.$1;
+                  final label = entry.$2;
+                  final isSelected = currency == selected;
+                  return SizedBox(
+                    width: width,
+                    child: Semantics(
+                      button: true,
+                      selected: isSelected,
+                      label: label,
+                      child: InkWell(
+                        onTap: enabled ? () => onChanged(currency) : null,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(8),
+                        ),
+                        child: AnimatedContainer(
+                          duration: duration,
+                          curve: NexusMotion.curve,
+                          alignment: Alignment.center,
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? context.nexusColors.surfaceHighlight
+                                : Colors.transparent,
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(8),
+                            ),
+                            border: isSelected
+                                ? Border.all(
+                                    color: context.nexusColors.hairline,
+                                  )
+                                : null,
+                          ),
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: context.nexusType.monoMeta.copyWith(
+                              color: isSelected
+                                  ? context.nexusColors.primary
+                                  : context.nexusColors.textSecondary,
+                              fontWeight: isSelected
+                                  ? FontWeight.w500
+                                  : FontWeight.w400,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-            ),
+                  );
+                })
+                .toList(),
           );
-        }).toList(),
+        },
       ),
     );
   }

@@ -1132,7 +1132,7 @@ void main() {
           of: find.byType(DisplayCurrencySelector),
           matching: find.byType(InkWell),
         );
-        expect(homeSegments, findsNWidgets(3));
+        expect(homeSegments, findsNWidgets(CurrencyDto.values.length));
         for (var index = 0; index < 3; index++) {
           final size = tester.getSize(homeSegments.at(index));
           expect(size.width, greaterThanOrEqualTo(48));
@@ -1158,7 +1158,7 @@ void main() {
           of: find.byType(DisplayCurrencySelector).last,
           matching: find.byType(InkWell),
         );
-        expect(sheetSegments, findsNWidgets(3));
+        expect(sheetSegments, findsNWidgets(CurrencyDto.values.length));
         for (var index = 0; index < 3; index++) {
           final size = tester.getSize(sheetSegments.at(index));
           expect(size.width, greaterThanOrEqualTo(48));

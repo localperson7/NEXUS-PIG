@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nexus_pig/core/motion/nexus_motion.dart';
+
 import 'dart:io'
     if (dart.library.js_interop) 'package:nexus_pig/core/platform/io_file_stub.dart';
+
 import 'package:nexus_pig/core/preferences/app_preferences.dart';
 import 'package:nexus_pig/core/theme/nexus_colors.dart';
 import 'package:nexus_pig/core/theme/nexus_theme.dart';
@@ -183,6 +185,7 @@ class _NexusPigAppState extends State<NexusPigApp> {
                   decorativeAnimations: settings.decorativeAnimations,
                   haptics: settings.haptics,
                   systemReduceMotion: media.disableAnimations,
+                  visibleCurrencies: settings.visibleCurrencies,
                   child: child ?? const SizedBox.shrink(),
                 ),
               ),
@@ -236,6 +239,7 @@ class _AppShellState extends State<AppShell> {
   HistoryController? _history;
   bool _historyVisited = false;
   bool _settingsVisited = false;
+  CurrencyDto? _appliedPrimaryCurrency;
   late final Future<AppInfo> _appInfo = widget.appInfo == null
       ? AppInfo.load(rustCoreVersion: widget.controller.engine.engineVersion())
       : Future.value(widget.appInfo!);
@@ -246,6 +250,8 @@ class _AppShellState extends State<AppShell> {
     _activeTabIndex = widget.initialTabIndex.clamp(0, 3);
     _settingsVisited = _activeTabIndex == 3;
     final preferred = widget.settings.settings.displayCurrency;
+    _appliedPrimaryCurrency = preferred;
+    widget.settings.addListener(_syncPrimaryCurrency);
     if (preferred != null) {
       widget.exchangeRateController.setDisplayCurrencyOverride(preferred);
     }
@@ -261,6 +267,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    widget.settings.removeListener(_syncPrimaryCurrency);
     _goalsSectionNotifier.dispose();
     _history?.dispose();
     super.dispose();
@@ -286,6 +293,18 @@ class _AppShellState extends State<AppShell> {
     if (history == null) return;
     history.setGoal(goal.id);
     _selectTab(2);
+  }
+
+  void _syncPrimaryCurrency() {
+    final settings = widget.settings.settings;
+    final override = widget.exchangeRateController.displayCurrencyOverride;
+    if (settings.displayCurrency != _appliedPrimaryCurrency ||
+        (override != null && !settings.visibleCurrencies.contains(override))) {
+      _appliedPrimaryCurrency = settings.displayCurrency;
+      widget.exchangeRateController.setDisplayCurrencyOverride(
+        settings.displayCurrency,
+      );
+    }
   }
 
   Future<void> _changeDisplayCurrency(CurrencyDto? currency) async {
